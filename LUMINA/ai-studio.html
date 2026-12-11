@@ -274,7 +274,7 @@
                 <div class="space-y-8 text-left">
                     <a href="index.html" class="text-3xl font-black bg-gradient-to-r from-primary-cyan via-primary-magenta to-primary-gold bg-clip-text text-transparent tracking-tighter uppercase">LUMINA</a>
                     <p class="text-gray-500 text-sm font-medium leading-relaxed">
-                        Redefining the architecture of fashion through neural networks and master craftsmanship. Join the elite community of designers and collectors.
+                        Redefining fashion through neural networks and master craftsmanship. Join the community of designers and collectors.
                     </p>
                 </div>
 
@@ -344,7 +344,7 @@
 
             <div class="pt-12 border-t border-white/5 flex flex-col md:flex-row justify-between items-center gap-8">
                 <p class="text-gray-600 text-[10px] font-black uppercase tracking-[0.3em]">
-                    © 2026 LUMINA FUTURE OF FASHION ARCHITECTURE. ALL RIGHTS RESERVED.
+                    © 2026 LUMINA. FUTURE OF FASHION. ALL RIGHTS RESERVED.
                 </p>
                 <div class="flex space-x-10 text-[10px] font-black uppercase tracking-widest text-gray-600">
                     <a href="contact.html" class="hover:text-white transition-colors">Contact</a>
@@ -363,7 +363,7 @@
                 <div class="absolute -top-24 -right-24 w-64 h-64 bg-primary-cyan/5 blur-3xl rounded-full"></div>
                 
                 <div class="flex justify-between items-center mb-10">
-                    <h2 class="luxury-title text-3xl md:text-4xl text-white">Select <span class="text-primary-cyan">Architect</span></h2>
+                    <h2 class="luxury-title text-3xl md:text-4xl text-white">Select <span class="text-primary-cyan">Designer</span></h2>
                     <button onclick="closeDesignerModal()" class="w-12 h-12 glass rounded-full flex items-center justify-center hover:bg-white/10 transition-all">
                         <i data-lucide="x" class="w-6 h-6"></i>
                     </button>
@@ -709,7 +709,7 @@
             const list = document.getElementById('designer-list');
             list.innerHTML = `<div class="col-span-full py-10 flex flex-col items-center gap-4">
                 <div class="w-10 h-10 border-2 border-primary-cyan border-t-transparent rounded-full animate-spin"></div>
-                <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">Manifesting Architects...</p>
+                <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">Finding designers...</p>
             </div>`;
 
             try {
@@ -717,7 +717,7 @@
                 const designers = await response.json();
                 
                 if (designers.length === 0) {
-                    list.innerHTML = `<p class="col-span-full text-center text-gray-500 text-[10px] font-black uppercase tracking-widest py-10">No active architects manifested yet.</p>`;
+                    list.innerHTML = `<p class="col-span-full text-center text-gray-500 text-[10px] font-black uppercase tracking-widest py-10">No designers available yet.</p>`;
                     return;
                 }
 
@@ -733,7 +733,7 @@
                         </div>
                         <div class="flex-1 min-w-0">
                             <h4 class="text-sm font-black uppercase tracking-tighter text-white truncate">${escapeHtml(d.username)}</h4>
-                            <p class="text-[8px] font-black uppercase tracking-widest text-primary-gold truncate">${escapeHtml(d.bio || 'Neural Architect')}</p>
+                            <p class="text-[8px] font-black uppercase tracking-widest text-primary-gold truncate">${escapeHtml(d.bio || 'Designer')}</p>
                         </div>
                         <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500 group-hover:text-primary-cyan transition-colors"></i>
                     </div>`;
@@ -764,7 +764,7 @@
             const futuristic = document.getElementById('input-futuristic') ? document.getElementById('input-futuristic').value : '50';
             const elegant = document.getElementById('input-elegant') ? document.getElementById('input-elegant').value : '50';
 
-            const message = `*LUMINA AI DESIGN INQUIRY*\n\nHello *${designerName}*,\n\nI have synthesized a custom architectural design using LUMINA AI and I would like to collaborate with you to bring this vision to life!\n\n--- *DESIGN DOSSIER* ---\n📍 *Protocol:* ${selectedAITitle}\n🖼️ *Visual Manifest:* ${selectedAIImage}\n📏 *Body Profile:* ${bodyType.toUpperCase()}, ${height}cm, ${weight}kg\n🎨 *Aesthetic:* ${futuristic}% Futuristic, ${elegant}% Elegant\n\nLooking forward to your professional intervention.`;
+            const message = `*LUMINA AI DESIGN INQUIRY*\n\nHello *${designerName}*,\n\nI have synthesized a custom design using LUMINA AI and I would like to collaborate with you to bring this vision to life!\n\n--- *DESIGN DOSSIER* ---\n📍 *Protocol:* ${selectedAITitle}\n🖼️ *Visual Manifest:* ${selectedAIImage}\n📏 *Body Profile:* ${bodyType.toUpperCase()}, ${height}cm, ${weight}kg\n🎨 *Aesthetic:* ${futuristic}% Futuristic, ${elegant}% Elegant\n\nLooking forward to your professional intervention.`;
             const encodedMessage = encodeURIComponent(message);
             
             // Notification to Admin
