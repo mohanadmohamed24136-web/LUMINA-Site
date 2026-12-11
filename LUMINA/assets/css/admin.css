@@ -332,14 +332,15 @@
 .adm-drawer-title { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
 .adm-drawer-sub { font-size: 12px; color: var(--dim); margin-top: 2px; }
 .adm-drawer-body { padding: 16px 18px; overflow-y: auto; flex: 1; }
-.adm-drawer-foot { padding: 12px 18px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; }
+.adm-drawer-foot { padding: 12px 18px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.adm-drawer-foot .adm-btn { flex: 1 1 auto; }
 
 .adm-modal { position: fixed; z-index: 110; top: 50%; left: 50%; transform: translate(-50%, -46%); width: min(460px, calc(100% - 32px)); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.8); opacity: 0; pointer-events: none; transition: opacity 140ms ease, transform 140ms ease; }
 .adm-modal.is-open { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%); }
 .adm-modal-head { padding: 16px 18px 6px; font-size: 15px; font-weight: 800; }
 .adm-modal-body { padding: 6px 18px 16px; color: var(--muted); font-size: 13px; }
 .adm-modal-body strong { color: var(--text); }
-.adm-modal-foot { padding: 12px 18px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; }
+.adm-modal-foot { padding: 12px 18px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 
 .adm-def { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 8px 12px; font-size: 12.5px; }
 .adm-def dt { color: var(--dim); font-weight: 600; }
@@ -353,7 +354,7 @@
 .adm-total-row { display: flex; justify-content: space-between; padding: 10px 10px 0; font-weight: 700; font-size: 13px; }
 
 /* ---------- toast ---------- */
-.adm-toasts { position: fixed; bottom: 20px; right: 20px; z-index: 120; display: flex; flex-direction: column; gap: 8px; }
+.adm-toasts { position: fixed; bottom: 20px; left: 20px; z-index: 120; display: flex; flex-direction: column; gap: 8px; }
 .adm-toast { display: flex; align-items: center; gap: 9px; padding: 10px 14px; border-radius: 9px; background: var(--panel-3); border: 1px solid var(--line); box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.8); font-size: 12.5px; font-weight: 600; max-width: 360px; animation: adm-toast-in 160ms ease; }
 .adm-toast svg { width: 15px; height: 15px; flex: 0 0 15px; }
 .adm-toast--ok { border-color: rgba(61, 220, 151, 0.35); color: #b9f5d9; }
@@ -389,4 +390,6 @@
     .adm-search { max-width: none; flex: 1 1 100%; }
     .adm-toolbar-right { width: 100%; }
     .adm-drawer { width: 100%; }
+    .adm-toasts { left: 12px; right: 12px; bottom: 12px; }
+    .adm-toast { max-width: none; }
 }

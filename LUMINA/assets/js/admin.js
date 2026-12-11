@@ -743,7 +743,7 @@
         var stockTone = qty === 0 ? 'danger' : (qty <= LOW_STOCK ? 'warn' : 'neutral');
         return '<tr>' +
             '<td><div class="adm-product-cell">' +
-            (p.img ? '<img class="adm-thumb" src="' + esc(p.img) + '" alt="" loading="lazy">' : '<div class="adm-thumb adm-thumb--empty">' + icon('box') + '</div>') +
+            (p.img ? '<img class="adm-thumb" src="' + esc(p.img) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=&quot;assets/img/product-placeholder.svg&quot;">' : '<div class="adm-thumb adm-thumb--empty">' + icon('box') + '</div>') +
             '<div><div class="adm-cell-main" title="' + esc(p.name) + '">' + esc(p.name) + '</div>' +
             '<div class="adm-cell-sub">' + esc(p.architect || p.designerEmail || '') + ' · #' + esc(p.id) + '</div></div></div></td>' +
             '<td class="adm-num">' + money(p.price) + '</td>' +
@@ -884,7 +884,7 @@
         html += '<div class="adm-queue">' + pending.map(function (p) {
             return '<article class="adm-queue-card">' +
                 '<div class="adm-queue-media">' +
-                (p.img ? '<img class="adm-queue-img" src="' + esc(p.img) + '" alt="" loading="lazy">' : '<div class="adm-queue-img adm-thumb--empty">' + icon('box') + '</div>') +
+                (p.img ? '<img class="adm-queue-img" src="' + esc(p.img) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=&quot;assets/img/product-placeholder.svg&quot;">' : '<div class="adm-queue-img adm-thumb--empty">' + icon('box') + '</div>') +
                 '<div><div class="adm-queue-name">' + esc(p.name) + '</div>' +
                 '<div class="adm-queue-meta">' + esc(p.architect || p.designerEmail) + '</div>' +
                 '<div class="adm-queue-meta">' + money(p.price) + ' · ' + Number(p.quantity || 0) + ' piece' + (Number(p.quantity || 0) === 1 ? '' : 's') + '</div>' +
