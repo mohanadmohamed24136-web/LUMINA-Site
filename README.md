@@ -18,19 +18,27 @@ LUMINA is a high-end, cyberpunk-inspired fashion platform where designers (Archi
    ```
 
 ### 3. Environment Configuration
-1. Rename `backend/.env.example` to `backend/.env`.
+1. Copy `backend/.env.example` to `.env` in the project root. The server loads
+   `.env` from the directory it is started in, which is the root, not `backend/`.
 2. Fill in your credentials:
-   - `DB_PASS`: Your MySQL password.
-   - `EMAIL_PASS`: Your Gmail App Password.
-   - `STRIPE_SECRET_KEY`: From your Stripe Dashboard.
-   - `STRIPE_WEBHOOK_SECRET`: From your Stripe Webhook settings.
+   - `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`: your MySQL details.
+     `DB_PORT` defaults to 3306. Set `DB_SSL=true` only if your MySQL requires TLS
+     (TiDB Cloud, PlanetScale); a plain local MySQL refuses the connection with it on.
+   - `SESSION_SECRET`: required, at least 32 characters. The server refuses to start
+     without it. Generate one with
+     `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`.
+   - `EMAIL_USER`, `EMAIL_PASS`: the Gmail account and its App Password.
+   - `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`: leave empty until a payment
+     provider is chosen; card routes answer 503 while they are unset.
+   - `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`: optional, for free AI image
+     generation. Without them the AI Studio falls back to the free Pollinations
+     endpoint.
 
 ### 4. Installation
 ```bash
 npm install
-cd backend
-npm install
 ```
+There is one package.json, at the root; `backend/` has no dependencies of its own.
 
 ### 5. Running the Application
 To start the server:
