@@ -1,0 +1,1388 @@
+/* LUMINA operations console.
+ *
+ * One screen per job: overview, orders, products, moderation, designers,
+ * customers, feedback, revenue. Every number comes from an /api/admin route;
+ * nothing on this page is invented. Where a figure cannot be computed the page
+ * says so instead of printing a plausible one.
+ */
+(function () {
+    'use strict';
+
+    var API = window.location.origin.indexOf('localhost') !== -1
+        ? 'http://localhost:3000/api'
+        : window.location.origin + '/api';
+
+    var VIEWS = ['overview', 'orders', 'products', 'moderation', 'designers', 'customers', 'feedback', 'money'];
+    var ORDER_STATUSES = ['pending', 'processing', 'confirmed', 'shipped', 'delivered', 'cancelled'];
+    var LOW_STOCK = 3;
+
+    var state = {
+        user: null,
+        view: 'overview',
+        data: {},
+        loadedAt: {},
+        filters: {
+            orders: { q: '', status: 'all', payment: 'all', sort: 'newest', page: 1, size: 12 },
+            products: { q: '', status: 'all', stock: 'all', sort: 'newest', page: 1, size: 12 },
+            designers: { q: '', sort: 'revenue', page: 1, size: 12 },
+            customers: { q: '', role: 'all', page: 1, size: 12 },
+            money: { q: '', type: 'all', payment: 'all', page: 1, size: 12 },
+            feedback: { q: '', page: 1, size: 10 }
+        }
+    };
+
+    /* ---------- small helpers ---------- */
+
+    function esc(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function money(value) {
+        var n = Number(value || 0);
+        return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+
+    function num(value) {
+        return Number(value || 0).toLocaleString('en-US');
+    }
+
+    function parseDate(value) {
+        if (!value) return null;
+        var d = new Date(String(value).replace(' ', 'T'));
+        return isNaN(d.getTime()) ? null : d;
+    }
+
+    function dateLabel(value) {
+        var d = parseDate(value);
+        if (!d) return '—';
+        return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    function dateTimeLabel(value) {
+        var d = parseDate(value);
+        if (!d) return '—';
+        return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + ', ' +
+            d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function ago(value) {
+        var d = parseDate(value);
+        if (!d) return '—';
+        var secs = Math.round((Date.now() - d.getTime()) / 1000);
+        if (secs < 60) return 'just now';
+        var mins = Math.round(secs / 60);
+        if (mins < 60) return mins + ' min ago';
+        var hours = Math.round(mins / 60);
+        if (hours < 24) return hours + (hours === 1 ? ' hour ago' : ' hours ago');
+        var days = Math.round(hours / 24);
+        if (days < 30) return days + (days === 1 ? ' day ago' : ' days ago');
+        return dateLabel(value);
+    }
+
+    function initials(name) {
+        return String(name || '?').trim().split(/\s+/).slice(0, 2).map(function (w) { return w[0] || ''; }).join('').toUpperCase();
+    }
+
+    function icon(id, cls) {
+        return '<svg class="' + (cls || '') + '" aria-hidden="true"><use href="#i-' + id + '"/></svg>';
+    }
+
+    function pill(kind, label) {
+        return '<span class="adm-pill adm-pill--' + esc(kind) + '">' + esc(label) + '</span>';
+    }
+
+    function statusPill(status) {
+        var s = String(status || 'unknown').toLowerCase();
+        return pill(s, s.charAt(0).toUpperCase() + s.slice(1));
+    }
+
+    function testPill(simulated) {
+        return Number(simulated) === 1 ? pill('test', 'Test payment') : pill('neutral', 'Real payment');
+    }
+
+    function $(sel, root) { return (root || document).querySelector(sel); }
+    function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+    function debounce(fn, wait) {
+        var t;
+        return function () {
+            var args = arguments, self = this;
+            clearTimeout(t);
+            t = setTimeout(function () { fn.apply(self, args); }, wait);
+        };
+    }
+
+    /* ---------- API ---------- */
+
+    function request(path, options) {
+        var opts = options || {};
+        return fetch(API + path, {
+            method: opts.method || 'GET',
+            credentials: 'include',
+            headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
+            body: opts.body ? JSON.stringify(opts.body) : undefined
+        }).then(function (res) {
+            if (res.status === 401) {
+                window.location.href = 'login.html';
+                throw new Error('Not signed in');
+            }
+            return res.text().then(function (text) {
+                var body = null;
+                try { body = text ? JSON.parse(text) : null; } catch (e) { body = null; }
+                if (!res.ok) {
+                    var message = (body && (body.error || body.message)) || ('Request failed (' + res.status + ')');
+                    var err = new Error(message);
+                    err.status = res.status;
+                    throw err;
+                }
+                return body;
+            });
+        });
+    }
+
+    var DATA_SOURCES = {
+        stats: '/admin/stats',
+        orders: '/admin/orders',
+        products: '/admin/products',
+        designers: '/admin/designers',
+        users: '/admin/users',
+        feedbacks: '/admin/feedbacks',
+        finance: '/admin/finance',
+        notifications: '/admin/notifications'
+    };
+
+    function load(key, force) {
+        if (!force && state.data[key]) return Promise.resolve(state.data[key]);
+        return request(DATA_SOURCES[key]).then(function (data) {
+            state.data[key] = data;
+            state.loadedAt[key] = Date.now();
+            return data;
+        });
+    }
+
+    function loadAll(force) {
+        var keys = Object.keys(DATA_SOURCES);
+        return Promise.all(keys.map(function (k) { return load(k, force).catch(function () { return null; }); }));
+    }
+
+    /* ---------- primitives: toast, modal, drawer ---------- */
+
+    function toast(message, kind) {
+        var host = $('#adm-toasts');
+        var el = document.createElement('div');
+        el.className = 'adm-toast adm-toast--' + (kind === 'err' ? 'err' : 'ok');
+        el.innerHTML = icon(kind === 'err' ? 'alert' : 'check') + '<span>' + esc(message) + '</span>';
+        host.appendChild(el);
+        setTimeout(function () {
+            el.style.opacity = '0';
+            el.style.transition = 'opacity 160ms ease';
+            setTimeout(function () { el.remove(); }, 180);
+        }, kind === 'err' ? 6000 : 3500);
+    }
+
+    var modal = {
+        open: false,
+        onClose: null,
+        show: function (config) {
+            $('#adm-modal-title').textContent = config.title || 'Confirm';
+            $('#adm-modal-body').innerHTML = config.body || '';
+            var foot = $('#adm-modal-foot');
+            foot.innerHTML = '';
+            (config.actions || []).forEach(function (action) {
+                var btn = document.createElement('button');
+                btn.className = 'adm-btn' + (action.kind ? ' adm-btn--' + action.kind : '');
+                btn.textContent = action.label;
+                btn.addEventListener('click', function () { action.onClick(btn); });
+                foot.appendChild(btn);
+            });
+            $('#adm-modal').classList.add('is-open');
+            $('#adm-scrim').classList.add('is-open');
+            this.open = true;
+            this.onClose = config.onClose || null;
+            var first = foot.querySelector('.adm-btn--primary, .adm-btn--danger') || foot.querySelector('.adm-btn');
+            if (first) first.focus();
+        },
+        close: function () {
+            if (!this.open) return;
+            $('#adm-modal').classList.remove('is-open');
+            if (!drawer.open) $('#adm-scrim').classList.remove('is-open');
+            this.open = false;
+            var cb = this.onClose;
+            this.onClose = null;
+            if (cb) cb();
+        }
+    };
+
+    function confirmDialog(config) {
+        return new Promise(function (resolve) {
+            modal.show({
+                title: config.title,
+                body: config.body,
+                onClose: function () { resolve(false); },
+                actions: [
+                    { label: config.cancelLabel || 'Cancel', onClick: function () { modal.close(); } },
+                    {
+                        label: config.confirmLabel || 'Confirm',
+                        kind: config.danger === false ? 'primary' : 'danger',
+                        onClick: function (btn) {
+                            btn.disabled = true;
+                            btn.textContent = config.busyLabel || 'Working…';
+                            Promise.resolve(config.onConfirm()).then(function () {
+                                modal.onClose = null;
+                                modal.close();
+                                resolve(true);
+                            }).catch(function (err) {
+                                btn.disabled = false;
+                                btn.textContent = config.confirmLabel || 'Confirm';
+                                toast(err.message || 'That did not work', 'err');
+                            });
+                        }
+                    }
+                ]
+            });
+        });
+    }
+
+    var drawer = {
+        open: false,
+        show: function (config) {
+            $('#adm-drawer-title').textContent = config.title || 'Details';
+            $('#adm-drawer-sub').innerHTML = config.sub || '';
+            $('#adm-drawer-body').innerHTML = config.body || '';
+            var foot = $('#adm-drawer-foot');
+            foot.innerHTML = '';
+            (config.actions || []).forEach(function (action) {
+                var btn = document.createElement('button');
+                btn.className = 'adm-btn' + (action.kind ? ' adm-btn--' + action.kind : '');
+                btn.innerHTML = (action.icon ? icon(action.icon) : '') + '<span>' + esc(action.label) + '</span>';
+                btn.addEventListener('click', function () { action.onClick(btn); });
+                foot.appendChild(btn);
+            });
+            $('#adm-drawer').classList.add('is-open');
+            $('#adm-drawer').setAttribute('aria-hidden', 'false');
+            $('#adm-scrim').classList.add('is-open');
+            this.open = true;
+            var close = $('#adm-drawer-close');
+            if (close) close.focus();
+        },
+        close: function () {
+            if (!this.open) return;
+            $('#adm-drawer').classList.remove('is-open');
+            $('#adm-drawer').setAttribute('aria-hidden', 'true');
+            if (!modal.open) $('#adm-scrim').classList.remove('is-open');
+            this.open = false;
+        }
+    };
+
+    function skeleton(rows) {
+        var html = '<div class="adm-loading" aria-busy="true" aria-label="Loading">';
+        for (var i = 0; i < (rows || 3); i++) html += '<div class="adm-skel"></div>';
+        return html + '</div>';
+    }
+
+    function errorState(message, retry) {
+        return '<div class="adm-error">' + icon('alert') + '<span>' + esc(message) + '</span>' +
+            (retry ? '<button class="adm-btn adm-btn--sm" data-retry="1">Try again</button>' : '') + '</div>';
+    }
+
+    function emptyState(title, text) {
+        return '<div class="adm-empty">' + icon('box') +
+            '<div class="adm-empty-title">' + esc(title) + '</div>' +
+            '<div class="adm-empty-text">' + esc(text || '') + '</div></div>';
+    }
+
+    /* ---------- derived numbers ---------- */
+
+    function ordersList() { return Array.isArray(state.data.orders) ? state.data.orders : []; }
+    function productsList() { return Array.isArray(state.data.products) ? state.data.products : []; }
+    function designersList() { return Array.isArray(state.data.designers) ? state.data.designers : []; }
+    function usersList() { return Array.isArray(state.data.users) ? state.data.users : []; }
+    function feedbackList() { return Array.isArray(state.data.feedbacks) ? state.data.feedbacks : []; }
+    function financeData() { return state.data.finance || { transactions: [], stats: {} }; }
+
+    var PAID = { confirmed: 1, shipped: 1, delivered: 1 };
+    var OPEN = { pending: 1, processing: 1, confirmed: 1, shipped: 1 };
+
+    function isPaid(order) { return !!PAID[String(order.status).toLowerCase()]; }
+    function isReal(order) { return Number(order.payment_simulated) !== 1; }
+
+    function revenueSummary() {
+        var real = 0, simulated = 0, refunds = 0, realCount = 0, testCount = 0;
+        ordersList().forEach(function (o) {
+            if (!isPaid(o)) return;
+            if (isReal(o)) { real += Number(o.total_amount || 0); realCount++; }
+            else { simulated += Number(o.total_amount || 0); testCount++; }
+        });
+        financeData().transactions.forEach(function (t) {
+            if (String(t.transaction_type) === 'refund') refunds += Number(t.amount || 0);
+        });
+        return { real: real, simulated: simulated, refunds: refunds, realOrders: realCount, testOrders: testCount };
+    }
+
+    function monthlyRevenue(months) {
+        var buckets = [];
+        var now = new Date();
+        for (var i = (months || 6) - 1; i >= 0; i--) {
+            var d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            buckets.push({ key: d.getFullYear() + '-' + d.getMonth(), label: d.toLocaleDateString('en-GB', { month: 'short' }), real: 0, simulated: 0 });
+        }
+        var index = {};
+        buckets.forEach(function (b) { index[b.key] = b; });
+        ordersList().forEach(function (o) {
+            if (!isPaid(o)) return;
+            var d = parseDate(o.created_at);
+            if (!d) return;
+            var bucket = index[d.getFullYear() + '-' + d.getMonth()];
+            if (!bucket) return;
+            if (isReal(o)) bucket.real += Number(o.total_amount || 0);
+            else bucket.simulated += Number(o.total_amount || 0);
+        });
+        return buckets;
+    }
+
+    function orderItems(order) { return Array.isArray(order.items) ? order.items : []; }
+
+    function designerStats() {
+        var map = {};
+        designersList().forEach(function (d) {
+            map[String(d.email).toLowerCase()] = {
+                id: d.id, name: d.username, email: d.email, tier: d.subscription_tier,
+                phone: d.phone, bio: d.bio, address: d.address, today: d.productsUploadedToday,
+                listings: 0, approved: 0, pending: 0, revenue: 0, sold: 0
+            };
+        });
+        productsList().forEach(function (p) {
+            var key = String(p.designerEmail || '').toLowerCase();
+            var row = map[key];
+            if (!row) return;
+            row.listings++;
+            if (p.status === 'approved') row.approved++;
+            if (p.status === 'pending') row.pending++;
+        });
+        ordersList().forEach(function (o) {
+            if (!isPaid(o) || !isReal(o)) return;
+            orderItems(o).forEach(function (item) {
+                var key = String(item.designerEmail || '').toLowerCase();
+                var row = map[key];
+                if (!row) return;
+                row.revenue += Number(item.price || 0) * Number(item.quantity || 1);
+                row.sold += Number(item.quantity || 1);
+            });
+        });
+        return Object.keys(map).map(function (k) { return map[k]; });
+    }
+
+    function customerStats() {
+        var map = {};
+        usersList().forEach(function (u) {
+            map[String(u.email).toLowerCase()] = {
+                id: u.id, name: u.username, email: u.email, role: u.role, tier: u.subscription_tier,
+                verified: Number(u.isVerified) === 1, orders: 0, spend: 0
+            };
+        });
+        ordersList().forEach(function (o) {
+            var row = map[String(o.user_email || '').toLowerCase()];
+            if (!row) return;
+            row.orders++;
+            if (isPaid(o) && isReal(o)) row.spend += Number(o.total_amount || 0);
+        });
+        return Object.keys(map).map(function (k) { return map[k]; });
+    }
+
+    function lowStockProducts() {
+        return productsList().filter(function (p) {
+            return p.status === 'approved' && Number(p.quantity || 0) <= LOW_STOCK;
+        });
+    }
+
+    function pendingProducts() {
+        return productsList().filter(function (p) { return p.status === 'pending'; });
+    }
+
+    function unpaidOrders() {
+        return ordersList().filter(function (o) { return String(o.status) === 'pending'; });
+    }
+
+    /* ---------- table, toolbar, pager, chart ---------- */
+
+    function toolbar(view, config) {
+        var f = state.filters[view];
+        var html = '<div class="adm-toolbar">';
+        html += '<label class="adm-search">' + icon('search') +
+            '<input class="adm-input" type="search" name="search" data-search="' + view + '" placeholder="' +
+            esc(config.placeholder || 'Search') + '" value="' + esc(f.q) + '" aria-label="' + esc(config.placeholder || 'Search') + '"></label>';
+        (config.selects || []).forEach(function (sel) {
+            html += '<select class="adm-select" data-filter="' + view + '" data-name="' + sel.name + '" aria-label="' + esc(sel.label) + '">';
+            sel.options.forEach(function (opt) {
+                html += '<option value="' + esc(opt.value) + '"' + (String(f[sel.name]) === String(opt.value) ? ' selected' : '') + '>' + esc(opt.label) + '</option>';
+            });
+            html += '</select>';
+        });
+        html += '<div class="adm-toolbar-right"><span class="adm-result-count">' + esc(config.countLabel || '') + '</span></div>';
+        return html + '</div>';
+    }
+
+    function pager(view, page, pages, total, size) {
+        if (!total) return '';
+        var from = (page - 1) * size + 1;
+        var to = Math.min(page * size, total);
+        var html = '<div class="adm-pagination"><span class="adm-page-info">' + from + '–' + to + ' of ' + num(total) + '</span>';
+        html += '<div class="adm-pagination-right">';
+        html += '<button class="adm-btn adm-btn--sm adm-btn--icon" data-page="' + view + '" data-page-to="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + ' aria-label="Previous page">' + icon('chevron-left') + '</button>';
+        html += '<span class="adm-page-info">Page ' + page + ' / ' + pages + '</span>';
+        html += '<button class="adm-btn adm-btn--sm adm-btn--icon" data-page="' + view + '" data-page-to="' + (page + 1) + '"' + (page >= pages ? ' disabled' : '') + ' aria-label="Next page">' + icon('chevron-right') + '</button>';
+        return html + '</div></div>';
+    }
+
+    function table(head, rowsHtml, emptyHtml) {
+        if (!rowsHtml) return emptyHtml || emptyState('Nothing here yet', '');
+        return '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>' + head + '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>';
+    }
+
+    function slice(rows, page, size) {
+        var total = rows.length;
+        var pages = Math.max(1, Math.ceil(total / size));
+        var current = Math.min(Math.max(1, page), pages);
+        return { rows: rows.slice((current - 1) * size, current * size), page: current, pages: pages, total: total };
+    }
+
+    function barChart(buckets, opts) {
+        var options = opts || {};
+        var width = 640, height = options.height || 180, padL = 44, padB = 26, padT = 12;
+        var innerW = width - padL - 8, innerH = height - padB - padT;
+        var peak = Math.max.apply(null, buckets.map(function (b) { return b.real + b.simulated; }));
+        if (!peak) {
+            return '<div class="adm-empty" style="padding:32px 12px">' + icon('trend') +
+                '<div class="adm-empty-title">No paid orders in this period</div>' +
+                '<div class="adm-empty-text">The chart fills in as orders are confirmed and paid.</div></div>';
+        }
+        var max = peak;
+        var step = Math.pow(10, Math.floor(Math.log(max) / Math.LN10));
+        var top = Math.ceil(max / step) * step;
+        var barW = Math.min(48, (innerW / buckets.length) * 0.55);
+        var svg = '<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="' + esc(options.label || 'Chart') + '">';
+        [0, 0.5, 1].forEach(function (t) {
+            var y = padT + innerH - innerH * t;
+            svg += '<line class="adm-chart-grid" x1="' + padL + '" y1="' + y + '" x2="' + (width - 8) + '" y2="' + y + '"/>';
+            svg += '<text class="adm-chart-label" x="' + (padL - 8) + '" y="' + (y + 3) + '" text-anchor="end">' + money(top * t).replace('.00', '') + '</text>';
+        });
+        buckets.forEach(function (b, i) {
+            var cx = padL + (innerW / buckets.length) * (i + 0.5);
+            var realH = (b.real / top) * innerH;
+            var simH = (b.simulated / top) * innerH;
+            var x = cx - barW / 2;
+            if (realH > 0) {
+                svg += '<rect class="adm-chart-bar" x="' + x + '" y="' + (padT + innerH - realH) + '" width="' + barW + '" height="' + realH + '" rx="2"><title>' + esc(b.label + ': ' + money(b.real) + ' real') + '</title></rect>';
+            }
+            if (simH > 0) {
+                svg += '<rect class="adm-chart-bar adm-chart-bar--sim" x="' + x + '" y="' + (padT + innerH - realH - simH) + '" width="' + barW + '" height="' + simH + '" rx="2"><title>' + esc(b.label + ': ' + money(b.simulated) + ' test') + '</title></rect>';
+            }
+            if (realH <= 0 && simH <= 0) {
+                svg += '<rect x="' + x + '" y="' + (padT + innerH - 2) + '" width="' + barW + '" height="2" rx="1" fill="#1e2329"/>';
+            }
+            svg += '<text class="adm-chart-label" x="' + cx + '" y="' + (height - 8) + '" text-anchor="middle">' + esc(b.label) + '</text>';
+            if (b.real > 0) svg += '<text class="adm-chart-value" x="' + cx + '" y="' + (padT + innerH - realH - simH - 5) + '" text-anchor="middle">' + money(b.real).replace('.00', '') + '</text>';
+        });
+        return svg + '</svg>';
+    }
+
+    function statCard(config) {
+        return '<div class="adm-stat' + (config.tone ? ' adm-stat--' + config.tone : '') + '">' +
+            '<div class="adm-stat-top">' + icon(config.icon) + '<span class="adm-stat-label">' + esc(config.label) + '</span></div>' +
+            '<div class="adm-stat-value">' + config.value + (config.unit ? '<small>' + esc(config.unit) + '</small>' : '') + '</div>' +
+            (config.note ? '<div class="adm-stat-note">' + esc(config.note) + '</div>' : '') + '</div>';
+    }
+
+    /* ---------- overview ---------- */
+
+    function renderOverview() {
+        var host = $('#ov-body');
+        if (!state.data.orders || !state.data.products) { host.innerHTML = skeleton(4); return; }
+        var rev = revenueSummary();
+        var pending = pendingProducts();
+        var low = lowStockProducts();
+        var unpaid = unpaidOrders();
+        var openOrders = ordersList().filter(function (o) { return !!OPEN[String(o.status)]; });
+        var months = monthlyRevenue(6);
+        var recent = ordersList().slice().sort(function (a, b) {
+            return (parseDate(b.created_at) || 0) - (parseDate(a.created_at) || 0);
+        }).slice(0, 6);
+        var notes = Array.isArray(state.data.notifications) ? state.data.notifications.slice(0, 6) : [];
+        var unread = notes.filter(function (n) { return String(n.status) === 'unread'; }).length;
+
+        var html = '<div class="adm-stats">';
+        html += statCard({ icon: 'banknote', label: 'Revenue', value: money(rev.real), tone: 'gold', note: rev.simulated > 0 ? money(rev.simulated) + ' in test payments excluded' : 'No test payments recorded' });
+        html += statCard({ icon: 'cart', label: 'Orders', value: num(ordersList().length), note: openOrders.length + ' still open, ' + unpaid.length + ' unpaid' });
+        html += statCard({ icon: 'shield', label: 'Awaiting review', value: num(pending.length), tone: pending.length ? 'warn' : null, note: pending.length ? 'Oldest ' + ago(pending[pending.length - 1] && pending[pending.length - 1].created_at) : 'Queue is clear' });
+        html += statCard({ icon: 'box', label: 'Low stock', value: num(low.length), tone: low.length ? 'danger' : null, note: low.length ? 'Approved listings at ' + LOW_STOCK + ' pieces or fewer' : 'Every listing has stock' });
+        html += '</div>';
+
+        html += '<div class="adm-grid-2">';
+        html += '<div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">Revenue by month</span><span class="adm-card-note">Last 6 months, paid orders only</span></div>' +
+            '<div class="adm-card-body adm-chart">' + barChart(months, { label: 'Revenue by month' }) + '</div>' +
+            '<div class="adm-legend"><span><i style="background:rgba(0,229,255,0.55)"></i>Real payments</span><span><i style="background:rgba(255,209,102,0.45)"></i>Test payments</span></div></div>';
+
+        var attention = '';
+        attention += attentionRow('shield', pending.length + ' listing' + (pending.length === 1 ? '' : 's') + ' awaiting review', 'moderation', pending.length);
+        attention += attentionRow('cart', unpaid.length + ' order' + (unpaid.length === 1 ? '' : 's') + ' unpaid', 'orders', unpaid.length);
+        attention += attentionRow('box', low.length + ' listing' + (low.length === 1 ? '' : 's') + ' at low stock', 'products', low.length);
+        if (!pending.length && !unpaid.length && !low.length) {
+            attention = emptyState('Nothing needs attention', 'No listings waiting, no unpaid orders, no low stock.');
+        }
+        html += '<div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">Needs attention</span>' +
+            (unread ? '<span class="adm-card-note">' + unread + ' unread notification' + (unread === 1 ? '' : 's') + '</span>' : '') + '</div>' +
+            '<div class="adm-list">' + attention + '</div></div>';
+        html += '</div>';
+
+        html += '<div class="adm-grid-2" style="margin-top:12px">';
+        html += '<div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">Recent orders</span><button class="adm-btn adm-btn--sm" data-goto="orders">All orders</button></div>';
+        html += table('<th>Order</th><th>Customer</th><th class="adm-num">Total</th><th>Status</th><th>Placed</th>',
+            recent.map(function (o) {
+                return '<tr><td class="adm-cell-main">' + esc(o.order_id || ('#' + o.id)) + '</td>' +
+                    '<td><div class="adm-cell-main">' + esc(o.shipping_name || o.user_email) + '</div><div class="adm-cell-sub">' + esc(o.user_email) + '</div></td>' +
+                    '<td class="adm-num">' + money(o.total_amount) + '</td>' +
+                    '<td>' + statusPill(o.status) + (Number(o.payment_simulated) === 1 ? ' ' + pill('test', 'Test') : '') + '</td>' +
+                    '<td class="adm-nowrap">' + esc(ago(o.created_at)) + '</td></tr>';
+            }).join(''), emptyState('No orders yet', 'Orders appear here the moment a customer checks out.'));
+        html += '</div>';
+
+        html += '<div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">Activity</span>' +
+            (unread ? '<button class="adm-btn adm-btn--sm" data-action="read-notifications">Mark read</button>' : '') + '</div>' +
+            '<div class="adm-list">' + (notes.length ? notes.map(function (n) {
+                return '<div class="adm-list-item"><div class="adm-list-icon">' + icon(String(n.status) === 'unread' ? 'bell' : 'check') + '</div>' +
+                    '<div class="adm-list-body"><div class="adm-list-title">' + esc(n.message || 'Notification') + '</div>' +
+                    '<div class="adm-list-meta">' + esc(n.product_name || '') + (n.designer_email ? ' · ' + esc(n.designer_email) : '') + ' · ' + esc(ago(n.created_at)) + '</div></div></div>';
+            }).join('') : emptyState('No activity recorded', 'Notifications from designers and the store will show up here.')) + '</div></div>';
+        html += '</div>';
+
+        host.innerHTML = html;
+    }
+
+    function attentionRow(ic, label, view, count) {
+        return '<button class="adm-attention-row" data-goto="' + view + '" style="background:none;border:0;border-bottom:1px solid var(--line-soft);width:100%;text-align:left;color:inherit">' +
+            '<span class="adm-list-icon">' + icon(ic) + '</span><span>' + esc(label) + '</span>' +
+            '<span class="adm-attention-count">' + num(count) + '</span>' + icon('chevron-right') + '</button>';
+    }
+
+    /* ---------- orders ---------- */
+
+    function filteredOrders() {
+        var f = state.filters.orders;
+        var q = f.q.trim().toLowerCase();
+        var rows = ordersList().filter(function (o) {
+            if (f.status !== 'all' && String(o.status) !== f.status) return false;
+            if (f.payment === 'real' && !isReal(o)) return false;
+            if (f.payment === 'test' && isReal(o)) return false;
+            if (!q) return true;
+            var hay = [o.order_id, o.user_email, o.shipping_name, o.shipping_phone].join(' ').toLowerCase();
+            return hay.indexOf(q) !== -1;
+        });
+        rows.sort(function (a, b) {
+            if (f.sort === 'oldest') return (parseDate(a.created_at) || 0) - (parseDate(b.created_at) || 0);
+            if (f.sort === 'amount-desc') return Number(b.total_amount) - Number(a.total_amount);
+            if (f.sort === 'amount-asc') return Number(a.total_amount) - Number(b.total_amount);
+            return (parseDate(b.created_at) || 0) - (parseDate(a.created_at) || 0);
+        });
+        return rows;
+    }
+
+    function renderOrders() {
+        var host = $('#orders-body');
+        if (!state.data.orders) { host.innerHTML = skeleton(3); return; }
+        var f = state.filters.orders;
+        var rows = filteredOrders();
+        var page = slice(rows, f.page, f.size);
+
+        var html = '<div class="adm-card">';
+        html += toolbar('orders', {
+            placeholder: 'Order id, customer or phone',
+            countLabel: rows.length + ' order' + (rows.length === 1 ? '' : 's'),
+            selects: [
+                { name: 'status', label: 'Status', options: [{ value: 'all', label: 'All statuses' }].concat(ORDER_STATUSES.map(function (s) { return { value: s, label: s.charAt(0).toUpperCase() + s.slice(1) }; })) },
+                { name: 'payment', label: 'Payment', options: [{ value: 'all', label: 'All payments' }, { value: 'real', label: 'Real only' }, { value: 'test', label: 'Test only' }] },
+                { name: 'sort', label: 'Sort', options: [{ value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }, { value: 'amount-desc', label: 'Highest total' }, { value: 'amount-asc', label: 'Lowest total' }] }
+            ]
+        });
+        html += table('<th>Order</th><th>Customer</th><th class="adm-num">Items</th><th class="adm-num">Total</th><th>Payment</th><th>Status</th><th>Placed</th><th class="adm-num">Actions</th>',
+            page.rows.map(function (o) {
+                return '<tr>' +
+                    '<td class="adm-cell-main adm-nowrap">' + esc(o.order_id || ('#' + o.id)) + '</td>' +
+                    '<td><div class="adm-cell-main">' + esc(o.shipping_name || '—') + '</div><div class="adm-cell-sub">' + esc(o.user_email) + '</div></td>' +
+                    '<td class="adm-num">' + num(orderItems(o).reduce(function (n, i) { return n + Number(i.quantity || 1); }, 0)) + '</td>' +
+                    '<td class="adm-num">' + money(o.total_amount) + '</td>' +
+                    '<td>' + testPill(o.payment_simulated) + '</td>' +
+                    '<td>' + statusPill(o.status) + '</td>' +
+                    '<td class="adm-nowrap"><div class="adm-cell-main">' + esc(ago(o.created_at)) + '</div><div class="adm-cell-sub">' + esc(dateLabel(o.created_at)) + '</div></td>' +
+                    '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm" data-order="' + esc(o.id) + '">' + icon('eye') + 'Open</button></div></td>' +
+                    '</tr>';
+            }).join(''),
+            ordersList().length ? emptyState('No orders match', 'Try clearing the search or the filters.')
+                : emptyState('No orders yet', 'Orders appear here the moment a customer checks out.'));
+        html += pager('orders', page.page, page.pages, page.total, f.size);
+        host.innerHTML = html + '</div>';
+    }
+
+    function openOrderDrawer(orderId) {
+        var order = ordersList().filter(function (o) { return String(o.id) === String(orderId); })[0];
+        if (!order) return;
+        var items = orderItems(order);
+        var body = '<div class="adm-section-title">Shipping</div><dl class="adm-def">' +
+            '<dt>Customer</dt><dd>' + esc(order.shipping_name || '—') + '</dd>' +
+            '<dt>Account</dt><dd>' + esc(order.user_email || '—') + '</dd>' +
+            '<dt>Phone</dt><dd>' + esc(order.shipping_phone || '—') + '</dd>' +
+            '<dt>Address</dt><dd>' + esc(order.shipping_address || '—') + '</dd>' +
+            '<dt>Placed</dt><dd>' + esc(dateTimeLabel(order.created_at)) + '</dd>' +
+            '<dt>Payment</dt><dd>' + testPill(order.payment_simulated) + ' <span class="adm-hint">' + esc(order.payment_method || '') + '</span></dd>' +
+            '<dt>Status</dt><dd>' + statusPill(order.status) + '</dd>' +
+            '</dl>';
+        body += '<div class="adm-section-title">Items</div>';
+        if (items.length) {
+            body += '<div class="adm-items">' + items.map(function (item) {
+                return '<div class="adm-item-row"><div><div class="adm-cell-main">' + esc(item.product_name) + '</div>' +
+                    '<div class="adm-cell-sub">' + esc(item.architect || '') + (item.selected_size ? ' · size ' + esc(item.selected_size) : '') + (item.selected_color ? ' · ' + esc(item.selected_color) : '') + '</div></div>' +
+                    '<div class="adm-num">' + Number(item.quantity || 1) + ' × ' + money(item.price) + '</div></div>';
+            }).join('') + '</div>';
+            body += '<div class="adm-total-row"><span>Order total</span><span>' + money(order.total_amount) + '</span></div>';
+        } else {
+            body += emptyState('No line items', 'This order has no stored items.');
+        }
+
+        drawer.show({
+            title: 'Order ' + (order.order_id || '#' + order.id),
+            sub: esc(order.shipping_name || order.user_email || ''),
+            body: body,
+            actions: [
+                { label: 'Change status', icon: 'pencil', onClick: function () { openOrderStatusDialog(order); } },
+                { label: 'Cancel order', icon: 'x', kind: 'danger', onClick: function () { confirmCancelOrder(order); } }
+            ]
+        });
+    }
+
+    function openOrderStatusDialog(order) {
+        var body = '<div class="adm-field"><label class="adm-label" for="order-status-select">New status</label>' +
+            '<select class="adm-select" id="order-status-select">' + ORDER_STATUSES.map(function (s) {
+                return '<option value="' + s + '"' + (String(order.status) === s ? ' selected' : '') + '>' + s.charAt(0).toUpperCase() + s.slice(1) + '</option>';
+            }).join('') + '</select>' +
+            '<p class="adm-hint" style="margin-top:8px">Only a paid order counts as revenue. Moving an order to Cancelled puts its pieces back on sale.</p></div>';
+        modal.show({
+            title: 'Order ' + (order.order_id || '#' + order.id),
+            body: body,
+            actions: [
+                { label: 'Cancel', onClick: function () { modal.close(); } },
+                {
+                    label: 'Save status', kind: 'primary',
+                    onClick: function (btn) {
+                        var next = $('#order-status-select').value;
+                        if (next === String(order.status)) { modal.close(); return; }
+                        btn.disabled = true;
+                        request('/admin/orders/' + order.id + '/status', { method: 'PUT', body: { status: next } })
+                            .then(function () {
+                                modal.onClose = null;
+                                modal.close();
+                                drawer.close();
+                                toast('Order ' + (order.order_id || order.id) + ' is now ' + next);
+                                return refreshData(['orders', 'stats', 'finance']);
+                            })
+                            .then(function () { render(state.view); })
+                            .catch(function (err) {
+                                btn.disabled = false;
+                                toast(err.message, 'err');
+                            });
+                    }
+                }
+            ]
+        });
+    }
+
+    function confirmCancelOrder(order) {
+        confirmDialog({
+            title: 'Cancel this order?',
+            body: '<p>Order <strong>' + esc(order.order_id || order.id) + '</strong> for <strong>' + money(order.total_amount) + '</strong> will be marked cancelled, and its pieces go back on sale.</p>' +
+                '<p style="margin-top:8px">This cannot be undone from the console.</p>',
+            confirmLabel: 'Cancel order',
+            busyLabel: 'Cancelling…',
+            onConfirm: function () {
+                return request('/admin/orders/' + order.id + '/status', { method: 'PUT', body: { status: 'cancelled' } })
+                    .then(function () {
+                        toast('Order ' + (order.order_id || order.id) + ' cancelled');
+                        return refreshData(['orders', 'stats', 'finance']);
+                    })
+                    .then(function () { drawer.close(); render(state.view); });
+            }
+        });
+    }
+
+    /* ---------- products ---------- */
+
+    function filteredProducts() {
+        var f = state.filters.products;
+        var q = f.q.trim().toLowerCase();
+        var rows = productsList().filter(function (p) {
+            if (f.status !== 'all' && String(p.status) !== f.status) return false;
+            var qty = Number(p.quantity || 0);
+            if (f.stock === 'in' && qty > LOW_STOCK) return false;
+            if (f.stock === 'low' && !(qty > 0 && qty <= LOW_STOCK)) return false;
+            if (f.stock === 'out' && qty > 0) return false;
+            if (!q) return true;
+            return [p.name, p.architect, p.designerEmail].join(' ').toLowerCase().indexOf(q) !== -1;
+        });
+        rows.sort(function (a, b) {
+            if (f.sort === 'price-desc') return Number(b.price) - Number(a.price);
+            if (f.sort === 'price-asc') return Number(a.price) - Number(b.price);
+            if (f.sort === 'stock-asc') return Number(a.quantity || 0) - Number(b.quantity || 0);
+            if (f.sort === 'name') return String(a.name).localeCompare(String(b.name));
+            return Number(b.id) - Number(a.id);
+        });
+        return rows;
+    }
+
+    function productRow(p) {
+        var qty = Number(p.quantity || 0);
+        var stockTone = qty === 0 ? 'danger' : (qty <= LOW_STOCK ? 'warn' : 'neutral');
+        return '<tr>' +
+            '<td><div class="adm-product-cell">' +
+            (p.img ? '<img class="adm-thumb" src="' + esc(p.img) + '" alt="" loading="lazy">' : '<div class="adm-thumb adm-thumb--empty">' + icon('box') + '</div>') +
+            '<div><div class="adm-cell-main" title="' + esc(p.name) + '">' + esc(p.name) + '</div>' +
+            '<div class="adm-cell-sub">' + esc(p.architect || p.designerEmail || '') + ' · #' + esc(p.id) + '</div></div></div></td>' +
+            '<td class="adm-num">' + money(p.price) + '</td>' +
+            '<td class="adm-num">' + pill(stockTone, qty === 0 ? 'Sold out' : qty + ' left') + '</td>' +
+            '<td>' + statusPill(p.status) + '</td>' +
+            '<td class="adm-nowrap">' + esc(dateLabel(p.created_at)) + '</td>' +
+            '<td><div class="adm-actions">' +
+            '<button class="adm-btn adm-btn--sm" data-rename="' + esc(p.id) + '" title="Rename">' + icon('pencil') + 'Rename</button>' +
+            (String(p.status) === 'pending'
+                ? '<button class="adm-btn adm-btn--sm" data-product-status="' + esc(p.id) + '" data-status="approved" title="Approve">' + icon('check') + '</button>' +
+                  '<button class="adm-btn adm-btn--sm" data-product-status="' + esc(p.id) + '" data-status="rejected" title="Reject">' + icon('x') + '</button>'
+                : '') +
+            '<button class="adm-btn adm-btn--sm adm-btn--danger adm-btn--icon" data-delete-product="' + esc(p.id) + '" title="Delete">' + icon('trash') + '</button>' +
+            '</div></td></tr>';
+    }
+
+    function renderProducts() {
+        var host = $('#products-body');
+        if (!state.data.products) { host.innerHTML = skeleton(3); return; }
+        var f = state.filters.products;
+        var rows = filteredProducts();
+        var page = slice(rows, f.page, f.size);
+
+        var html = '<div class="adm-card">';
+        html += toolbar('products', {
+            placeholder: 'Name, designer or id',
+            countLabel: rows.length + ' listing' + (rows.length === 1 ? '' : 's'),
+            selects: [
+                { name: 'status', label: 'Status', options: [{ value: 'all', label: 'All statuses' }, { value: 'approved', label: 'Approved' }, { value: 'pending', label: 'Pending' }, { value: 'rejected', label: 'Rejected' }] },
+                { name: 'stock', label: 'Stock', options: [{ value: 'all', label: 'Any stock' }, { value: 'in', label: 'In stock' }, { value: 'low', label: 'Low stock' }, { value: 'out', label: 'Sold out' }] },
+                { name: 'sort', label: 'Sort', options: [{ value: 'newest', label: 'Newest first' }, { value: 'name', label: 'Name A–Z' }, { value: 'price-desc', label: 'Highest price' }, { value: 'price-asc', label: 'Lowest price' }, { value: 'stock-asc', label: 'Lowest stock' }] }
+            ]
+        });
+        html += table('<th>Product</th><th class="adm-num">Price</th><th class="adm-num">Stock</th><th>Status</th><th>Listed</th><th class="adm-num">Actions</th>',
+            page.rows.map(productRow).join(''),
+            productsList().length ? emptyState('No listings match', 'Try a different search or filter.')
+                : emptyState('No listings yet', 'A listing appears here once a designer submits one.'));
+        html += pager('products', page.page, page.pages, page.total, f.size);
+        host.innerHTML = html + '</div>';
+    }
+
+    function openRenameDialog(productId) {
+        var product = productsList().filter(function (p) { return String(p.id) === String(productId); })[0];
+        if (!product) return;
+        var body = '<div class="adm-field"><label class="adm-label" for="rename-input">Listing name</label>' +
+            '<input class="adm-input" id="rename-input" maxlength="120" value="' + esc(product.name) + '" autocomplete="off">' +
+            '<p class="adm-hint">Up to 120 characters. This is the title customers see on the storefront.</p>' +
+            '<p class="adm-hint" id="rename-error" style="color:var(--red);display:none"></p></div>';
+        modal.show({
+            title: 'Rename listing #' + product.id,
+            body: body,
+            actions: [
+                { label: 'Cancel', onClick: function () { modal.close(); } },
+                {
+                    label: 'Save name', kind: 'primary',
+                    onClick: function (btn) {
+                        var input = $('#rename-input');
+                        var name = input.value.trim();
+                        var error = $('#rename-error');
+                        if (!name) { error.textContent = 'A name is required.'; error.style.display = 'block'; input.focus(); return; }
+                        btn.disabled = true;
+                        btn.textContent = 'Saving…';
+                        request('/products/' + product.id, { method: 'PUT', body: { name: name } })
+                            .then(function (updated) {
+                                modal.onClose = null;
+                                modal.close();
+                                toast('Renamed to “' + (updated && updated.name ? updated.name : name) + '”');
+                                return refreshData(['products']);
+                            })
+                            .then(function () { render(state.view); })
+                            .catch(function (err) {
+                                btn.disabled = false;
+                                btn.textContent = 'Save name';
+                                error.textContent = err.message;
+                                error.style.display = 'block';
+                            });
+                    }
+                }
+            ]
+        });
+        setTimeout(function () { var input = $('#rename-input'); if (input) { input.focus(); input.setSelectionRange(0, input.value.length); } }, 30);
+    }
+
+    function setProductStatus(productId, status) {
+        var product = productsList().filter(function (p) { return String(p.id) === String(productId); })[0];
+        var label = status === 'approved' ? 'Approve' : 'Reject';
+        confirmDialog({
+            title: label + ' this listing?',
+            body: '<p><strong>' + esc(product ? product.name : '#' + productId) + '</strong> will be marked <strong>' + status + '</strong>.</p>' +
+                (status === 'rejected' ? '<p style="margin-top:8px">A rejected listing disappears from the storefront. The designer keeps it in their portal.</p>' : ''),
+            confirmLabel: label,
+            danger: status !== 'approved',
+            onConfirm: function () {
+                return request('/admin/products/' + productId + '/status', { method: 'PUT', body: { status: status } })
+                    .then(function () {
+                        toast('Listing ' + status);
+                        return refreshData(['products', 'stats']);
+                    })
+                    .then(function () { render(state.view); });
+            }
+        });
+    }
+
+    function deleteProduct(productId) {
+        var product = productsList().filter(function (p) { return String(p.id) === String(productId); })[0];
+        confirmDialog({
+            title: 'Delete this listing?',
+            body: '<p><strong>' + esc(product ? product.name : '#' + productId) + '</strong> is removed from the database, along with its reviews and cart entries.</p>' +
+                '<p style="margin-top:8px">This cannot be undone.</p>',
+            confirmLabel: 'Delete listing',
+            busyLabel: 'Deleting…',
+            onConfirm: function () {
+                return request('/products/' + productId, { method: 'DELETE' })
+                    .then(function () {
+                        toast('Listing deleted');
+                        return refreshData(['products', 'stats', 'feedbacks']);
+                    })
+                    .then(function () { render(state.view); });
+            }
+        });
+    }
+
+    /* ---------- moderation ---------- */
+
+    function renderModeration() {
+        var host = $('#moderation-body');
+        if (!state.data.products) { host.innerHTML = skeleton(3); return; }
+        var pending = pendingProducts().sort(function (a, b) {
+            return (parseDate(a.created_at) || 0) - (parseDate(b.created_at) || 0);
+        });
+        var html = '<div class="adm-note" style="margin-bottom:12px">' + icon('info') +
+            '<span>' + (pending.length ? pending.length + ' listing' + (pending.length === 1 ? '' : 's') + ' waiting, oldest first.' : 'Nothing is waiting for review right now.') + '</span></div>';
+        if (!pending.length) {
+            html += '<div class="adm-card">' + emptyState('Queue is clear', 'New listings from designers land here for approval.') + '</div>';
+            host.innerHTML = html;
+            return;
+        }
+        html += '<div class="adm-queue">' + pending.map(function (p) {
+            return '<article class="adm-queue-card">' +
+                '<div class="adm-queue-media">' +
+                (p.img ? '<img class="adm-queue-img" src="' + esc(p.img) + '" alt="" loading="lazy">' : '<div class="adm-queue-img adm-thumb--empty">' + icon('box') + '</div>') +
+                '<div><div class="adm-queue-name">' + esc(p.name) + '</div>' +
+                '<div class="adm-queue-meta">' + esc(p.architect || p.designerEmail) + '</div>' +
+                '<div class="adm-queue-meta">' + money(p.price) + ' · ' + Number(p.quantity || 0) + ' piece' + (Number(p.quantity || 0) === 1 ? '' : 's') + '</div>' +
+                '<div class="adm-queue-meta">Submitted ' + esc(ago(p.created_at)) + '</div></div></div>' +
+                '<div class="adm-queue-foot">' +
+                '<button class="adm-btn adm-btn--sm" data-rename="' + esc(p.id) + '">' + icon('pencil') + 'Rename</button>' +
+                '<button class="adm-btn adm-btn--sm adm-btn--danger" data-product-status="' + esc(p.id) + '" data-status="rejected">' + icon('x') + 'Reject</button>' +
+                '<button class="adm-btn adm-btn--sm adm-btn--primary" data-product-status="' + esc(p.id) + '" data-status="approved">' + icon('check') + 'Approve</button>' +
+                '</div></article>';
+        }).join('') + '</div>';
+        host.innerHTML = html;
+    }
+
+    /* ---------- designers ---------- */
+
+    function renderDesigners() {
+        var host = $('#designers-body');
+        if (!state.data.designers) { host.innerHTML = skeleton(3); return; }
+        var f = state.filters.designers;
+        var q = f.q.trim().toLowerCase();
+        var rows = designerStats().filter(function (d) {
+            if (!q) return true;
+            return [d.name, d.email, d.phone].join(' ').toLowerCase().indexOf(q) !== -1;
+        });
+        rows.sort(function (a, b) {
+            if (f.sort === 'listings') return b.listings - a.listings;
+            if (f.sort === 'name') return String(a.name).localeCompare(String(b.name));
+            if (f.sort === 'sold') return b.sold - a.sold;
+            return b.revenue - a.revenue;
+        });
+        var page = slice(rows, f.page, f.size);
+        var totalRevenue = rows.reduce(function (n, d) { return n + d.revenue; }, 0);
+
+        var html = '<div class="adm-stats" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
+            statCard({ icon: 'palette', label: 'Designers', value: num(rows.length), note: rows.filter(function (d) { return d.pending > 0; }).length + ' with listings in review' }) +
+            statCard({ icon: 'box', label: 'Listings', value: num(rows.reduce(function (n, d) { return n + d.listings; }, 0)), note: rows.reduce(function (n, d) { return n + d.approved; }, 0) + ' approved' }) +
+            statCard({ icon: 'banknote', label: 'Designer revenue', value: money(totalRevenue), tone: 'gold', note: 'Paid, real orders only' }) +
+            '</div>';
+
+        html += '<div class="adm-card">';
+        html += toolbar('designers', {
+            placeholder: 'Name, email or phone',
+            countLabel: rows.length + ' designer' + (rows.length === 1 ? '' : 's'),
+            selects: [{ name: 'sort', label: 'Sort', options: [{ value: 'revenue', label: 'Highest revenue' }, { value: 'sold', label: 'Most pieces sold' }, { value: 'listings', label: 'Most listings' }, { value: 'name', label: 'Name A–Z' }] }]
+        });
+        html += table('<th>Designer</th><th>Tier</th><th class="adm-num">Listings</th><th class="adm-num">In review</th><th class="adm-num">Pieces sold</th><th class="adm-num">Revenue</th><th class="adm-num">Actions</th>',
+            page.rows.map(function (d) {
+                return '<tr>' +
+                    '<td><div class="adm-product-cell"><div class="adm-avatar">' + esc(initials(d.name)) + '</div>' +
+                    '<div><div class="adm-cell-main">' + esc(d.name) + '</div><div class="adm-cell-sub">' + esc(d.email) + '</div></div></div></td>' +
+                    '<td>' + pill(d.tier === 'pro' || d.tier === 'elite' ? 'confirmed' : 'neutral', d.tier || 'free') + '</td>' +
+                    '<td class="adm-num">' + num(d.listings) + '</td>' +
+                    '<td class="adm-num">' + (d.pending ? '<span style="color:var(--amber)">' + num(d.pending) + '</span>' : '0') + '</td>' +
+                    '<td class="adm-num">' + num(d.sold) + '</td>' +
+                    '<td class="adm-num">' + money(d.revenue) + '</td>' +
+                    '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm" data-designer="' + esc(d.email) + '">' + icon('eye') + 'Open</button></div></td>' +
+                    '</tr>';
+            }).join(''),
+            emptyState('No designers yet', 'Designer accounts appear here once they sign up.'));
+        html += pager('designers', page.page, page.pages, page.total, f.size);
+        host.innerHTML = html + '</div>';
+    }
+
+    function openDesignerDrawer(email) {
+        var d = designerStats().filter(function (x) { return String(x.email).toLowerCase() === String(email).toLowerCase(); })[0];
+        if (!d) return;
+        var listings = productsList().filter(function (p) { return String(p.designerEmail).toLowerCase() === String(email).toLowerCase(); });
+        var soldItems = [];
+        ordersList().forEach(function (o) {
+            if (!isPaid(o) || !isReal(o)) return;
+            orderItems(o).forEach(function (item) {
+                if (String(item.designerEmail).toLowerCase() === String(email).toLowerCase()) {
+                    soldItems.push({ order: o, item: item });
+                }
+            });
+        });
+        var body = '<dl class="adm-def">' +
+            '<dt>Email</dt><dd>' + esc(d.email) + '</dd>' +
+            '<dt>Phone</dt><dd>' + esc(d.phone || '—') + '</dd>' +
+            '<dt>Address</dt><dd>' + esc(d.address || '—') + '</dd>' +
+            '<dt>Tier</dt><dd>' + esc(d.tier || 'free') + '</dd>' +
+            '<dt>Revenue</dt><dd>' + money(d.revenue) + ' <span class="adm-hint">from ' + num(d.sold) + ' paid piece' + (d.sold === 1 ? '' : 's') + '</span></dd>' +
+            '<dt>Listings</dt><dd>' + num(d.listings) + ' total · ' + num(d.approved) + ' approved · ' + num(d.pending) + ' in review</dd>' +
+            '</dl>';
+        if (d.bio) body += '<div class="adm-section-title">Bio</div><p class="adm-hint">' + esc(d.bio) + '</p>';
+        body += '<div class="adm-section-title">Listings</div>';
+        body += listings.length ? '<div class="adm-items">' + listings.map(function (p) {
+            return '<div class="adm-item-row"><div><div class="adm-cell-main">' + esc(p.name) + '</div>' +
+                '<div class="adm-cell-sub">' + money(p.price) + ' · ' + Number(p.quantity || 0) + ' left</div></div>' +
+                '<div class="adm-num">' + statusPill(p.status) + '</div></div>';
+        }).join('') + '</div>' : emptyState('No listings', 'This designer has not listed anything yet.');
+        body += '<div class="adm-section-title">Paid sales</div>';
+        body += soldItems.length ? '<div class="adm-items">' + soldItems.map(function (s) {
+            return '<div class="adm-item-row"><div><div class="adm-cell-main">' + esc(s.item.product_name) + '</div>' +
+                '<div class="adm-cell-sub">' + esc(s.order.order_id || '#' + s.order.id) + ' · ' + esc(dateLabel(s.order.created_at)) + '</div></div>' +
+                '<div class="adm-num">' + money(Number(s.item.price) * Number(s.item.quantity || 1)) + '</div></div>';
+        }).join('') + '</div>' : emptyState('No paid sales', 'Nothing sold through a real payment yet.');
+
+        drawer.show({
+            title: d.name,
+            sub: esc(d.email),
+            body: body,
+            actions: [{ label: 'View their listings', icon: 'box', onClick: function () { drawer.close(); navigate('products', { q: d.email }); } }]
+        });
+    }
+
+    /* ---------- customers ---------- */
+
+    function renderCustomers() {
+        var host = $('#customers-body');
+        if (!state.data.users) { host.innerHTML = skeleton(3); return; }
+        var f = state.filters.customers;
+        var q = f.q.trim().toLowerCase();
+        var rows = customerStats().filter(function (u) {
+            if (f.role !== 'all' && String(u.role) !== f.role) return false;
+            if (!q) return true;
+            return [u.name, u.email].join(' ').toLowerCase().indexOf(q) !== -1;
+        });
+        rows.sort(function (a, b) {
+            if (f.sort === 'orders') return b.orders - a.orders;
+            if (f.sort === 'name') return String(a.name).localeCompare(String(b.name));
+            return b.spend - a.spend;
+        });
+        var page = slice(rows, f.page, f.size);
+
+        var html = '<div class="adm-card">';
+        html += toolbar('customers', {
+            placeholder: 'Name or email',
+            countLabel: rows.length + ' account' + (rows.length === 1 ? '' : 's'),
+            selects: [
+                { name: 'role', label: 'Role', options: [{ value: 'all', label: 'All roles' }, { value: 'user', label: 'Customers' }, { value: 'designer', label: 'Designers' }] },
+                { name: 'sort', label: 'Sort', options: [{ value: 'spend', label: 'Highest spend' }, { value: 'orders', label: 'Most orders' }, { value: 'name', label: 'Name A–Z' }] }
+            ]
+        });
+        html += table('<th>Account</th><th>Role</th><th>Tier</th><th>Verified</th><th class="adm-num">Orders</th><th class="adm-num">Spend</th><th class="adm-num">Actions</th>',
+            page.rows.map(function (u) {
+                return '<tr>' +
+                    '<td><div class="adm-product-cell"><div class="adm-avatar">' + esc(initials(u.name)) + '</div>' +
+                    '<div><div class="adm-cell-main">' + esc(u.name) + '</div><div class="adm-cell-sub">' + esc(u.email) + '</div></div></div></td>' +
+                    '<td>' + pill(u.role === 'designer' ? 'processing' : 'neutral', u.role) + '</td>' +
+                    '<td class="adm-hint">' + esc(u.tier || 'free') + '</td>' +
+                    '<td>' + (u.verified ? pill('approved', 'Verified') : pill('pending', 'Unverified')) + '</td>' +
+                    '<td class="adm-num">' + num(u.orders) + '</td>' +
+                    '<td class="adm-num">' + money(u.spend) + '</td>' +
+                    '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm adm-btn--danger adm-btn--icon" data-delete-user="' + esc(u.id) + '" title="Delete account">' + icon('trash') + '</button></div></td>' +
+                    '</tr>';
+            }).join(''),
+            usersList().length ? emptyState('No accounts match', 'Try a different search.')
+                : emptyState('No accounts yet', 'Customers and designers appear here when they sign up.'));
+        html += pager('customers', page.page, page.pages, page.total, f.size);
+        host.innerHTML = html + '</div>';
+    }
+
+    function deleteUser(userId) {
+        var user = customerStats().filter(function (u) { return String(u.id) === String(userId); })[0];
+        confirmDialog({
+            title: 'Delete this account?',
+            body: '<p><strong>' + esc(user ? user.name : '#' + userId) + '</strong> (' + esc(user ? user.email : '') + ') is removed from the users table.</p>' +
+                '<p style="margin-top:8px">Their past orders stay in the record. Administrator accounts cannot be deleted here.</p>',
+            confirmLabel: 'Delete account',
+            busyLabel: 'Deleting…',
+            onConfirm: function () {
+                return request('/admin/users/' + userId, { method: 'DELETE' })
+                    .then(function () { toast('Account deleted'); return refreshData(['users', 'stats']); })
+                    .then(function () { render(state.view); });
+            }
+        });
+    }
+
+    /* ---------- feedback ---------- */
+
+    function renderFeedback() {
+        var host = $('#feedback-body');
+        if (!state.data.feedbacks) { host.innerHTML = skeleton(3); return; }
+        var f = state.filters.feedback;
+        var q = f.q.trim().toLowerCase();
+        var rows = feedbackList().filter(function (fb) {
+            if (!q) return true;
+            return [fb.user_name, fb.user_email, fb.product_name, fb.comment].join(' ').toLowerCase().indexOf(q) !== -1;
+        });
+        rows.sort(function (a, b) {
+            if (f.sort === 'rating-desc') return Number(b.rating) - Number(a.rating);
+            if (f.sort === 'rating-asc') return Number(a.rating) - Number(b.rating);
+            return (parseDate(b.created_at) || 0) - (parseDate(a.created_at) || 0);
+        });
+        var page = slice(rows, f.page, f.size);
+        var average = rows.length ? rows.reduce(function (n, r) { return n + Number(r.rating || 0); }, 0) / rows.length : 0;
+
+        var html = '<div class="adm-stats" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
+            statCard({ icon: 'star', label: 'Reviews', value: num(rows.length), note: 'Across all products' }) +
+            statCard({ icon: 'trend', label: 'Average rating', value: rows.length ? average.toFixed(1) : '—', unit: rows.length ? '/ 5' : '', tone: 'gold', note: rows.length ? 'From ' + rows.length + ' reviews' : 'No reviews yet' }) +
+            statCard({ icon: 'alert', label: 'Two stars or fewer', value: num(rows.filter(function (r) { return Number(r.rating) <= 2; }).length), tone: 'warn', note: 'Worth a personal reply' }) +
+            '</div>';
+
+        html += '<div class="adm-card">';
+        html += toolbar('feedback', {
+            placeholder: 'Customer, product or comment',
+            countLabel: rows.length + ' review' + (rows.length === 1 ? '' : 's'),
+            selects: [{ name: 'sort', label: 'Sort', options: [{ value: 'newest', label: 'Newest first' }, { value: 'rating-desc', label: 'Highest rating' }, { value: 'rating-asc', label: 'Lowest rating' }] }]
+        });
+        html += table('<th>Rating</th><th>Product</th><th>Comment</th><th>Customer</th><th>Left</th><th class="adm-num">Actions</th>',
+            page.rows.map(function (fb) {
+                var stars = '';
+                for (var i = 1; i <= 5; i++) stars += i <= Number(fb.rating) ? '★' : '☆';
+                return '<tr>' +
+                    '<td class="adm-nowrap"><span class="adm-stars" aria-label="' + esc(fb.rating) + ' out of 5">' + stars + '</span></td>' +
+                    '<td><div class="adm-cell-main">' + esc(fb.product_name || '—') + '</div><div class="adm-cell-sub">#' + esc(fb.product_id || '—') + '</div></td>' +
+                    '<td style="max-width:420px">' + esc(fb.comment || '') + '</td>' +
+                    '<td><div class="adm-cell-main">' + esc(fb.user_name || 'Anonymous') + '</div><div class="adm-cell-sub">' + esc(fb.user_email || '') + '</div></td>' +
+                    '<td class="adm-nowrap">' + esc(ago(fb.created_at)) + '</td>' +
+                    '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm adm-btn--danger adm-btn--icon" data-delete-feedback="' + esc(fb.id) + '" title="Delete review">' + icon('trash') + '</button></div></td>' +
+                    '</tr>';
+            }).join(''),
+            feedbackList().length ? emptyState('No reviews match', 'Try a different search.')
+                : emptyState('No reviews yet', 'Feedback left on a product shows up here.'));
+        html += pager('feedback', page.page, page.pages, page.total, f.size);
+        host.innerHTML = html + '</div>';
+    }
+
+    function deleteFeedback(id) {
+        confirmDialog({
+            title: 'Delete this review?',
+            body: '<p>The review is removed from the product page for good.</p>',
+            confirmLabel: 'Delete review',
+            onConfirm: function () {
+                return request('/admin/feedbacks/' + id, { method: 'DELETE' })
+                    .then(function () { toast('Review deleted'); return refreshData(['feedbacks']); })
+                    .then(function () { render(state.view); });
+            }
+        });
+    }
+
+    /* ---------- money ---------- */
+
+    function renderMoney() {
+        var host = $('#money-body');
+        if (!state.data.finance || !state.data.orders) { host.innerHTML = skeleton(4); return; }
+        var f = state.filters.money;
+        var finance = financeData();
+        var rev = revenueSummary();
+        var tx = (finance.transactions || []).slice();
+        var q = f.q.trim().toLowerCase();
+        var rows = tx.filter(function (t) {
+            if (f.type !== 'all' && String(t.transaction_type) !== f.type) return false;
+            if (f.payment === 'real' && Number(t.payment_simulated) === 1) return false;
+            if (f.payment === 'test' && Number(t.payment_simulated) !== 1) return false;
+            if (!q) return true;
+            return [t.user_email, t.payment_method, t.transaction_type, t.id].join(' ').toLowerCase().indexOf(q) !== -1;
+        });
+        rows.sort(function (a, b) {
+            if (f.sort === 'amount-desc') return Number(b.amount) - Number(a.amount);
+            if (f.sort === 'amount-asc') return Number(a.amount) - Number(b.amount);
+            return (parseDate(b.created_at) || 0) - (parseDate(a.created_at) || 0);
+        });
+        var page = slice(rows, f.page, f.size);
+        var refunds = tx.filter(function (t) { return String(t.transaction_type) === 'refund'; });
+
+        var html = '<div class="adm-stats">' +
+            statCard({ icon: 'banknote', label: 'Revenue', value: money(rev.real), tone: 'gold', note: 'Paid orders with a real payment' }) +
+            statCard({ icon: 'trend', label: 'Test payments', value: money(rev.simulated), note: rev.testOrders + ' order' + (rev.testOrders === 1 ? '' : 's') + ', never counted as revenue' }) +
+            statCard({ icon: 'cart', label: 'Paid orders', value: num(rev.realOrders), note: 'Confirmed, shipped or delivered' }) +
+            statCard({ icon: 'alert', label: 'Refunds recorded', value: money(rev.refunds), tone: refunds.length ? 'warn' : null, note: refunds.length + ' refund entr' + (refunds.length === 1 ? 'y' : 'ies') + ' in the ledger' }) +
+            '</div>';
+
+        html += '<div class="adm-grid-2"><div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">Revenue by month</span><span class="adm-card-note">Paid orders only</span></div>' +
+            '<div class="adm-card-body adm-chart">' + barChart(monthlyRevenue(6), { label: 'Revenue by month', height: 200 }) + '</div>' +
+            '<div class="adm-legend"><span><i style="background:rgba(0,229,255,0.55)"></i>Real payments</span><span><i style="background:rgba(255,209,102,0.45)"></i>Test payments</span></div></div>';
+        html += '<div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">How these numbers are built</span></div><div class="adm-card-body" style="display:grid;gap:10px">' +
+            '<p class="adm-hint">Revenue counts an order only once it is <strong>confirmed</strong>, <strong>shipped</strong> or <strong>delivered</strong>, and only when the payment is real.</p>' +
+            '<p class="adm-hint">A simulated test payment is stored so the checkout can be walked end to end. It is reported on its own line and excluded from every revenue figure on this page.</p>' +
+            '<p class="adm-hint">Refunds are read from the ledger. The store records a refund entry when an order is cancelled; it is not netted off the revenue total here.</p>' +
+            '<p class="adm-hint">' + (finance.stats && Number(finance.stats.total_transactions) ? 'Ledger totals from the API: ' + money(finance.stats.total_revenue) + ' across ' + num(finance.stats.total_transactions) + ' real transactions, plus ' + money(finance.stats.simulated_total) + ' in ' + num(finance.stats.simulated_transactions) + ' test transactions.' : 'The ledger has no transactions recorded yet.') + '</p>' +
+            '</div></div></div>';
+
+        html += '<div class="adm-card" style="margin-top:12px">';
+        html += toolbar('money', {
+            placeholder: 'Customer, method or id',
+            countLabel: rows.length + ' transaction' + (rows.length === 1 ? '' : 's'),
+            selects: [
+                { name: 'type', label: 'Type', options: [{ value: 'all', label: 'All types' }, { value: 'payment', label: 'Payments' }, { value: 'refund', label: 'Refunds' }] },
+                { name: 'payment', label: 'Payment', options: [{ value: 'all', label: 'Real and test' }, { value: 'real', label: 'Real only' }, { value: 'test', label: 'Test only' }] },
+                { name: 'sort', label: 'Sort', options: [{ value: 'newest', label: 'Newest first' }, { value: 'amount-desc', label: 'Highest amount' }, { value: 'amount-asc', label: 'Lowest amount' }] }
+            ]
+        });
+        html += table('<th>Reference</th><th>Customer</th><th>Type</th><th>Method</th><th class="adm-num">Amount</th><th>Payment</th><th>Date</th>',
+            page.rows.map(function (t) {
+                return '<tr>' +
+                    '<td class="adm-cell-main adm-nowrap">#' + esc(t.id) + '</td>' +
+                    '<td>' + esc(t.user_email || '—') + '</td>' +
+                    '<td>' + pill(String(t.transaction_type) === 'refund' ? 'cancelled' : 'confirmed', String(t.transaction_type || 'payment')) + '</td>' +
+                    '<td class="adm-hint">' + esc(t.payment_method || '—') + '</td>' +
+                    '<td class="adm-num">' + money(t.amount) + '</td>' +
+                    '<td>' + testPill(t.payment_simulated) + '</td>' +
+                    '<td class="adm-nowrap">' + esc(dateTimeLabel(t.created_at)) + '</td>' +
+                    '</tr>';
+            }).join(''),
+            (finance.transactions || []).length ? emptyState('No transactions match', 'Try clearing the search or the filters.')
+                : emptyState('No transactions yet', 'The ledger fills up as customers pay.'));
+        html += pager('money', page.page, page.pages, page.total, f.size);
+        host.innerHTML = html + '</div>';
+    }
+
+    /* ---------- data refresh, routing, render ---------- */
+
+    function refreshData(keys) {
+        var list = keys && keys.length ? keys : Object.keys(DATA_SOURCES);
+        return Promise.all(list.map(function (k) { return load(k, true).catch(function () { return null; }); }))
+            .then(updateChrome);
+    }
+
+    function updateChrome() {
+        var open = ordersList().filter(function (o) { return !!OPEN[String(o.status)]; }).length;
+        var pending = pendingProducts().length;
+        setCount('orders', open);
+        setCount('pending', pending);
+        var stamp = state.loadedAt.orders || state.loadedAt.products;
+        var el = $('#adm-updated');
+        if (el) el.textContent = stamp ? 'Updated ' + new Date(stamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+    }
+
+    function setCount(name, value) {
+        var el = document.querySelector('[data-count="' + name + '"]');
+        if (!el) return;
+        el.textContent = value > 0 ? value : '';
+        el.hidden = !(value > 0);
+    }
+
+    var RENDERERS = {
+        overview: renderOverview,
+        orders: renderOrders,
+        products: renderProducts,
+        moderation: renderModeration,
+        designers: renderDesigners,
+        customers: renderCustomers,
+        feedback: renderFeedback,
+        money: renderMoney
+    };
+
+    var TITLES = {
+        overview: 'Overview', orders: 'Orders', products: 'Products', moderation: 'Moderation',
+        designers: 'Designers', customers: 'Customers', feedback: 'Feedback', money: 'Revenue'
+    };
+
+    function render(view) {
+        var renderer = RENDERERS[view];
+        if (renderer) renderer();
+    }
+
+    function navigate(view, filterPatch) {
+        if (VIEWS.indexOf(view) === -1) view = 'overview';
+        state.view = view;
+        if (filterPatch && state.filters[view]) {
+            Object.keys(filterPatch).forEach(function (k) { state.filters[view][k] = filterPatch[k]; });
+            state.filters[view].page = 1;
+        }
+        $$('.adm-view').forEach(function (section) {
+            section.classList.toggle('is-active', section.getAttribute('data-view-panel') === view);
+        });
+        $$('.adm-nav-item').forEach(function (btn) {
+            btn.classList.toggle('is-active', btn.getAttribute('data-view') === view);
+        });
+        $('#adm-crumb').textContent = TITLES[view] || view;
+        document.title = 'LUMINA | ' + (TITLES[view] || 'Console');
+        if (window.location.hash !== '#' + view) {
+            try { history.replaceState(null, '', '#' + view); } catch (e) { /* file:// */ }
+        }
+        $('#adm-sidebar').classList.remove('is-open');
+        render(view);
+        window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+    }
+
+    /* ---------- events ---------- */
+
+    function bindEvents() {
+        document.addEventListener('click', function (event) {
+            var target = event.target.closest('[data-view], [data-goto], [data-page], [data-order], [data-rename], [data-product-status], [data-delete-product], [data-designer], [data-delete-user], [data-delete-feedback], [data-action], [data-retry]');
+            if (!target) return;
+
+            if (target.hasAttribute('data-view')) { navigate(target.getAttribute('data-view')); return; }
+            if (target.hasAttribute('data-goto')) { navigate(target.getAttribute('data-goto')); return; }
+            if (target.hasAttribute('data-retry')) { refreshData().then(function () { render(state.view); }); return; }
+
+            if (target.hasAttribute('data-page')) {
+                var view = target.getAttribute('data-page');
+                var to = Number(target.getAttribute('data-page-to'));
+                if (!state.filters[view] || to < 1) return;
+                state.filters[view].page = to;
+                render(view);
+                return;
+            }
+            if (target.hasAttribute('data-order')) { openOrderDrawer(target.getAttribute('data-order')); return; }
+            if (target.hasAttribute('data-rename')) { openRenameDialog(target.getAttribute('data-rename')); return; }
+            if (target.hasAttribute('data-product-status')) {
+                setProductStatus(target.getAttribute('data-product-status'), target.getAttribute('data-status'));
+                return;
+            }
+            if (target.hasAttribute('data-delete-product')) { deleteProduct(target.getAttribute('data-delete-product')); return; }
+            if (target.hasAttribute('data-designer')) { openDesignerDrawer(target.getAttribute('data-designer')); return; }
+            if (target.hasAttribute('data-delete-user')) { deleteUser(target.getAttribute('data-delete-user')); return; }
+            if (target.hasAttribute('data-delete-feedback')) { deleteFeedback(target.getAttribute('data-delete-feedback')); return; }
+            if (target.getAttribute('data-action') === 'read-notifications') {
+                request('/admin/notifications/read', { method: 'POST' })
+                    .then(function () { toast('Notifications marked read'); return refreshData(['notifications']); })
+                    .then(function () { render(state.view); })
+                    .catch(function (err) { toast(err.message, 'err'); });
+            }
+        });
+
+        document.addEventListener('change', function (event) {
+            var select = event.target.closest('[data-filter]');
+            if (!select) return;
+            var view = select.getAttribute('data-filter');
+            var name = select.getAttribute('data-name');
+            if (!state.filters[view]) return;
+            state.filters[view][name] = select.value;
+            state.filters[view].page = 1;
+            render(view);
+        });
+
+        var onSearch = debounce(function (input) {
+            var view = input.getAttribute('data-search');
+            if (!state.filters[view]) return;
+            state.filters[view].q = input.value;
+            state.filters[view].page = 1;
+            state.pendingSearch = view;
+            render(view);
+            var again = document.querySelector('[data-search="' + view + '"]');
+            if (again) {
+                again.focus();
+                var value = again.value;
+                again.value = '';
+                again.value = value;
+            }
+        }, 220);
+
+        document.addEventListener('input', function (event) {
+            var input = event.target.closest('[data-search]');
+            if (input) onSearch(input);
+        });
+
+        $('#adm-refresh').addEventListener('click', function () {
+            var btn = this;
+            btn.disabled = true;
+            btn.querySelector('svg').classList.add('adm-spin');
+            refreshData().then(function () {
+                render(state.view);
+                toast('Console refreshed');
+            }).finally(function () {
+                btn.disabled = false;
+                btn.querySelector('svg').classList.remove('adm-spin');
+            });
+        });
+
+        $('#adm-menu').addEventListener('click', function () { $('#adm-sidebar').classList.toggle('is-open'); });
+        $('#adm-scrim').addEventListener('click', function () { modal.close(); drawer.close(); });
+        $('#adm-drawer-close').addEventListener('click', function () { drawer.close(); });
+        $('#adm-logout').addEventListener('click', logout);
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') { modal.close(); drawer.close(); }
+        });
+
+        window.addEventListener('hashchange', function () {
+            var view = window.location.hash.replace('#', '');
+            if (view && view !== state.view && VIEWS.indexOf(view) !== -1) navigate(view);
+        });
+    }
+
+    function logout() {
+        request('/auth/logout', { method: 'POST' }).catch(function () {}).then(function () {
+            document.cookie = 'lumina_session_hint=; Max-Age=0; path=/';
+            window.location.href = 'login.html';
+        });
+    }
+
+    /* ---------- boot ---------- */
+
+    function boot() {
+        bindEvents();
+        request('/auth/profile').then(function (user) {
+            if (!user || user.role !== 'admin') {
+                window.location.href = 'index.html';
+                return;
+            }
+            state.user = user;
+            $('#adm-me-name').textContent = user.username || user.email;
+            $('#adm-avatar').textContent = initials(user.username || user.email);
+            var start = window.location.hash.replace('#', '');
+            navigate(VIEWS.indexOf(start) !== -1 ? start : 'overview');
+            loadAll().then(function () {
+                updateChrome();
+                render(state.view);
+            });
+        }).catch(function () {
+            window.location.href = 'login.html';
+        });
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+    else boot();
+})();
