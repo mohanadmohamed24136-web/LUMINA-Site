@@ -37,7 +37,9 @@
         let succeeded = false;
         const timeoutPromise = new Promise((resolve, reject) => {
             timeoutId = setTimeout(() => {
-                reject(new Error('Image request timed out after 60 seconds. Please retry.'));
+                const error = new Error('Image request timed out after 60 seconds. Please retry.');
+                error.retryable = true;
+                reject(error);
                 controller.abort();
             }, timeoutMs);
         });
@@ -105,9 +107,46 @@
 
 
 
+    async function requestImage(prompt, index = 0, options = {}) {
+        if (typeof options.requestServer === 'function') {
+            try {
+                const response = await withTimeout(async (signal, setObjectUrl) => {
+                    const result = await options.requestServer(prompt, signal);
+                    if (!result || !result.ok) {
+                        const error = new Error((result && result.error) || 'Image server unavailable.');
+                        error.code = result && result.code;
+                        error.status = result && result.status;
+                        if (error.code === 'not_configured') error.notConfigured = true;
+                        if (error.status >= 500 || error.status === 429 || error.code === 'rate_limited' || error.code === 'upstream_rate_limited' || !error.status) error.retryable = true;
+                        throw error;
+                    }
+                    const data = result.data || {};
+                    const base64 = data.image;
+                    if (!base64) throw new Error('The image server returned no image.');
+                    const match = /^data:(image\/[^;]+);base64,/.exec(base64);
+                    const mime = match ? match[1] : 'image/jpeg';
+                    const encoded = match ? base64.slice(match[0].length) : base64;
+                    const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+                    const blob = new Blob([bytes], { type: mime });
+                    if (blob.size < NOTICE_IMAGE_MIN_BYTES) throw new Error('The server returned an incomplete image.');
+                    return decodeBlob(blob, mime, setObjectUrl);
+                });
+                response.source = 'Cloudflare Workers AI';
+                return response;
+            } catch (error) {
+                if (!error.notConfigured || options.allowFallback !== true) throw error;
+                const fallback = await requestPollinations(buildPollinationsUrl(prompt, index), options);
+                fallback.source = 'Pollinations fallback (Cloudflare is not configured)';
+                return fallback;
+            }
+        }
+        return requestPollinations(buildPollinationsUrl(prompt, index), options);
+    }
+
     global.LuminaImageGenerator = {
         sanitizePrompt,
         buildUrl: buildPollinationsUrl,
-        requestImage: requestPollinations
+        requestImage,
+        requestPollinations
     };
 })(window);

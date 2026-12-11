@@ -30,9 +30,10 @@ LUMINA is a high-end, cyberpunk-inspired fashion platform where designers (Archi
    - `EMAIL_USER`, `EMAIL_PASS`: the Gmail account and its App Password.
    - `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`: leave empty until a payment
      provider is chosen; card routes answer 503 while they are unset.
-   - `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`: optional, for free AI image
-     generation. Without them the AI Studio falls back to the free Pollinations
-     endpoint.
+   - `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`: optional, for server-side
+     Workers AI image generation. Keep the token only in the server environment,
+     never in browser code. When unset, the AI Studio clearly reports use of its
+     Pollinations fallback.
 
 ### 4. Installation
 ```bash

@@ -453,7 +453,10 @@
                         </div>
                         <img id="gen-img-${i}" alt="Generated design ${i + 1}" class="hidden w-full h-full object-cover" decoding="async">
                         <div class="absolute bottom-4 left-4 right-4 flex items-center justify-between bg-black/60 p-3 rounded-xl">
-                            <p class="text-[10px] font-bold text-white">Design ${i + 1}</p>
+                            <div>
+                                <p class="text-[10px] font-bold text-white">Design ${i + 1}</p>
+                                <p class="text-[9px] text-primary-cyan" id="gen-source-${i}"></p>
+                            </div>
                             <div class="flex gap-3">
                                 <button type="button" onclick="selectGeneration(${i}); openGenerationImage()" class="text-xs text-primary-cyan">Open image</button>
                                 <button type="button" onclick="selectGeneration(${i}); publishDesign()" class="text-xs text-white">Publish</button>
@@ -471,6 +474,7 @@
                     const gapMs = 46000;
                     for (let i = 0; i < 4; i++) {
                         if (progress) progress.textContent = `Generating image ${i + 1} of 4...`;
+                        const requestPrompt = cleanPrompt;
                         const loader = document.getElementById('loader-' + i);
                         if (loader) loader.innerHTML = '<div class="text-center"><div class="w-8 h-8 mx-auto border-2 border-primary-cyan border-t-transparent rounded-full animate-spin"></div><p class="mt-3 text-xs text-gray-300">Generating image ' + (i + 1) + ' of 4</p></div>';
                         const image = document.getElementById('gen-img-' + i);
@@ -478,10 +482,21 @@
                         let retryAttempt = 0;
                         const retryDelays = [10, 30, 60];
                         while (!completed) {
-                            const requestPrompt = prompt;
-                            const url = window.LuminaImageGenerator.buildUrl(requestPrompt, i);
                             try {
-                                const result = await window.LuminaImageGenerator.requestImage(url);
+                                const result = await window.LuminaImageGenerator.requestImage(requestPrompt, i, {
+                                    allowFallback: true,
+                                    requestServer: async (serverPrompt, signal) => {
+                                        const response = await fetch(`${API_BASE}/ai-image`, {
+                                            method: 'POST',
+                                            credentials: 'include',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({ prompt: serverPrompt }),
+                                            signal
+                                        });
+                                        const data = await response.json().catch(() => ({}));
+                                        return { ok: response.ok, status: response.status, code: data.code, error: data.error, data };
+                                    }
+                                });
                                 if (image) {
                                     image.src = result.objectUrl;
                                     image.dataset.generatedBytes = String(result.blobSize);
@@ -489,7 +504,11 @@
                                     image.classList.remove('hidden');
                                 }
                                 if (loader) loader.style.display = 'none';
-                                const design = { title: prompt.toUpperCase(), prompt, url: result.objectUrl };
+                                const sourceLabel = result.source || 'Pollinations';
+                                const sourceEl = document.getElementById('gen-source-' + i);
+                                if (sourceEl) sourceEl.textContent = sourceLabel;
+                                const design = { title: prompt.toUpperCase(), prompt, url: result.objectUrl, source: sourceLabel };
+                                if (result.source && result.source.includes('fallback')) showToast(result.source, 'info');
                                 generatedDesigns[i] = design;
                                 if (!lastGeneration) lastGeneration = design;
                                 completed = true;
@@ -547,11 +566,28 @@
             }
             (async () => {
                 try {
-                    const result = await window.LuminaImageGenerator.requestImage(window.LuminaImageGenerator.buildUrl(prompt, index));
-                    if (image) { image.src = result.objectUrl; image.classList.remove('hidden'); }
+                    const result = await window.LuminaImageGenerator.requestImage(window.LuminaImageGenerator.sanitizePrompt(prompt), index, {
+                        allowFallback: true,
+                        requestServer: async (serverPrompt, signal) => {
+                            const response = await fetch(`${API_BASE}/ai-image`, {
+                                method: 'POST',
+                                credentials: 'include',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ prompt: serverPrompt }),
+                                signal
+                            });
+                            const data = await response.json().catch(() => ({}));
+                            return { ok: response.ok, status: response.status, code: data.code, error: data.error, data };
+                        }
+                    });
+                    if (image) { image.src = result.objectUrl; image.dataset.generatedBytes = String(result.blobSize); image.dataset.generatedType = result.contentType; image.classList.remove('hidden'); }
                     if (loader) loader.style.display = 'none';
-                    generatedDesigns[index] = { title: prompt.toUpperCase(), prompt, url: result.objectUrl };
+                    const sourceLabel = result.source || 'Pollinations';
+                    const sourceEl = document.getElementById('gen-source-' + index);
+                    if (sourceEl) sourceEl.textContent = sourceLabel;
+                    generatedDesigns[index] = { title: prompt.toUpperCase(), prompt, url: result.objectUrl, source: sourceLabel };
                     lastGeneration = generatedDesigns[index];
+                    if (result.source && result.source.includes('fallback')) showToast(result.source, 'info');
                 } catch (error) {
                     showGenError(index, 'Image generation failed. ' + (error && error.message ? error.message : 'Please try again later.'));
                 } finally {
