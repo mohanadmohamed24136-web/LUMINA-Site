@@ -2239,6 +2239,16 @@ async function updateCartUI() {
     const itemsList = document.getElementById('cart-items-list');
     const orderSummary = document.getElementById('order-summary');
 
+    // The header count and the nav badge are read from the same list that is
+    // rendered below them. They used to be left at the 0 written into the markup,
+    // so a cart with an item in it still said "0 items".
+    const itemCount = cart.reduce((sum, item) => sum + (item.quantity || 1), 0);
+    const countEl = document.getElementById('cart-count');
+    if (countEl) countEl.textContent = itemCount;
+    const countLabel = document.getElementById('cart-count-label');
+    if (countLabel) countLabel.textContent = itemCount === 1 ? 'item' : 'items';
+    updateCartBadge();
+
     if (cart.length === 0) {
         if (emptyState) emptyState.classList.remove('hidden');
         if (itemsList) itemsList.classList.add('hidden');
@@ -2254,7 +2264,7 @@ async function updateCartUI() {
         itemsList.innerHTML = cart.map(item => `
             <div class="glass p-4 md:p-6 rounded-[2rem] border-white/5 flex gap-4 md:gap-6 animate-fade-in">
                 <div class="w-20 h-20 md:w-32 md:h-32 rounded-2xl overflow-hidden shrink-0">
-                    <img src="${item.img.startsWith('http') ? item.img : API_BASE.replace('/api', '') + item.img}" class="w-full h-full object-cover">
+                    <img src="${(item.img || '').startsWith('http') ? item.img : API_BASE.replace('/api', '') + (item.img || '')}" class="w-full h-full object-cover">
                 </div>
                 <div class="flex-1 min-w-0 flex flex-col justify-between py-1">
                     <div class="flex justify-between items-start gap-2">
@@ -2362,7 +2372,7 @@ function renderCheckoutItems() {
     container.innerHTML = currentCart.map(item => `
         <div class="flex items-center gap-4 p-4 bg-white/5 rounded-xl border border-white/10">
             <div class="w-16 h-16 rounded-lg overflow-hidden shrink-0">
-                <img src="${item.img.startsWith('http') ? item.img : API_BASE.replace('/api', '') + item.img}" class="w-full h-full object-cover">
+                <img src="${(item.img || '').startsWith('http') ? item.img : API_BASE.replace('/api', '') + (item.img || '')}" class="w-full h-full object-cover">
             </div>
             <div class="flex-1 min-w-0">
                 <h4 class="text-sm font-black text-white truncate uppercase tracking-tighter">${item.name}</h4>

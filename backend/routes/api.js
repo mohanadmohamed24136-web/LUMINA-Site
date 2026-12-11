@@ -945,6 +945,12 @@ router.post('/auth/reset-password', async (req, res) => {
 
 router.get('/auth/verify', async (req, res) => {
     const { token } = req.query;
+    // A link with no token at all is a broken link, not a server fault. It gets the
+    // same page a token that matches nothing gets, so a visitor never sees a 500
+    // from an undefined parameter.
+    if (!token || typeof token !== 'string' || !token.trim()) {
+        return res.status(400).send('<h1>Invalid Verification Link</h1><p>The link is expired or invalid.</p>');
+    }
     let connection;
     try {
         connection = await pool.getConnection();
@@ -2616,13 +2622,18 @@ router.post('/favorites/toggle', async (req, res) => {
 // Opens a conversation with a designer without publishing their number. The
 // number is read here and used to build the link; it is never returned to the
 // page, and the public designer list does not carry it.
+// The contact channel for a designer's work. Their number is personal, so it is
+// not handed to any account that asks for it: it opens only for a customer who
+// has an order containing that designer's pieces, which is when the number is
+// the customer's business (sizing, a change, a delivery question). Everyone else
+// is told why, and no number leaves the server for them.
 router.post('/designers/:id/contact', requireAuth, async (req, res) => {
     let connection;
     try {
         const { id } = req.params;
         connection = await pool.getConnection();
         const [rows] = await connection.execute(
-            'SELECT id, username, phone FROM users WHERE id = ? AND role = \'designer\'',
+            'SELECT id, username, email, phone FROM users WHERE id = ? AND role = \'designer\'',
             [id]
         );
         if (rows.length === 0) {
@@ -2630,6 +2641,23 @@ router.post('/designers/:id/contact', requireAuth, async (req, res) => {
         }
 
         const designer = rows[0];
+
+        // Has this customer actually bought something from this designer? The
+        // designer's address is copied onto each order item when the order is
+        // placed, so the check is against the orders that really exist.
+        const [purchases] = await connection.execute(
+            `SELECT o.id FROM orders o
+             JOIN order_items i ON i.order_id = o.id
+             WHERE o.user_email = ? AND i.designerEmail = ?
+             LIMIT 1`,
+            [req.user.email, designer.email]
+        );
+        if (purchases.length === 0) {
+            return res.status(403).json({
+                error: 'Direct contact with this designer opens once you have an order for their work.',
+                code: 'contact_requires_order'
+            });
+        }
         let cleanPhone = String(designer.phone || '').replace(/\D/g, '');
         if (!cleanPhone) {
             return res.status(409).json({ error: 'This designer has no contact number on file yet.' });
