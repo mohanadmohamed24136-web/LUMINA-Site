@@ -2321,19 +2321,27 @@ async function placeOrder() {
             body: JSON.stringify(orderPayload)
         });
 
+        const data = await response.json().catch(() => ({}));
+
         if (response.ok) {
             await clearCart();
             closeCheckout();
-            showToast(currentLang === 'ar' ? 'تم تأكيد الطلب بنجاح!' : 'Order Manifested Successfully!', 'success');
+            // No payment provider is connected yet, so the order is stored as pending
+            // and nothing has been charged. Say that plainly instead of "confirmed".
+            showToast(currentLang === 'ar'
+                ? 'تم استلام طلبك. الدفع غير متاح بعد، ولم يتم خصم أي مبلغ.'
+                : 'Order received. Payment is not available yet, so nothing has been charged.', 'success');
             setTimeout(() => {
                 window.location.href = 'customer-dashboard.html';
-            }, 2000);
+            }, 2600);
         } else {
-            throw new Error('Order failed');
+            throw new Error(data.error || 'Order failed');
         }
     } catch (err) {
         console.error('Checkout Error:', err);
-        showToast(currentLang === 'ar' ? 'فشل إرسال الطلب' : 'Order Protocol Failed', 'error');
+        // The server's reason (for example a piece that is already sold) is the
+        // useful part, so it is shown instead of a generic failure.
+        showToast(err.message || (currentLang === 'ar' ? 'فشل إرسال الطلب' : 'Order Protocol Failed'), 'error');
         if (btn) {
             btn.disabled = false;
             btn.innerHTML = `<i data-lucide="check-circle" class="w-5 h-5"></i> Place Order`;

@@ -976,7 +976,7 @@ router.post('/stripe/webhook', async (req, res) => {
             };
             
             try {
-                await processOrder(orderData, session.id);
+                await processOrder(orderData, session.id, { paid: true });
                 console.log(`Order processed via Webhook for ${orderData.user_email}`);
             } catch (err) {
                 console.error('Webhook Order Processing Error:', err);
@@ -1470,8 +1470,13 @@ router.post('/auth/upgrade', requireAdmin, async (req, res) => {
 });
 
 // Helper to process orders (Shared between direct API and Webhook)
-async function processOrder(orderData, stripeSessionId = null) {
-    const { order_id, user_email, shipping, items, payment_method } = orderData;
+async function processOrder(orderData, stripeSessionId = null, { paid = false } = {}) {
+    const { order_id, user_email, shipping, items } = orderData;
+    // Whether money was taken is decided by the caller that verified it, never by
+    // the order payload. Only the Stripe webhook passes paid: true, after checking
+    // the signature of a completed checkout session.
+    const orderStatus = paid ? 'confirmed' : 'pending';
+    const paymentMethod = paid ? (orderData.payment_method || 'Stripe Card') : 'Not collected';
     let connection;
     try {
         connection = await pool.getConnection();
@@ -1534,7 +1539,7 @@ async function processOrder(orderData, stripeSessionId = null) {
         // 1. Insert into orders table
         const [orderResult] = await connection.execute(
             'INSERT INTO orders (order_id, user_email, total_amount, payment_method, shipping_name, shipping_phone, shipping_address, stripe_session_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [order_id || `LUM-STR-${Date.now().toString(36).toUpperCase()}`, user_email, total_amount, payment_method || 'Neural Protocol', shipping.name, shipping.phone, shipping.address, stripeSessionId, 'confirmed']
+            [order_id || `LUM-STR-${Date.now().toString(36).toUpperCase()}`, user_email, total_amount, paymentMethod, shipping.name, shipping.phone, shipping.address, stripeSessionId, orderStatus]
         );
 
         const internalOrderId = orderResult.insertId;
@@ -1581,16 +1586,25 @@ async function processOrder(orderData, stripeSessionId = null) {
             );
         }
 
-        // 3. Log Financial Transaction
-        await connection.execute(
-            'INSERT INTO transactions (user_email, amount, payment_method, transaction_type) VALUES (?, ?, ?, ?)',
-            [user_email, total_amount, payment_method || 'Credit Card (Stripe)', 'order']
-        );
+        // 3. Log Financial Transaction. An unpaid order is not revenue, so it is
+        // not written here and does not show up in the finance totals.
+        if (paid) {
+            await connection.execute(
+                'INSERT INTO transactions (user_email, amount, payment_method, transaction_type) VALUES (?, ?, ?, ?)',
+                [user_email, total_amount, paymentMethod, 'order']
+            );
+        }
 
         // 4. Clear User Cart
         await connection.execute('DELETE FROM cart_items WHERE user_email = ?', [user_email]);
 
         await connection.commit();
+
+        // 4. An unpaid order stops here. Nothing is confirmed, no "order confirmed"
+        // mail goes to the customer, and no "ship it" mail goes to the designer.
+        if (!paid) {
+            return { success: true, id: internalOrderId, status: orderStatus, payment_pending: true };
+        }
 
         // 5. Send Confirmation Email to User
         const generatedOrderId = order_id || `LUM-STR-${Date.now().toString(36).toUpperCase()}`;
