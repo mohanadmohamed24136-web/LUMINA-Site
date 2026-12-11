@@ -164,7 +164,7 @@
                             <div class="flex justify-between w-full gap-4">
                                 <div class="flex flex-col items-center">
                                     <span id="designer-asset-count" class="text-xl font-black text-white">0</span>
-                                    <span class="text-[8px] font-black uppercase tracking-widest text-gray-500">Assets</span>
+                                    <span class="text-[8px] font-black uppercase tracking-widest text-gray-500">Pieces</span>
                                 </div>
                                 <div class="flex flex-col items-center">
                                     <span id="designer-avg-rating" class="text-xl font-black text-white">—</span>
@@ -782,7 +782,12 @@
                 if (!container) return;
                 
                 if (!Array.isArray(feedbacks) || feedbacks.length === 0) {
-                    container.innerHTML = '<p class="text-center text-gray-500 text-[10px] font-black uppercase tracking-widest py-8">No feedbacks yet</p>';
+                    container.innerHTML = '<p class="text-center text-gray-500 text-[10px] font-black uppercase tracking-widest py-8">No reviews yet</p>';
+                    // Nothing rated this piece, so the page shows no rating at all.
+                    const emptyAvg = document.getElementById('avg-rating-text');
+                    if (emptyAvg) emptyAvg.textContent = 'No reviews yet';
+                    const emptyBadge = document.getElementById('header-rating');
+                    if (emptyBadge) emptyBadge.style.display = 'none';
                     return;
                 }
 
@@ -1028,7 +1033,7 @@
                                         const designerProducts = allProducts.filter(p => p.architect === designer.username || p.architect === designer.name || String(p.designer_id) === String(designer.id));
                                         const rated = designerProducts.filter(function (p) { return p.avg_rating !== null && p.avg_rating !== undefined && p.avg_rating !== ''; });
                                         const totalRating = rated.reduce(function (acc, p) { return acc + parseFloat(p.avg_rating); }, 0);
-                                        const avgRating = designerProducts.length > 0 ? (totalRating / designerProducts.length).toFixed(1) : '5.0';
+                                        const avgRating = rated.length > 0 ? (totalRating / rated.length).toFixed(1) : '—';
                                         if (ratingEl) ratingEl.textContent = avgRating;
                                     }
 
