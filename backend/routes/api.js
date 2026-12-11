@@ -202,6 +202,14 @@ async function initializeDatabase() {
                 console.log('Adding stripe_customer_id column...');
                 await connection.execute('ALTER TABLE users ADD COLUMN stripe_customer_id VARCHAR(255)');
             }
+            if (!columnNames.includes('resetToken')) {
+                console.log('Adding resetToken column...');
+                await connection.execute('ALTER TABLE users ADD COLUMN resetToken VARCHAR(255)');
+            }
+            if (!columnNames.includes('resetTokenExpires')) {
+                console.log('Adding resetTokenExpires column...');
+                await connection.execute('ALTER TABLE users ADD COLUMN resetTokenExpires DATETIME');
+            }
 
             // --- Cart Items Migration ---
             console.log('--- Checking for Missing Columns in Cart Items Table ---');
@@ -729,6 +737,111 @@ router.post('/auth/signup', async (req, res) => {
         });
     } catch (err) {
         console.error('Signup Error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// --- PASSWORD RESET ---
+// Two steps: ask for a link, then set a new password with the token in it. The
+// request step answers the same way whether or not the address has an account,
+// so it cannot be used to find out who is registered.
+const RESET_TTL_MINUTES = 60;
+
+function resetMail(username, resetLink) {
+    return {
+        from: `"LUMINA Protocol" <${process.env.EMAIL_USER}>`,
+        to: undefined,
+        subject: 'Reset your LUMINA password',
+        text: `Set a new LUMINA password using this link, valid for ${RESET_TTL_MINUTES} minutes: ${resetLink}`,
+        html: `
+            <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; background-color: #050505; color: #ffffff; border-radius: 30px; max-width: 600px; margin: auto; border: 1px solid #1a1a1a;">
+                <div style="text-align: center; margin-bottom: 30px;">
+                    <h1 style="color: #00F0FF; text-transform: uppercase; letter-spacing: 5px; margin: 0; font-size: 32px;">LUMINA</h1>
+                    <p style="color: #666; font-size: 10px; text-transform: uppercase; letter-spacing: 2px;">Password Reset</p>
+                </div>
+                <div style="background: rgba(255,255,255,0.03); padding: 30px; border-radius: 20px; border: 1px solid rgba(0,240,255,0.1);">
+                    <p style="font-size: 16px; line-height: 1.6; margin-bottom: 20px;">Hello ${username || 'there'},</p>
+                    <p style="font-size: 14px; color: #ccc; line-height: 1.6; margin-bottom: 30px;">Someone asked to reset the password for this LUMINA account. The link below works once and expires in ${RESET_TTL_MINUTES} minutes.</p>
+                    <div style="text-align: center;">
+                        <a href="${resetLink}" style="display: inline-block; padding: 18px 40px; background-color: #00F0FF; color: #000000; text-decoration: none; font-weight: 900; border-radius: 15px; text-transform: uppercase; letter-spacing: 2px; font-size: 14px;">Set a new password</a>
+                    </div>
+                    <p style="color: #666; font-size: 12px; line-height: 1.6; margin-top: 30px;">If you did not ask for this, you can ignore this message. Your password stays as it is.</p>
+                </div>
+            </div>
+        `
+    };
+}
+
+router.post('/auth/forgot-password', async (req, res) => {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    if (!email) return res.status(400).json({ error: 'Email is required' });
+
+    const answer = { message: 'If that address has an account, a reset link is on its way.' };
+    let connection;
+    try {
+        connection = await pool.getConnection();
+        const [users] = await connection.execute('SELECT id, username, isVerified FROM users WHERE email = ?', [email]);
+        if (users.length === 0 || !users[0].isVerified) {
+            // Same answer as a real account, so nothing is leaked.
+            return res.json(answer);
+        }
+
+        const token = uuidv4();
+        await connection.execute(
+            'UPDATE users SET resetToken = ?, resetTokenExpires = DATE_ADD(NOW(), INTERVAL ? MINUTE) WHERE id = ?',
+            [token, RESET_TTL_MINUTES, users[0].id]
+        );
+
+        const resetLink = `${req.protocol}://${req.get('host')}/login.html?reset=${token}`;
+        const mailOptions = resetMail(users[0].username, resetLink);
+        mailOptions.to = email;
+        try {
+            await transporter.sendMail(mailOptions);
+        } catch (mailErr) {
+            // The token is stored either way; say so in the log rather than
+            // pretending the mail went out.
+            console.error(`Password reset mail to ${email} failed:`, mailErr.message);
+        }
+
+        res.json(answer);
+    } catch (err) {
+        console.error('Forgot Password Error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+router.post('/auth/reset-password', async (req, res) => {
+    const token = String(req.body.token || '').trim();
+    const password = String(req.body.password || '');
+    if (!token) return res.status(400).json({ error: 'Reset token is required' });
+    if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+
+    let connection;
+    try {
+        connection = await pool.getConnection();
+        const [users] = await connection.execute(
+            'SELECT id FROM users WHERE resetToken = ? AND resetTokenExpires IS NOT NULL AND resetTokenExpires > NOW()',
+            [token]
+        );
+        if (users.length === 0) {
+            return res.status(400).json({ error: 'This reset link is invalid or has expired. Ask for a new one.' });
+        }
+
+        const hashed = await bcrypt.hash(password, 10);
+        // Clearing the token makes the link single-use. The stored password hash
+        // changes too, which invalidates every existing session for this user.
+        await connection.execute(
+            'UPDATE users SET password = ?, resetToken = NULL, resetTokenExpires = NULL WHERE id = ?',
+            [hashed, users[0].id]
+        );
+
+        res.json({ success: true, message: 'Password updated. You can sign in now.' });
+    } catch (err) {
+        console.error('Reset Password Error:', err);
         res.status(500).json({ error: err.message });
     } finally {
         if (connection) connection.release();

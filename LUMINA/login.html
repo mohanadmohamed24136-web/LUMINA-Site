@@ -74,6 +74,22 @@
                 </button>
             </form>
 
+            <div class="text-center pt-6">
+                <button type="button" onclick="startPasswordReset()" class="luxury-subtitle hover:text-primary-cyan transition-colors">Forgot your password?</button>
+            </div>
+
+            <!-- New password panel, shown when the page is opened from a reset link -->
+            <div id="reset-panel" class="hidden mt-6 p-6 rounded-2xl bg-white/5 border border-white/10 space-y-4 text-left">
+                <p class="luxury-subtitle">Set a new password</p>
+                <input type="password" id="reset-password" placeholder="New password (6 characters or more)"
+                    class="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 px-5 focus:bg-white/10 focus:border-primary-cyan/30 transition-all outline-none text-xs font-bold placeholder:text-white/20">
+                <input type="password" id="reset-password-confirm" placeholder="Repeat the new password"
+                    class="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 px-5 focus:bg-white/10 focus:border-primary-cyan/30 transition-all outline-none text-xs font-bold placeholder:text-white/20">
+                <button type="button" onclick="submitNewPassword()" class="w-full bg-primary-cyan text-black font-black py-3.5 rounded-xl uppercase tracking-[0.2em] text-[10px]">
+                    Set new password
+                </button>
+            </div>
+
             <div class="text-center pt-8 space-y-4">
                 <p class="luxury-subtitle leading-relaxed">
                     Don't have an account? <a href="signup.html" class="text-primary-cyan hover:underline ml-2">Sign up</a>
@@ -117,6 +133,65 @@
                 hint.classList.remove('text-red-500');
             }
         });
+
+        // --- Password reset ---
+        const resetToken = new URLSearchParams(window.location.search).get('reset');
+        if (resetToken) {
+            document.getElementById('reset-panel').classList.remove('hidden');
+        }
+
+        async function startPasswordReset() {
+            const email = (document.getElementById('email').value || '').trim().toLowerCase();
+            if (!email) {
+                showToast('Enter your email address first, then press it again.', 'error');
+                return;
+            }
+            try {
+                const response = await fetch(`${API_BASE}/auth/forgot-password`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email })
+                });
+                const data = await response.json().catch(() => ({}));
+                showToast(data.message || 'If that address has an account, a reset link is on its way.');
+            } catch (err) {
+                console.error('Password Reset Request Error:', err);
+                showToast('Could not send the reset link. Try again.', 'error');
+            }
+        }
+
+        async function submitNewPassword() {
+            const password = document.getElementById('reset-password').value;
+            const confirm = document.getElementById('reset-password-confirm').value;
+
+            if (password.length < 6) {
+                showToast('Password must be at least 6 characters.', 'error');
+                return;
+            }
+            if (password !== confirm) {
+                showToast('The two passwords do not match.', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/auth/reset-password`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token: resetToken, password })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (response.ok) {
+                    showToast(data.message || 'Password updated. You can sign in now.');
+                    document.getElementById('reset-panel').classList.add('hidden');
+                    window.history.replaceState({}, '', 'login.html');
+                } else {
+                    showToast(data.error || 'Could not set the new password.', 'error');
+                }
+            } catch (err) {
+                console.error('Password Reset Error:', err);
+                showToast('Could not set the new password. Try again.', 'error');
+            }
+        }
 
         document.querySelector('form').addEventListener('submit', async (e) => {
             e.preventDefault();
