@@ -29,6 +29,17 @@ function badRequest(message) {
     return error;
 }
 
+// Columns on products that are never part of a payload that leaves the server:
+// the designer's address (pages match on designer_id) and a legacy phone column
+// that is always null now but would be published if a row ever had it set.
+function stripPrivateProductFields(products) {
+    for (const product of products) {
+        delete product.designerEmail;
+        delete product.phone;
+    }
+    return products;
+}
+
 // The order fees live here and nowhere else. processOrder charges from these and
 // the cart reads them from /order-config, so the amount on screen and the amount
 // charged are the same number by construction.
@@ -1348,9 +1359,7 @@ router.get('/products', async (req, res) => {
             WHERE p.status = 'approved'
             ORDER BY p.id DESC
         `);
-        // The designer's address is not public. Pages match listings to a designer
-        // on designer_id instead.
-        products.forEach(p => { delete p.designerEmail; });
+        stripPrivateProductFields(products);
         res.json(products);
     } catch (err) {
         console.error('Get Products Error:', err);
@@ -1612,8 +1621,8 @@ router.get('/ai/products', async (req, res) => {
     try {
         connection = await pool.getConnection();
         const [products] = await connection.execute('SELECT * FROM products WHERE isAI = 1');
-        // Same rule as the main product list: no designer email in a public payload.
-        products.forEach(p => { delete p.designerEmail; });
+        // Same rule as the main product list.
+        stripPrivateProductFields(products);
         res.json(products);
     } catch (err) {
         console.error('Get AI Products Error:', err);
@@ -1650,7 +1659,7 @@ router.get('/products/designer/:designerId', async (req, res) => {
                 : "SELECT * FROM products WHERE designerEmail = ? AND status = 'approved' ORDER BY id DESC",
             [designerEmail]
         );
-        products.forEach(p => { delete p.designerEmail; });
+        stripPrivateProductFields(products);
         res.json(products);
     } catch (err) {
         console.error('Get Designer Products Error:', err);
@@ -2414,7 +2423,7 @@ router.post('/cart', async (req, res) => {
             // Insert new item
             await connection.execute(
                 'INSERT INTO cart_items (user_email, product_id, name, price, img, architect, quantity, selected_size, selected_color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [user_email, product_id, name, price, img, architect, quantity || 1, selected_size || null, selected_color || null]
+                [user_email, product_id, name, price, img || null, architect || null, quantity || 1, selected_size || null, selected_color || null]
             );
         }
 
