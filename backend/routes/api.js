@@ -619,6 +619,51 @@ router.get('/finance/me', requireAuth, async (req, res) => {
 });
 
 // --- AUTH ROUTES ---
+// One verification email, used by signup and by the resend route, so the two
+// cannot drift apart.
+function verificationMail(username, email, verificationLink) {
+    return {
+            from: `"LUMINA Protocol" <${process.env.EMAIL_USER}>`,
+            to: email,
+            subject: 'Activate Your LUMINA Neural Signature',
+            text: `Welcome to LUMINA. Please verify your account using this link: ${verificationLink}`, // Plain text fallback
+            html: `
+                <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; background-color: #050505; color: #ffffff; border-radius: 30px; max-width: 600px; margin: auto; border: 1px solid #1a1a1a;">
+                    <div style="text-align: center; margin-bottom: 30px;">
+                        <h1 style="color: #00F0FF; text-transform: uppercase; letter-spacing: 5px; margin: 0; font-size: 32px;">LUMINA</h1>
+                        <p style="color: #666; font-size: 10px; text-transform: uppercase; letter-spacing: 2px;">Future of Fashion Architecture</p>
+                    </div>
+                    
+                    <div style="background: rgba(255,255,255,0.03); padding: 30px; border-radius: 20px; border: 1px solid rgba(0,240,255,0.1);">
+                        <p style="font-size: 18px; line-height: 1.6; margin-bottom: 25px;">Welcome, <span style="color: #00F0FF; font-weight: bold;">${username}</span>.</p>
+                        <p style="font-size: 14px; color: #ccc; line-height: 1.6; margin-bottom: 30px;">Your neural profile has been initialized. To activate your access to the LUMINA grid and start your journey into visionary fashion, please verify your signature below.</p>
+                        
+                        <div style="text-align: center;">
+                            <a href="${verificationLink}" style="display: inline-block; padding: 18px 40px; background-color: #00F0FF; color: #000000; text-decoration: none; font-weight: 900; border-radius: 15px; text-transform: uppercase; letter-spacing: 2px; font-size: 14px; box-shadow: 0 10px 20px rgba(0,240,255,0.2);">Verify Signature</a>
+                        </div>
+                    </div>
+                    
+                    <div style="margin-top: 40px; text-align: center; border-top: 1px solid #1a1a1a; pt-30px;">
+                        <p style="color: #444; font-size: 11px; line-height: 1.8; margin-top: 20px;">
+                            This is an automated neural transmission from LUMINA Systems.<br>
+                            If you did not initiate this protocol, please ignore this message.
+                        </p>
+                        <p style="color: #00F0FF; font-size: 10px; font-weight: bold; margin-top: 15px;">
+                            Master Protocol: lumina.future.ai@gmail.com
+                        </p>
+                    </div>
+                </div>
+            `,
+            headers: {
+                'X-Priority': '1 (Highest)',
+                'X-MSMail-Priority': 'High',
+                'Importance': 'High',
+                'List-Unsubscribe': `<mailto:lumina.future.ai@gmail.com?subject=unsubscribe>`,
+                'X-Entity-Ref-ID': uuidv4()
+            }
+        };
+}
+
 router.post('/auth/signup', async (req, res) => {
     console.log('--- Signup Attempt ---');
     let connection;
@@ -673,47 +718,7 @@ router.post('/auth/signup', async (req, res) => {
         const host = req.get('host');
         const verificationLink = `${protocol}://${host}/api/auth/verify?token=${verificationToken}`;
         
-        // Send Real Email with improved anti-spam headers and content
-        const mailOptions = {
-            from: `"LUMINA Protocol" <${process.env.EMAIL_USER}>`,
-            to: email,
-            subject: 'Activate Your LUMINA Neural Signature',
-            text: `Welcome to LUMINA. Please verify your account using this link: ${verificationLink}`, // Plain text fallback
-            html: `
-                <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; background-color: #050505; color: #ffffff; border-radius: 30px; max-width: 600px; margin: auto; border: 1px solid #1a1a1a;">
-                    <div style="text-align: center; margin-bottom: 30px;">
-                        <h1 style="color: #00F0FF; text-transform: uppercase; letter-spacing: 5px; margin: 0; font-size: 32px;">LUMINA</h1>
-                        <p style="color: #666; font-size: 10px; text-transform: uppercase; letter-spacing: 2px;">Future of Fashion Architecture</p>
-                    </div>
-                    
-                    <div style="background: rgba(255,255,255,0.03); padding: 30px; border-radius: 20px; border: 1px solid rgba(0,240,255,0.1);">
-                        <p style="font-size: 18px; line-height: 1.6; margin-bottom: 25px;">Welcome, <span style="color: #00F0FF; font-weight: bold;">${username}</span>.</p>
-                        <p style="font-size: 14px; color: #ccc; line-height: 1.6; margin-bottom: 30px;">Your neural profile has been initialized. To activate your access to the LUMINA grid and start your journey into visionary fashion, please verify your signature below.</p>
-                        
-                        <div style="text-align: center;">
-                            <a href="${verificationLink}" style="display: inline-block; padding: 18px 40px; background-color: #00F0FF; color: #000000; text-decoration: none; font-weight: 900; border-radius: 15px; text-transform: uppercase; letter-spacing: 2px; font-size: 14px; box-shadow: 0 10px 20px rgba(0,240,255,0.2);">Verify Signature</a>
-                        </div>
-                    </div>
-                    
-                    <div style="margin-top: 40px; text-align: center; border-top: 1px solid #1a1a1a; pt-30px;">
-                        <p style="color: #444; font-size: 11px; line-height: 1.8; margin-top: 20px;">
-                            This is an automated neural transmission from LUMINA Systems.<br>
-                            If you did not initiate this protocol, please ignore this message.
-                        </p>
-                        <p style="color: #00F0FF; font-size: 10px; font-weight: bold; margin-top: 15px;">
-                            Master Protocol: lumina.future.ai@gmail.com
-                        </p>
-                    </div>
-                </div>
-            `,
-            headers: {
-                'X-Priority': '1 (Highest)',
-                'X-MSMail-Priority': 'High',
-                'Importance': 'High',
-                'List-Unsubscribe': `<mailto:lumina.future.ai@gmail.com?subject=unsubscribe>`,
-                'X-Entity-Ref-ID': uuidv4()
-            }
-        };
+        const mailOptions = verificationMail(username, email, verificationLink);
 
         try {
             console.log(`Attempting to send email to ${email} using ${process.env.EMAIL_USER}...`);
@@ -865,6 +870,42 @@ router.get('/auth/verify', async (req, res) => {
     } catch (err) {
         console.error('Verification Error:', err);
         res.status(500).send('Internal Server Error');
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// A signup whose verification mail never arrived had no way forward: the account
+// existed, could not log in, and could not be verified again.
+router.post('/auth/resend-verification', async (req, res) => {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    if (!email) return res.status(400).json({ error: 'Email is required' });
+
+    let connection;
+    try {
+        connection = await pool.getConnection();
+        const [users] = await connection.execute('SELECT id, username, isVerified FROM users WHERE email = ?', [email]);
+
+        // Nothing to resend for an address that is not waiting on verification.
+        if (users.length === 0 || users[0].isVerified) {
+            return res.json({ message: 'If that address is waiting for verification, a new link is on its way.' });
+        }
+
+        const token = uuidv4();
+        await connection.execute('UPDATE users SET verificationToken = ? WHERE id = ?', [token, users[0].id]);
+
+        const verificationLink = `${req.protocol}://${req.get('host')}/api/auth/verify?token=${token}`;
+        try {
+            await transporter.sendMail(verificationMail(users[0].username, email, verificationLink));
+        } catch (mailErr) {
+            console.error(`Verification mail to ${email} failed:`, mailErr.message);
+            return res.status(502).json({ error: 'The verification email could not be sent right now. Try again in a moment.' });
+        }
+
+        res.json({ message: 'If that address is waiting for verification, a new link is on its way.' });
+    } catch (err) {
+        console.error('Resend Verification Error:', err);
+        res.status(500).json({ error: err.message });
     } finally {
         if (connection) connection.release();
     }

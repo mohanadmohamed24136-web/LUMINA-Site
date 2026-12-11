@@ -78,6 +78,14 @@
                 <button type="button" onclick="startPasswordReset()" class="luxury-subtitle hover:text-primary-cyan transition-colors">Forgot your password?</button>
             </div>
 
+            <!-- Shown when the account exists but was never verified -->
+            <div id="verify-panel" class="hidden mt-6 p-6 rounded-2xl bg-white/5 border border-white/10 space-y-4 text-left">
+                <p class="luxury-subtitle">This account has not been verified yet.</p>
+                <button type="button" onclick="resendVerification()" class="w-full bg-white text-black font-black py-3.5 rounded-xl uppercase tracking-[0.2em] text-[10px]">
+                    Send the verification email again
+                </button>
+            </div>
+
             <!-- New password panel, shown when the page is opened from a reset link -->
             <div id="reset-panel" class="hidden mt-6 p-6 rounded-2xl bg-white/5 border border-white/10 space-y-4 text-left">
                 <p class="luxury-subtitle">Set a new password</p>
@@ -133,6 +141,31 @@
                 hint.classList.remove('text-red-500');
             }
         });
+
+        // --- Resend verification ---
+        async function resendVerification() {
+            const email = (document.getElementById('email').value || '').trim().toLowerCase();
+            if (!email) {
+                showToast('Enter your email address first.', 'error');
+                return;
+            }
+            try {
+                const response = await fetch(`${API_BASE}/auth/resend-verification`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (response.ok) {
+                    showToast(data.message || 'A new verification link is on its way.');
+                } else {
+                    showToast(data.error || 'Could not send the verification email.', 'error');
+                }
+            } catch (err) {
+                console.error('Resend Verification Error:', err);
+                showToast('Could not send the verification email. Try again.', 'error');
+            }
+        }
 
         // --- Password reset ---
         const resetToken = new URLSearchParams(window.location.search).get('reset');
@@ -213,6 +246,12 @@
                     showToast('LUMINA Identity Verified! Welcome back.');
                     setTimeout(() => window.location.href = 'index.html', 1500);
                 } else {
+                    // An unverified account gets a way to ask for the mail again
+                    // instead of being stuck at the sign-in screen.
+                    const panel = document.getElementById('verify-panel');
+                    if (response.status === 403 && panel) {
+                        panel.classList.remove('hidden');
+                    }
                     showToast(data.error || 'Login Failed', 'error');
                 }
             } catch (err) {
