@@ -16,6 +16,14 @@
     font-family: 'Plus Jakarta Sans', sans-serif;
 }
 
+/* Decorative layers (the slow-zoom hero image, the mesh, and section tints that
+   bleed past their container with negative margins) are wider than the viewport on
+   purpose. Clipping only the body left the html element scrollable, so the whole
+   page could be dragged ~75px sideways on desktop. */
+html {
+    overflow-x: hidden;
+}
+
 body {
     background-color: var(--dark-bg);
     color: white;
