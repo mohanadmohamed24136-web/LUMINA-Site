@@ -11,7 +11,7 @@ const { v4: uuidv4 } = require('uuid');
 const nodemailer = require('nodemailer');
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = (stripeKey && stripeKey.trim() !== '') ? require('stripe')(stripeKey) : null;
-const { requireAuth, requireAdmin, setSessionCookie, clearSessionCookie } = require('../middleware/auth');
+const { requireAuth, requireAdmin, setSessionCookie, clearSessionCookie, isSecretConfigured } = require('../middleware/auth');
 
 // The owner of a user-scoped path is the session user. An administrator may act
 // on another address. The :email in each path is kept only so the existing
@@ -268,8 +268,12 @@ async function initializeDatabase() {
     }
 }
 
-// Run initialization
-initializeDatabase();
+// Run initialization without letting it decide whether the process lives. A slow or
+// unreachable database used to reject here and take the whole function down; now it
+// is logged and each route answers its own database errors.
+initializeDatabase().catch(err => {
+    console.error('Database initialization failed; the API will start anyway:', err && err.message);
+});
 
 // Setup Nodemailer for Gmail (or any real SMTP)
 const transporter = nodemailer.createTransport({
@@ -298,13 +302,23 @@ cloudinary.config({
     api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
-// The local upload directory is created at boot. A fresh clone has none, so every
-// photo and product upload used to fail with ENOENT and a 500.
+// The local upload directory is created the first time an upload needs it, not at
+// boot: a serverless filesystem is read-only apart from /tmp, and a write at module
+// load is a boot failure there. If it cannot be created, the failure is logged once
+// and the upload itself reports the error.
 const UPLOADS_DIR = path.join(__dirname, '..', 'uploads');
-try {
-    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-} catch (dirErr) {
-    console.error('Could not create the uploads directory:', dirErr.message);
+let uploadsDirReady = null;
+
+function ensureUploadsDir() {
+    if (uploadsDirReady !== null) return uploadsDirReady;
+    try {
+        fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+        uploadsDirReady = true;
+    } catch (dirErr) {
+        uploadsDirReady = false;
+        console.error('Could not create the uploads directory (uploads will fail):', dirErr.message);
+    }
+    return uploadsDirReady;
 }
 
 let storage;
@@ -321,6 +335,11 @@ if (process.env.CLOUDINARY_CLOUD_NAME) {
 } else {
     storage = multer.diskStorage({
         destination: (req, file, cb) => {
+            if (!ensureUploadsDir()) {
+                const error = new Error('Uploads are not available on this server.');
+                error.status = 500;
+                return cb(error);
+            }
             cb(null, UPLOADS_DIR);
         },
         filename: (req, file, cb) => {
@@ -979,6 +998,10 @@ router.post('/auth/login', async (req, res) => {
             console.log(`Synced admin role for master account: ${user.email}`);
         }
         
+        if (!isSecretConfigured()) {
+            // Fail closed and say why, rather than a 500 from inside the signer.
+            return res.status(503).json({ error: 'Sign-in is temporarily unavailable: the session secret is not configured.' });
+        }
         console.log('Login Successful!');
         setSessionCookie(res, user.id, user.password);
         delete user.password;

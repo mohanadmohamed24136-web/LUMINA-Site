@@ -37,6 +37,20 @@ function assertSecretConfigured() {
     getSecret();
 }
 
+// Non-throwing form, for boot. A serverless host runs the whole API as one
+// function, so throwing here takes down every route, including the ones that
+// never touch a session. Without a secret the session routes fail closed on
+// their own: verifySession cannot verify and sign-in refuses, while the rest of
+// the site keeps serving.
+function isSecretConfigured() {
+    try {
+        getSecret();
+        return true;
+    } catch (err) {
+        return false;
+    }
+}
+
 function b64url(input) {
     return Buffer.from(input).toString('base64')
         .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -198,6 +212,7 @@ module.exports = {
     TTL_SECONDS,
     attachSession,
     assertSecretConfigured,
+    isSecretConfigured,
     requireAuth,
     requireAdmin,
     requireDesigner,

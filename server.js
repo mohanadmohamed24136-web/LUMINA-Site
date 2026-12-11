@@ -4,12 +4,16 @@ const cors = require('cors');
 require('dotenv').config(); // Automatically looks for .env in root
 
 const apiRoutes = require('./backend/routes/api');
-const { attachSession, assertSecretConfigured } = require('./backend/middleware/auth');
+const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
-// Fail at boot rather than at the first sign-in. A missing or short
-// SESSION_SECRET would otherwise show up as a 500 on login and as a session that
-// cannot be verified on every other request.
-assertSecretConfigured();
+// A missing or short SESSION_SECRET used to throw here. On a serverless host the
+// whole API is one function, so that throw took down every route, including the
+// ones that never touch a session, and the rewrites served the static index.html
+// for /api instead of JSON. It is reported loudly and the session routes fail
+// closed instead: no cookie can be verified, and sign-in answers 503.
+if (!isSecretConfigured()) {
+    console.error('SESSION_SECRET is missing or shorter than 32 characters. Sign-in and sessions are disabled until it is set; the rest of the site keeps serving.');
+}
 
 const app = express();
 const PORT = process.env.PORT || 3000;
