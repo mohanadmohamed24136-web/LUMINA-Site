@@ -4,12 +4,17 @@ const cors = require('cors');
 require('dotenv').config(); // Automatically looks for .env in root
 
 const apiRoutes = require('./backend/routes/api');
+const { attachSession } = require('./backend/middleware/auth');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+app.disable('x-powered-by');
 
 // Middleware
-app.use(cors());
+// Same-origin by default: the pages and the API are served from one host. Set
+// ALLOWED_ORIGINS to a comma-separated list only if a separate frontend calls it.
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '').split(',').map(o => o.trim()).filter(Boolean);
+app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false, credentials: true }));
 app.use(express.json({
     verify: (req, res, buf) => {
         if (req.originalUrl.startsWith('/api/stripe/webhook')) {
@@ -19,11 +24,22 @@ app.use(express.json({
 }));
 app.use(express.urlencoded({ extended: true }));
 
+// Establishes req.user for every request from the signed session cookie. It does
+// not block anything by itself; each route decides who may call it.
+app.use(attachSession);
+
 // Serve static files from the frontend directory
 app.use(express.static(path.join(__dirname, 'LUMINA')));
 
 // Serve uploads
-app.use('/uploads', express.static(path.join(__dirname, 'backend/uploads')));
+app.use('/uploads', express.static(path.join(__dirname, 'backend/uploads'), {
+    setHeaders: (res) => {
+        // Uploads are images only (enforced by the multer fileFilter in api.js)
+        // and are never sniffed as another type.
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'");
+    }
+}));
 
 // API Routes
 app.use('/api', apiRoutes);

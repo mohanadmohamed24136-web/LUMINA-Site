@@ -46,7 +46,7 @@
             return null;
         }
 
-        if (!getCookie('userId')) {
+        if (!getCookie('lumina_session_hint')) {
             alert('You must be registered first to access the Designer Portal');
             window.location.href = 'login.html';
         }

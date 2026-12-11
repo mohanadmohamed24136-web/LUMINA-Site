@@ -27,10 +27,11 @@
 
         let currentAdminUser = null;
         async function verifyAdmin() {
-            const userId = getCookie('userId');
-            if (!userId) { window.location.href = 'login.html'; return; }
+            if (!getCookie('lumina_session_hint')) { window.location.href = 'login.html'; return; }
             try {
-                const response = await fetch(`${API_BASE}/auth/profile?id=${userId}`);
+                // The session cookie decides who this is; the server answers with
+                // the role it reads from the database.
+                const response = await fetch(`${API_BASE}/auth/profile`, { credentials: 'include' });
                 if (response.ok) {
                     const user = await response.json();
                     currentAdminUser = user;
@@ -1007,7 +1008,8 @@
         }
 
         function logout() {
-            document.cookie = "userId=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+            fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => {});
+            document.cookie = "lumina_session_hint=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
             window.location.href = 'login.html';
         }
 

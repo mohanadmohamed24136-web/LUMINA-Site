@@ -138,8 +138,8 @@
                 window.lucide.createIcons();
             }
 
-            // Redirect if already logged in
-            if (getCookie('userId')) {
+            // Redirect if already signed in
+            if (getCookie('lumina_session_hint')) {
                 window.location.href = 'index.html';
             }
 

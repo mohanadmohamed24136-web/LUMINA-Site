@@ -58,7 +58,7 @@
             return null;
         }
 
-        if (!getCookie('userId')) {
+        if (!getCookie('lumina_session_hint')) {
             alert('You must be registered first to access AI Studio');
             window.location.href = 'login.html';
         }
@@ -522,10 +522,9 @@
         }
 
         async function publishDesign(url, title) {
-            const userId = getCookie('userId');
-            const userEmail = getCookie('userEmail');
-            
-            if (!userId || !userEmail) {
+            // The server reads the owner from the session cookie; the page only
+            // checks that someone is probably signed in.
+            if (!getCookie('lumina_session_hint')) {
                 showToast(currentLang === 'ar' ? 'يجب تسجيل الدخول أولاً' : 'Please login first', 'error');
                 return;
             }
@@ -541,7 +540,6 @@
                         name: title,
                         architect: 'LUMINA AI',
                         price: price,
-                        email: userEmail,
                         img: url,
                         description: description
                     })
@@ -612,10 +610,9 @@
         }
 
         async function contactDesignerViaWhatsApp(designerEmail, designerPhone, designerName) {
-            const userEmail = getCookie('userEmail');
             const userName = getCookie('userName') || 'LUMINA Customer';
             
-            if (!userEmail) {
+            if (!getCookie('lumina_session_hint')) {
                 showToast(currentLang === 'ar' ? 'يجب تسجيل الدخول أولاً' : 'Please login first', 'error');
                 return;
             }
@@ -644,7 +641,6 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        user_email: userEmail,
                         designer_email: designerEmail,
                         product_img: selectedAIImage,
                         product_name: selectedAITitle,

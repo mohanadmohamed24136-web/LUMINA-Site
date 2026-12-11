@@ -10,6 +10,23 @@ const { v4: uuidv4 } = require('uuid');
 const nodemailer = require('nodemailer');
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = (stripeKey && stripeKey.trim() !== '') ? require('stripe')(stripeKey) : null;
+const { requireAuth, requireAdmin, setSessionCookie, clearSessionCookie } = require('../middleware/auth');
+
+// The owner of a user-scoped path is the session user. An administrator may act
+// on another address. The :email in each path is kept only so the existing
+// frontend URLs keep working.
+function ownerEmail(req) {
+    const pathEmail = req.params.email;
+    if (req.user && req.user.role === 'admin' && pathEmail) return pathEmail;
+    return req.user.email;
+}
+
+// An order that fails its own checks is the caller's mistake, not a server fault.
+function badRequest(message) {
+    const error = new Error(message);
+    error.status = 400;
+    return error;
+}
 
 if (!stripe) {
     console.warn('STRIPE_SECRET_KEY is missing. Stripe features will be disabled.');
@@ -279,9 +296,23 @@ if (process.env.CLOUDINARY_CLOUD_NAME) {
     console.log('Using Disk Storage for uploads (Local Development)');
 }
 
+// Only images, and only by extension and declared type. Without this, disk
+// storage accepts any file and /uploads serves it back from the app's origin.
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const ALLOWED_IMAGE_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
+
 const upload = multer({ 
     storage: storage,
-    limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit per file
+    limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit per file
+    fileFilter: (req, file, cb) => {
+        const ext = path.extname(file.originalname || '').toLowerCase();
+        if (!ALLOWED_IMAGE_TYPES.includes(file.mimetype) || !ALLOWED_IMAGE_EXT.includes(ext)) {
+            const error = new Error('Only JPEG, PNG, WebP or GIF images can be uploaded');
+            error.status = 400;
+            return cb(error);
+        }
+        cb(null, true);
+    }
 });
 
 // Error handling middleware for Multer
@@ -295,14 +326,18 @@ const uploadMiddleware = (req, res, next) => {
             if (err.code === 'LIMIT_FILE_COUNT') message = 'Too many files (Max 5)';
             return res.status(400).json({ error: message });
         } else if (err) {
-            console.error('Unknown Upload Error:', err);
-            return res.status(500).json({ error: 'An unknown error occurred during upload.' });
+            console.error('Upload Error:', err);
+            return res.status(err.status || 500).json({ error: err.status ? err.message : 'An unknown error occurred during upload.' });
         }
         next();
     });
 };
 
 // --- ADMIN PROTOCOL ROUTES ---
+// Covers all 14 /admin routes below. requireAdmin reads the role from the
+// database row for the session user, so a forged or edited client cannot pass.
+router.use('/admin', requireAdmin);
+
 router.get('/admin/stats', async (req, res) => {
     let connection;
     try {
@@ -461,6 +496,9 @@ router.delete('/admin/users/:id', async (req, res) => {
         const { id } = req.params;
         connection = await pool.getConnection();
         if (id == 1) return res.status(403).json({ error: 'Root administrator cannot be deleted' });
+        const [targets] = await connection.execute('SELECT role FROM users WHERE id = ?', [id]);
+        if (targets.length === 0) return res.status(404).json({ error: 'User not found' });
+        if (targets[0].role === 'admin') return res.status(403).json({ error: 'Administrator accounts cannot be deleted here' });
         await connection.execute('DELETE FROM users WHERE id = ?', [id]);
         res.json({ success: true });
     } catch (err) {
@@ -505,6 +543,29 @@ router.get('/admin/finance', async (req, res) => {
         const [[stats]] = await connection.execute('SELECT IFNULL(SUM(amount), 0) as total_revenue, COUNT(*) as total_transactions FROM transactions');
         res.json({ transactions, stats });
     } catch (err) {
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// A signed-in user's own transactions. The designer portal's Finance tab used
+// the admin route for this and would break once /admin is closed.
+router.get('/finance/me', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        connection = await pool.getConnection();
+        const [transactions] = await connection.execute(
+            'SELECT * FROM transactions WHERE user_email = ? ORDER BY id DESC LIMIT 100',
+            [req.user.email]
+        );
+        const [[stats]] = await connection.execute(
+            'SELECT IFNULL(SUM(amount), 0) as total_revenue, COUNT(*) as total_transactions FROM transactions WHERE user_email = ?',
+            [req.user.email]
+        );
+        res.json({ transactions, stats });
+    } catch (err) {
+        console.error('Personal Finance Error:', err);
         res.status(500).json({ error: err.message });
     } finally {
         if (connection) connection.release();
@@ -624,7 +685,9 @@ router.post('/auth/signup', async (req, res) => {
 
         res.status(201).json({ 
             message: 'Signup successful. Please check your email to verify your account.',
-            devLink: verificationLink // Re-added for the helper as requested
+            // Echoed back outside production only, so a public deployment cannot
+            // be verified without reading the mailbox.
+            devLink: process.env.NODE_ENV === 'production' ? undefined : verificationLink
         });
     } catch (err) {
         console.error('Signup Error:', err);
@@ -673,13 +736,6 @@ router.post('/auth/login', async (req, res) => {
 
         const user = users[0];
 
-        // Emergency Role Sync: Ensure master admins always have admin role upon login
-        if (MASTER_ADMINS.includes(user.email.toLowerCase()) && user.role !== 'admin') {
-            await connection.execute('UPDATE users SET role = "admin" WHERE id = ?', [user.id]);
-            user.role = 'admin';
-            console.log(`Synced admin role for master account: ${user.email}`);
-        }
-
         if (!user.isVerified) {
             console.log('Error: Account not verified');
             return res.status(403).json({ error: 'Please verify your email before logging in.' });
@@ -691,8 +747,17 @@ router.post('/auth/login', async (req, res) => {
             console.log('Error: Invalid credentials (password mismatch)');
             return res.status(401).json({ error: 'Invalid credentials' });
         }
+
+        // Emergency Role Sync: ensure master admins hold the admin role. Moved
+        // below the password check so an unauthenticated request cannot write.
+        if (MASTER_ADMINS.includes(user.email.toLowerCase()) && user.role !== 'admin') {
+            await connection.execute('UPDATE users SET role = "admin" WHERE id = ?', [user.id]);
+            user.role = 'admin';
+            console.log(`Synced admin role for master account: ${user.email}`);
+        }
         
         console.log('Login Successful!');
+        setSessionCookie(res, user.id, user.password);
         delete user.password;
         res.json(user);
     } catch (err) {
@@ -703,20 +768,45 @@ router.post('/auth/login', async (req, res) => {
     }
 });
 
+// Sign out: clears the HttpOnly cookie, which JavaScript cannot touch.
+router.post('/auth/logout', (req, res) => {
+    clearSessionCookie(res);
+    res.json({ success: true });
+});
+
 // Get Profile API
-router.get('/auth/profile', async (req, res) => {
+router.get('/auth/profile', requireAuth, async (req, res) => {
     let connection;
     try {
-        const { id } = req.query;
-        if (!id) return res.status(400).json({ error: 'User ID is required' });
+        const { id, email } = req.query;
 
-        connection = await pool.getConnection();
-        const [users] = await connection.execute('SELECT * FROM users WHERE id = ?', [id]);
+        // The session decides whose profile this is. Another id or email is
+        // honoured only for an administrator.
+        let targetId = req.user.id;
+        const wantsAnother = Boolean(id || email);
+        if (wantsAnother && req.user.role !== 'admin') {
+            const sameId = id && String(id) === String(req.user.id);
+            const sameEmail = email && String(email).toLowerCase() === String(req.user.email).toLowerCase();
+            if (!sameId && !sameEmail) {
+                return res.status(403).json({ error: 'You can only read your own profile' });
+            }
+        }
+        if (req.user.role === 'admin' && id) targetId = id;
+        if (req.user.role === 'admin' && !id && email) {
+            connection = await pool.getConnection();
+            const [byEmail] = await connection.execute('SELECT id FROM users WHERE email = ?', [email]);
+            if (byEmail.length === 0) return res.status(404).json({ error: 'User not found' });
+            targetId = byEmail[0].id;
+        }
+
+        if (!connection) connection = await pool.getConnection();
+        const [users] = await connection.execute('SELECT * FROM users WHERE id = ?', [targetId]);
         
         if (users.length === 0) return res.status(404).json({ error: 'User not found' });
         
         const user = users[0];
         delete user.password;
+        delete user.verificationToken;
         res.json(user);
     } catch (err) {
         console.error('Get Profile Error:', err);
@@ -727,11 +817,14 @@ router.get('/auth/profile', async (req, res) => {
 });
 
 // Update Profile API
-router.patch('/auth/profile', upload.single('photo'), async (req, res) => {
+router.patch('/auth/profile', requireAuth, upload.single('photo'), async (req, res) => {
     console.log('--- Profile Update Attempt ---');
     let connection;
     try {
-        const { id, username, email, phone, address, bio } = req.body;
+        // Identity comes from the session. `email` is deliberately not updatable:
+        // changing it would move product and order ownership to another address.
+        const id = req.user.id;
+        const { username, phone, address, bio } = req.body;
         
         let photo = null;
         if (req.file) {
@@ -754,10 +847,6 @@ router.patch('/auth/profile', upload.single('photo'), async (req, res) => {
         if (username !== undefined) {
             updateFields.push('username = ?');
             params.push(username);
-        }
-        if (email !== undefined) {
-            updateFields.push('email = ?');
-            params.push(email);
         }
         if (bio !== undefined) {
             updateFields.push('bio = ?');
@@ -804,12 +893,11 @@ router.patch('/auth/profile', upload.single('photo'), async (req, res) => {
 // --- STRIPE SUBSCRIPTION ROUTES ---
 
 // Create Checkout Session
-router.post('/stripe/create-checkout-session', async (req, res) => {
-    const { userId, email } = req.body;
-    
-    if (!userId || !email) {
-        return res.status(400).json({ error: 'User ID and Email are required' });
-    }
+router.post('/stripe/create-checkout-session', requireAuth, async (req, res) => {
+    // The customer is the session user. Taking an id and an email from the body
+    // let anyone open a subscription checkout against another account.
+    const userId = req.user.id;
+    const email = req.user.email;
 
     try {
         // 1. Get or create Stripe customer
@@ -932,8 +1020,11 @@ router.post('/stripe/webhook', async (req, res) => {
 });
 
 // Update User Subscription Tier
-router.post('/auth/update-tier', async (req, res) => {
+router.post('/auth/update-tier', requireAdmin, async (req, res) => {
     const { userId, tier } = req.body;
+    if (!['free', 'premium'].includes(tier)) {
+        return res.status(400).json({ error: 'Unknown subscription tier' });
+    }
     let connection;
     try {
         connection = await pool.getConnection();
@@ -948,7 +1039,7 @@ router.post('/auth/update-tier', async (req, res) => {
 });
 
 // Update User Profile
-router.post('/auth/profile/update', (req, res, next) => {
+router.post('/auth/profile/update', requireAuth, (req, res, next) => {
     upload.single('photo')(req, res, (err) => {
         if (err instanceof multer.MulterError) {
             return res.status(400).json({ error: 'Multer error: ' + err.message });
@@ -958,11 +1049,9 @@ router.post('/auth/profile/update', (req, res, next) => {
         next();
     });
 }, async (req, res) => {
-    const { id, username, bio, phone, address } = req.body;
-    
-    if (!id) {
-        return res.status(400).json({ error: 'User ID is missing' });
-    }
+    // Identity comes from the session, not from the form body.
+    const id = req.user.id;
+    const { username, bio, phone, address } = req.body;
 
     let photoUrl = null;
     if (req.file) {
@@ -998,7 +1087,7 @@ router.post('/auth/profile/update', (req, res, next) => {
         }
 
         if (updateFields.length === 0) {
-            return res.json({ success: true, user: updatedUser[0] });
+            return res.json({ success: true, user: req.user });
         }
 
         let query = `UPDATE users SET ${updateFields.join(', ')} WHERE id = ?`;
@@ -1044,8 +1133,14 @@ router.get('/products', async (req, res) => {
     }
 });
 
-router.post('/products', uploadMiddleware, async (req, res) => {
-    const { name, architect, price, email, location, size_s, size_m, size_l, size_xl, size_xxl, quantity, colors, description } = req.body;
+router.post('/products', requireAuth, uploadMiddleware, async (req, res) => {
+    // The uploading designer is the session user, never the email in the body.
+    const email = req.user.email;
+    const { name, architect, price, location, size_s, size_m, size_l, size_xl, size_xxl, quantity, colors, description } = req.body;
+    const priceNumber = Number(price);
+    if (!Number.isFinite(priceNumber) || priceNumber <= 0) {
+        return res.status(400).json({ error: 'Price must be a number greater than zero' });
+    }
     console.log(`--- Product Upload Attempt: ${name} by ${architect} (${email}) ---`);
     
     let connection;
@@ -1121,7 +1216,7 @@ router.post('/products', uploadMiddleware, async (req, res) => {
         console.log('Inserting product into database...');
         const [result] = await connection.execute(
             'INSERT INTO products (name, architect, price, date, img, images, isSold, status, designerEmail, size_s, size_m, size_l, size_xl, size_xxl, quantity, colors, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [finalName, architect, parseFloat(price), dateStr, primaryImg, imagesJson, 0, 'pending', email, size_s || '', size_m || '', size_l || '', size_xl || '', size_xxl || '', parseInt(quantity) || 1, colors || '', description || '']
+            [finalName, architect, priceNumber, dateStr, primaryImg, imagesJson, 0, 'pending', email, size_s || '', size_m || '', size_l || '', size_xl || '', size_xxl || '', parseInt(quantity) || 1, colors || '', description || '']
         );
         
         console.log(`Product inserted successfully with ID: ${result.insertId}`);
@@ -1161,10 +1256,12 @@ router.post('/products', uploadMiddleware, async (req, res) => {
 });
 
 // --- AI PRODUCT ROUTES ---
-router.post('/ai/publish', async (req, res) => {
+router.post('/ai/publish', requireAuth, async (req, res) => {
     let connection;
     try {
-        const { name, architect, price, email, img, description } = req.body;
+        // The design belongs to the session user, not to the email in the body.
+        const email = req.user.email;
+        const { name, architect, price, img, description } = req.body;
         
         connection = await pool.getConnection();
 
@@ -1219,8 +1316,13 @@ router.get('/products/designer/:email', async (req, res) => {
     let connection;
     try {
         connection = await pool.getConnection();
+        // The owner and an administrator see every status. Everyone else sees
+        // only approved products, so pending uploads are not public.
+        const seesAll = req.user && (req.user.role === 'admin' || String(req.user.email).toLowerCase() === String(email).toLowerCase());
         const [products] = await connection.execute(
-            'SELECT * FROM products WHERE designerEmail = ? ORDER BY id DESC',
+            seesAll
+                ? 'SELECT * FROM products WHERE designerEmail = ? ORDER BY id DESC'
+                : "SELECT * FROM products WHERE designerEmail = ? AND status = 'approved' ORDER BY id DESC",
             [email]
         );
         res.json(products);
@@ -1232,11 +1334,16 @@ router.get('/products/designer/:email', async (req, res) => {
     }
 });
 
-router.patch('/products/:id/sell', async (req, res) => {
+router.patch('/products/:id/sell', requireAuth, async (req, res) => {
     let connection;
     try {
         const { id } = req.params;
         connection = await pool.getConnection();
+        const [rows] = await connection.execute('SELECT designerEmail FROM products WHERE id = ?', [id]);
+        if (rows.length === 0) return res.status(404).json({ error: 'Product not found' });
+        if (req.user.role !== 'admin' && rows[0].designerEmail !== req.user.email) {
+            return res.status(403).json({ error: 'You can only change your own assets' });
+        }
         await connection.execute('UPDATE products SET isSold = 1 WHERE id = ?', [id]);
         res.json({ success: true });
     } catch (err) {
@@ -1247,11 +1354,10 @@ router.patch('/products/:id/sell', async (req, res) => {
     }
 });
 
-router.delete('/products/:id', async (req, res) => {
+router.delete('/products/:id', requireAuth, async (req, res) => {
     let connection;
     try {
         const { id } = req.params;
-        const { email } = req.query; // Expecting email for authorization
         
         connection = await pool.getConnection();
         
@@ -1261,14 +1367,14 @@ router.delete('/products/:id', async (req, res) => {
         
         const product = products[0];
         
-        // Authorization check: Must be owner or admin
-        const isAdmin = MASTER_ADMINS.includes(email?.toLowerCase());
-        if (!isAdmin && product.designerEmail !== email) {
+        // Authorization check: must be the owner or an admin, from the session
+        const isAdmin = req.user.role === 'admin';
+        if (!isAdmin && product.designerEmail !== req.user.email) {
             return res.status(403).json({ error: 'Unauthorized: You can only delete your own architectural assets.' });
         }
 
         await connection.execute('DELETE FROM products WHERE id = ?', [id]);
-        console.log(`Product ${id} purged from grid by ${email}`);
+        console.log(`Product ${id} purged from grid by ${req.user.email}`);
         res.json({ success: true, message: 'Asset purged successfully' });
     } catch (err) {
         console.error('Delete Product Error:', err);
@@ -1279,10 +1385,11 @@ router.delete('/products/:id', async (req, res) => {
 });
 
 // --- NOTIFICATIONS & AI CONTACT ---
-router.post('/notifications/ai-contact', async (req, res) => {
+router.post('/notifications/ai-contact', requireAuth, async (req, res) => {
     let connection;
     try {
-        const { user_email, designer_email, product_img, product_name, message } = req.body;
+        const user_email = req.user.email;
+        const { designer_email, product_img, product_name, message } = req.body;
         connection = await pool.getConnection();
 
         // Create table if not exists (using TEXT for URLs to prevent "Data too long" errors)
@@ -1322,7 +1429,7 @@ router.post('/notifications/ai-contact', async (req, res) => {
 });
 
 // --- SUBSCRIPTION ROUTES ---
-router.post('/auth/upgrade', async (req, res) => {
+router.post('/auth/upgrade', requireAdmin, async (req, res) => {
     let connection;
     try {
         const { email, amount, payment_method } = req.body;
@@ -1364,7 +1471,7 @@ router.post('/auth/upgrade', async (req, res) => {
 
 // Helper to process orders (Shared between direct API and Webhook)
 async function processOrder(orderData, stripeSessionId = null) {
-    const { order_id, user_email, total_amount, shipping, items, payment_method } = orderData;
+    const { order_id, user_email, shipping, items, payment_method } = orderData;
     let connection;
     try {
         connection = await pool.getConnection();
@@ -1378,6 +1485,52 @@ async function processOrder(orderData, stripeSessionId = null) {
 
         await connection.beginTransaction();
 
+        // Price authority. The prices and the total in the request are ignored:
+        // every unit price is read from the products table here, and the total is
+        // recomputed. Shipping and tax mirror what the cart shows the customer.
+        const SHIPPING_FLAT = 50;
+        const TAX_RATE = 0.10;
+        if (!Array.isArray(items) || items.length === 0) {
+            throw badRequest('Order has no items');
+        }
+        if (!shipping || !shipping.name || !shipping.phone || !shipping.address) {
+            throw badRequest('Order is missing shipping details');
+        }
+
+        const resolvedItems = [];
+        for (const item of items) {
+            const productId = parseInt(item.id, 10);
+            const quantity = parseInt(item.quantity, 10);
+            if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
+                throw badRequest('Invalid order item');
+            }
+            const [rows] = await connection.execute(
+                'SELECT id, name, price, architect, designerEmail, status, isSold, quantity FROM products WHERE id = ?',
+                [productId]
+            );
+            if (rows.length === 0) throw badRequest(`Product ${productId} not found`);
+            const product = rows[0];
+            if (product.status !== 'approved' || product.isSold) {
+                throw badRequest(`Product ${productId} is not available`);
+            }
+            if (product.quantity !== null && product.quantity < quantity) {
+                throw badRequest(`Product ${productId} has only ${product.quantity} left`);
+            }
+            resolvedItems.push({
+                id: product.id,
+                name: product.name,
+                architect: product.architect,
+                designerEmail: product.designerEmail,
+                price: Number(product.price),
+                quantity: quantity,
+                selected_size: item.selected_size || null,
+                selected_color: item.selected_color || null
+            });
+        }
+
+        const subtotal = resolvedItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+        const total_amount = Math.round((subtotal + SHIPPING_FLAT + (subtotal * TAX_RATE)) * 100) / 100;
+
         // 1. Insert into orders table
         const [orderResult] = await connection.execute(
             'INSERT INTO orders (order_id, user_email, total_amount, payment_method, shipping_name, shipping_phone, shipping_address, stripe_session_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -1390,10 +1543,9 @@ async function processOrder(orderData, stripeSessionId = null) {
         const designerItems = {}; // Map of designerEmail -> array of items
         let itemsHtml = '';
 
-        for (const item of items) {
-            const [products] = await connection.execute('SELECT architect, designerEmail FROM products WHERE id = ?', [item.id]);
-            const architect = products.length > 0 ? products[0].architect : 'Unknown';
-            const designerEmail = products.length > 0 ? products[0].designerEmail : null;
+        for (const item of resolvedItems) {
+            const architect = item.architect || 'Unknown';
+            const designerEmail = item.designerEmail;
             
             if (designerEmail) {
                 if (!designerItems[designerEmail]) designerItems[designerEmail] = [];
@@ -1402,7 +1554,7 @@ async function processOrder(orderData, stripeSessionId = null) {
 
             await connection.execute(
                 'INSERT INTO order_items (order_id, product_id, product_name, price, quantity, architect, designerEmail, selected_size, selected_color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [internalOrderId, item.id, item.name, item.price, item.quantity, architect, designerEmail, item.selected_size || null, item.selected_color || null]
+                [internalOrderId, item.id, item.name, item.price, item.quantity, architect, designerEmail, item.selected_size, item.selected_color]
             );
             
             itemsHtml += `
@@ -1557,29 +1709,49 @@ async function processOrder(orderData, stripeSessionId = null) {
 }
 
 // Create Order Checkout Session
-router.post('/stripe/create-order-session', async (req, res) => {
-    const { user_email, items, shipping, total_amount } = req.body;
+router.post('/stripe/create-order-session', requireAuth, async (req, res) => {
+    const user_email = req.user.email;
+    const { items, shipping } = req.body;
     
-    if (!user_email || !items || items.length === 0) {
+    if (!items || items.length === 0) {
         return res.status(400).json({ error: 'Missing order details' });
     }
 
     try {
-        const line_items = items.map(item => ({
-            price_data: {
-                currency: 'usd',
-                product_data: {
-                    name: item.name,
-                    description: `Architect: ${item.architect || 'LUMINA'}`,
+        // Prices come from the products table, not from the request body.
+        const line_items = [];
+        const pricedItems = [];
+        for (const item of items) {
+            const productId = parseInt(item.id, 10);
+            if (!Number.isInteger(productId)) {
+                return res.status(400).json({ error: 'Invalid item in order' });
+            }
+            const [rows] = await pool.execute(
+                'SELECT id, name, price, architect FROM products WHERE id = ? AND status = \'approved\'',
+                [productId]
+            );
+            if (rows.length === 0) {
+                return res.status(400).json({ error: `Product ${productId} is not available` });
+            }
+            const product = rows[0];
+            const quantity = Math.min(Math.max(parseInt(item.quantity, 10) || 1, 1), 99);
+            line_items.push({
+                price_data: {
+                    currency: 'usd',
+                    product_data: {
+                        name: product.name,
+                        description: `Architect: ${product.architect || 'LUMINA'}`,
+                    },
+                    unit_amount: Math.round(Number(product.price) * 100), // Stripe expects cents
                 },
-                unit_amount: Math.round(parseFloat(item.price) * 100), // Stripe expects cents
-            },
-            quantity: item.quantity || 1,
-        }));
+                quantity: quantity,
+            });
+            pricedItems.push({ ...item, id: product.id, name: product.name, price: Number(product.price), quantity: quantity });
+        }
 
         // Add Logistics & Processing if needed
-        const itemsSum = items.reduce((sum, i) => sum + (parseFloat(i.price) * (i.quantity || 1)), 0);
-        const difference = parseFloat(total_amount) - itemsSum;
+        const itemsSum = pricedItems.reduce((sum, i) => sum + (i.price * i.quantity), 0);
+        const difference = (itemsSum * 0.10) + 50;
         
         if (difference > 0) {
             line_items.push({
@@ -1606,7 +1778,7 @@ router.post('/stripe/create-order-session', async (req, res) => {
                 type: 'order_payment',
                 user_email: user_email,
                 shipping: JSON.stringify(shipping),
-                items: JSON.stringify(items.map(i => ({ id: i.id, name: i.name, price: i.price, quantity: i.quantity, selected_size: i.selected_size })))
+                items: JSON.stringify(pricedItems.map(i => ({ id: i.id, name: i.name, price: i.price, quantity: i.quantity, selected_size: i.selected_size })))
             }
         });
 
@@ -1618,12 +1790,20 @@ router.post('/stripe/create-order-session', async (req, res) => {
 });
 
 // --- ORDER ROUTES ---
+// Every route below under /orders, /cart and /favorites needs a session. The
+// :email in each path is kept so the existing frontend URLs keep working, but
+// the handlers read the owner from the session (see ownerEmail).
+router.use('/orders', requireAuth);
+router.use('/cart', requireAuth);
+router.use('/favorites', requireAuth);
+
 router.post('/orders', async (req, res) => {
     try {
-        const result = await processOrder(req.body);
+        // The session owns the order; the body's user_email and total are ignored.
+        const result = await processOrder({ ...req.body, order_id: undefined, user_email: req.user.email });
         res.status(201).json(result);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.status || 500).json({ error: err.message });
     }
 });
 
@@ -1633,8 +1813,11 @@ router.get('/orders/:email', async (req, res) => {
         const { email } = req.params;
         connection = await pool.getConnection();
 
+        // Only your own orders, unless you are an administrator.
+        const owner = ownerEmail(req);
+
         // Get orders
-        const [orders] = await connection.execute('SELECT * FROM orders WHERE user_email = ? ORDER BY created_at DESC', [email]);
+        const [orders] = await connection.execute('SELECT * FROM orders WHERE user_email = ? ORDER BY created_at DESC', [owner]);
 
         // For each order, get its items
         const fullOrders = [];
@@ -1662,7 +1845,7 @@ router.get('/orders/:email', async (req, res) => {
 });
 
 // --- SUBSCRIPTION & UPGRADE ROUTES ---
-router.post('/auth/upgrade', async (req, res) => {
+router.post('/auth/upgrade', requireAdmin, async (req, res) => {
     let connection;
     try {
         const { userId, email, plan, amount, paymentMethod } = req.body;
@@ -1736,7 +1919,7 @@ router.post('/auth/upgrade', async (req, res) => {
 router.get('/cart/:email', async (req, res) => {
     let connection;
     try {
-        const { email } = req.params;
+        const email = ownerEmail(req);
         connection = await pool.getConnection();
         const [items] = await connection.execute('SELECT * FROM cart_items WHERE user_email = ?', [email]);
         res.json(items);
@@ -1751,7 +1934,8 @@ router.get('/cart/:email', async (req, res) => {
 router.post('/cart', async (req, res) => {
     let connection;
     try {
-        const { user_email, product_id, name, price, img, architect, quantity, selected_size, selected_color } = req.body;
+        const user_email = req.user.email;
+        const { product_id, name, price, img, architect, quantity, selected_size, selected_color } = req.body;
         connection = await pool.getConnection();
 
         // Check if item already in cart with same size and color
@@ -1787,7 +1971,8 @@ router.post('/cart', async (req, res) => {
 router.delete('/cart/:email/:productId', async (req, res) => {
     let connection;
     try {
-        const { email, productId } = req.params;
+        const { productId } = req.params;
+        const email = ownerEmail(req);
         connection = await pool.getConnection();
         await connection.execute('DELETE FROM cart_items WHERE user_email = ? AND product_id = ?', [email, productId]);
         const [updatedCart] = await connection.execute('SELECT * FROM cart_items WHERE user_email = ?', [email]);
@@ -1803,7 +1988,7 @@ router.delete('/cart/:email/:productId', async (req, res) => {
 router.delete('/cart/:email', async (req, res) => {
     let connection;
     try {
-        const { email } = req.params;
+        const email = ownerEmail(req);
         connection = await pool.getConnection();
         await connection.execute('DELETE FROM cart_items WHERE user_email = ?', [email]);
         res.json({ message: 'Cart cleared' });
@@ -1819,7 +2004,7 @@ router.delete('/cart/:email', async (req, res) => {
 router.get('/favorites/:email', async (req, res) => {
     let connection;
     try {
-        const { email } = req.params;
+        const email = ownerEmail(req);
         connection = await pool.getConnection();
         const [favs] = await connection.execute('SELECT product_id FROM favorites WHERE user_email = ?', [email]);
         res.json(favs.map(f => String(f.product_id)));
@@ -1834,7 +2019,8 @@ router.get('/favorites/:email', async (req, res) => {
 router.post('/favorites/toggle', async (req, res) => {
     let connection;
     try {
-        const { user_email, product_id } = req.body;
+        const user_email = req.user.email;
+        const { product_id } = req.body;
         connection = await pool.getConnection();
 
         const [existing] = await connection.execute(
@@ -1876,12 +2062,14 @@ router.get('/feedbacks/:productId', async (req, res) => {
     }
 });
 
-router.post('/feedbacks', async (req, res) => {
+router.post('/feedbacks', requireAuth, async (req, res) => {
     let connection;
     try {
-        const { product_id, user_email, user_name, rating, comment } = req.body;
+        const user_email = req.user.email;
+        const user_name = req.user.username;
+        const { product_id, rating, comment } = req.body;
         
-        if (!product_id || !user_email || !rating || !comment) {
+        if (!product_id || !rating || !comment) {
             return res.status(400).json({ error: 'Missing required feedback parameters' });
         }
 

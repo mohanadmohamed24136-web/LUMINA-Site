@@ -131,6 +131,15 @@ function eraseCookie(name) {
     document.cookie = name + '=; Max-Age=-99999999; path=/';
 }
 
+// --- Session helpers ---
+// The session is an HttpOnly cookie the browser sends on its own; JavaScript can
+// neither read it nor forge it. lumina_session_hint is a one-character flag the
+// server sets beside it so a page can tell "probably signed in" from "signed out"
+// without a round trip. It carries no identity and the server never trusts it.
+function hasSessionHint() {
+    return getCookie('lumina_session_hint') === '1';
+}
+
 let currentLang = getCookie('lang') || 'en';
 let currentTheme = getCookie('theme') || 'dark';
 let showLimit = 9;
@@ -140,24 +149,20 @@ let currentFavorites = [];
 
 // Initialize App
 async function initApp() {
-    // Try to load user from cookie
-    const userId = getCookie('userId');
-    if (userId) {
+    // Ask the server who is signed in; the cookie is not readable here.
+    if (hasSessionHint()) {
         try {
-            const response = await fetch(`${API_BASE}/auth/profile?id=${userId}`);
+            const response = await fetch(`${API_BASE}/auth/profile`, { credentials: 'include' });
             if (response.ok) {
                 currentUser = await response.json();
-                // Ensure helper cookies are present
-                if (!getCookie('userEmail')) setCookie('userEmail', currentUser.email, 7);
-                if (!getCookie('userRole')) setCookie('userRole', currentUser.role, 7);
                 
                 // Load cart and favorites from DB
                 await Promise.all([
                     fetchCart(),
                     fetchFavorites()
                 ]);
-            } else {
-                eraseCookie('userId');
+            } else if (response.status === 401 || response.status === 403) {
+                eraseCookie('lumina_session_hint');
             }
         } catch (err) {
             console.error('Init Auth Error:', err);
@@ -568,7 +573,7 @@ async function fetchLatestUser() {
     if (!user || !user.id) return null;
 
     try {
-        const response = await fetch(`${API_BASE}/auth/profile?id=${user.id}`);
+        const response = await fetch(`${API_BASE}/auth/profile`, { credentials: 'include' });
         if (response.ok) {
             const latest = await response.json();
             currentUser = { ...user, ...latest };
@@ -581,7 +586,9 @@ async function fetchLatestUser() {
 }
 
 function logout() {
-    eraseCookie('userId');
+    // The server clears the HttpOnly session cookie; JavaScript cannot.
+    fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => {});
+    eraseCookie('lumina_session_hint');
     currentUser = null;
     currentCart = [];
     currentFavorites = [];
@@ -1356,10 +1363,9 @@ function handleMultipleImages(input) {
 async function initializeAsset() {
     // Ensure app is initialized
     if (!currentUser) {
-        const userId = getCookie('userId');
-        if (userId) {
+        if (hasSessionHint()) {
             try {
-                const response = await fetch(`${API_BASE}/auth/profile?id=${userId}`);
+                const response = await fetch(`${API_BASE}/auth/profile`, { credentials: 'include' });
                 if (response.ok) {
                     currentUser = await response.json();
                 }
@@ -1601,7 +1607,7 @@ async function initFinance() {
     if (!currentUser) return;
 
     try {
-        const response = await fetch(`${API_BASE}/admin/finance`); // Reusing admin route for user's own data
+        const response = await fetch(`${API_BASE}/finance/me`, { credentials: 'include' }); // Own transactions only
         if (!response.ok) return;
 
         const data = await response.json();

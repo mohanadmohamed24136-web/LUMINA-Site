@@ -86,8 +86,8 @@
     <script>
         lucide.createIcons();
 
-        // Redirect if already logged in
-        if (getCookie('userId')) {
+        // Redirect if already signed in
+        if (getCookie('lumina_session_hint')) {
             window.location.href = 'index.html';
         }
 
@@ -133,9 +133,8 @@
                 const data = await response.json();
 
                 if (response.ok) {
-                    setCookie('userId', data.id, 7);
-                    setCookie('userEmail', data.email, 7);
-                    setCookie('userRole', data.role, 7);
+                    // The server sets the HttpOnly session cookie itself; nothing
+                    // about the identity is stored where JavaScript can edit it.
                     showToast('LUMINA Identity Verified! Welcome back.');
                     setTimeout(() => window.location.href = 'index.html', 1500);
                 } else {
