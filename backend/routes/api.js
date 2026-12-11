@@ -2181,6 +2181,13 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
 
         const internalOrderId = orderResult.insertId;
 
+        // The optional note the customer left at checkout belongs to the order, not to
+        // one payment path: it used to be written only on the unpaid Stripe branch,
+        // which this deployment never takes.
+        if (customer_note) {
+            await connection.execute('UPDATE orders SET customer_note = ? WHERE id = ?', [String(customer_note).slice(0, 500), internalOrderId]);
+        }
+
         // 2. Insert items into order_items table
         const designerItems = {}; // Map of designerEmail -> array of items
         let itemsHtml = '';
@@ -2245,10 +2252,6 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
         // 4. An unpaid order stops here. Nothing is confirmed, no "order confirmed"
         // mail goes to the customer, and no "ship it" mail goes to the designer.
         if (!paid && !simulated) {
-            if (customer_note) {
-                await connection.execute('UPDATE orders SET customer_note = ? WHERE id = ?', [String(customer_note).slice(0, 500), internalOrderId]);
-            }
-
             return { success: true, id: internalOrderId, order_id: finalOrderId, status: orderStatus, payment_pending: true };
         }
 
