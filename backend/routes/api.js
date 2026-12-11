@@ -611,6 +611,49 @@ router.get('/admin/users', async (req, res) => {
     }
 });
 
+// Mark an account verified. This is the support action for a signup whose
+// verification mail never arrived: it flips isVerified and clears the unused
+// token, and nothing else. No password reset, no session, no impersonation, and
+// the account still signs in with its own password.
+router.put('/admin/users/:id/verify', async (req, res) => {
+    let connection;
+    try {
+        const { id } = req.params;
+        connection = await pool.getConnection();
+        const [users] = await connection.execute('SELECT id, username, email, role, isVerified FROM users WHERE id = ?', [id]);
+        if (users.length === 0) return res.status(404).json({ error: 'User not found' });
+
+        const user = users[0];
+        if (user.role === 'admin') {
+            return res.status(400).json({ error: 'Admin accounts are verified by their own sign-in; this action is for customer and designer accounts.' });
+        }
+        if (user.isVerified) {
+            return res.json({ success: true, id: user.id, email: user.email, isVerified: true, alreadyVerified: true });
+        }
+
+        // The unused token goes with it, so an old verification link stops working
+        // once an admin has done this by hand.
+        await connection.execute('UPDATE users SET isVerified = 1, verificationToken = NULL WHERE id = ?', [id]);
+
+        // Audit trail. The notifications table is what the admin log view reads, so
+        // the record says who did it, to whom, and when.
+        await connection.execute(
+            'INSERT INTO notifications (user_email, designer_email, product_img, product_name, message, status) VALUES (?, ?, ?, ?, ?, ?)',
+            [user.email, req.user.email, null, 'Account verification',
+             `Admin ${req.user.email} marked ${user.email} (${user.username}) verified at ${new Date().toISOString()}`,
+             'unread']
+        );
+
+        console.log(`Admin ${req.user.email} marked ${user.email} verified`);
+        res.json({ success: true, id: user.id, email: user.email, isVerified: true });
+    } catch (err) {
+        console.error('Verify User Error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 router.delete('/admin/users/:id', async (req, res) => {
     let connection;
     try {

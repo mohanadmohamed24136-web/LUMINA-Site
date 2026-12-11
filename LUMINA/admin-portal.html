@@ -905,6 +905,10 @@
                 const res = await fetch(`${API_BASE}/admin/users`);
                 if (!res.ok) throw new Error('Neural Database Unreachable');
                 const users = await res.json();
+                // Kept so the confirm step can name the account without putting a
+                // username inside an inline handler.
+                window.adminUsersById = {};
+                users.forEach(u => { window.adminUsersById[u.id] = u; });
                 
                 if (users.length === 0) {
                     container.innerHTML = '<tr><td colspan="4" class="py-20 text-center text-gray-500 font-black uppercase tracking-widest">No neural signatures detected.</td></tr>';
@@ -934,15 +938,38 @@
                             </div>
                         </td>
                         <td class="px-8 py-8">
-                            <button onclick="deleteUser(${u.id})" class="p-4 bg-red-500/10 text-red-500 rounded-2xl hover:bg-red-500/20 transition-all">
-                                <i data-lucide="trash-2" class="w-5 h-5"></i>
-                            </button>
+                            <div class="flex items-center gap-3">
+                                ${u.isVerified ? '' : `<button onclick="markUserVerified(${u.id})" class="px-5 py-4 bg-primary-cyan/10 text-primary-cyan border border-primary-cyan/20 rounded-2xl text-[9px] font-black uppercase tracking-widest hover:bg-primary-cyan/20 transition-all flex items-center gap-2" title="Mark this account verified without the email">
+                                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                                    Mark verified
+                                </button>`}
+                                <button onclick="deleteUser(${u.id})" class="p-4 bg-red-500/10 text-red-500 rounded-2xl hover:bg-red-500/20 transition-all">
+                                    <i data-lucide="trash-2" class="w-5 h-5"></i>
+                                </button>
+                            </div>
                         </td>
                     </tr>
                 `).join('');
                 if (window.lucide) lucide.createIcons();
             } catch (err) { 
                 container.innerHTML = `<tr><td colspan="4" class="py-20 text-center text-red-500 font-black uppercase tracking-widest">Protocol Failure: Neural Base Link Interrupted</td></tr>`;
+            }
+        }
+
+        // Marks an account verified after a confirmation that names it. Used when a
+        // verification mail never arrived; it does not reset a password or sign the
+        // person in, and the backend records who did it.
+        async function markUserVerified(id) {
+            const u = (window.adminUsersById || {})[id] || {};
+            const label = u.username ? `${u.username} <${u.email}>` : 'this account';
+            if (!confirm(`Mark ${label} as verified?\n\nThis only flips the verified flag. It does not reset the password and does not sign anyone in.`)) return;
+            try {
+                const res = await fetch(`${API_BASE}/admin/users/${id}/verify`, { method: 'PUT', credentials: 'include' });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) { alert(data.error || 'Could not mark the account verified'); return; }
+                loadAdminUsers();
+            } catch (err) {
+                alert('Could not mark the account verified: network error');
             }
         }
 
