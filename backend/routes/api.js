@@ -894,6 +894,11 @@ router.patch('/auth/profile', requireAuth, upload.single('photo'), async (req, r
 
 // Create Checkout Session
 router.post('/stripe/create-checkout-session', requireAuth, async (req, res) => {
+    // No provider is configured yet, so this route can only fail. Say so instead
+    // of letting a missing key turn into a 500 mid-flow.
+    if (!stripe) {
+        return res.status(503).json({ error: 'Card payments are not available yet.' });
+    }
     // The customer is the session user. Taking an id and an email from the body
     // let anyone open a subscription checkout against another account.
     const userId = req.user.id;
@@ -952,6 +957,11 @@ router.post('/stripe/create-checkout-session', requireAuth, async (req, res) => 
 
 // Update Stripe Webhook to handle both
 router.post('/stripe/webhook', async (req, res) => {
+    // This is the only path that may mark an order paid, so it must never run
+    // without a provider whose signature it can check.
+    if (!stripe) {
+        return res.status(503).send('Payments are not configured');
+    }
     const sig = req.headers['stripe-signature'];
     let event;
 
@@ -1724,6 +1734,11 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
 
 // Create Order Checkout Session
 router.post('/stripe/create-order-session', requireAuth, async (req, res) => {
+    // No provider is configured yet, so this route can only fail. A card order
+    // session is never opened until one is.
+    if (!stripe) {
+        return res.status(503).json({ error: 'Card payments are not available yet.' });
+    }
     const user_email = req.user.email;
     const { items, shipping } = req.body;
     
