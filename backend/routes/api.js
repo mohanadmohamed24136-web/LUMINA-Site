@@ -1666,9 +1666,14 @@ router.patch('/products/:id/sell', requireAuth, async (req, res) => {
             await connection.rollback();
             return res.status(400).json({ error: 'This piece is already sold out' });
         }
+        // The remainder is computed here, not in the statement: MySQL evaluates a
+        // second assignment in a SET against the value the first one just wrote, so
+        // `isSold = CASE WHEN quantity - 1 <= 0` read the decremented count and marked
+        // a two-unit piece sold after its first sale.
+        const remaining = Math.max(0, Number(current[0].quantity) - 1);
         await connection.execute(
-            'UPDATE products SET quantity = GREATEST(0, quantity - 1), isSold = CASE WHEN quantity - 1 <= 0 THEN 1 ELSE 0 END WHERE id = ?',
-            [id]
+            'UPDATE products SET quantity = ?, isSold = ? WHERE id = ?',
+            [remaining, remaining <= 0 ? 1 : 0, id]
         );
         await connection.commit();
         res.json({ success: true });
