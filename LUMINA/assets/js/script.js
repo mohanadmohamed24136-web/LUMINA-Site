@@ -889,7 +889,31 @@ function hideUpgradeModal() {
 }
 
 async function processPremiumPayment() {
-    showToast(currentLang === 'ar' ? 'هذه الميزة ستكون متاحة قريباً جداً!' : 'This feature will be added very soon!', 'info');
+    // The upgrade button used to show a "coming very soon" toast and stop. It now
+    // asks the server to open a card checkout, which answers 503 with a plain
+    // message while no provider is configured, and redirects to the provider the
+    // moment one is.
+    if (!currentUser) {
+        showToast(currentLang === 'ar' ? 'يرجى تسجيل الدخول أولاً' : 'Please Sign In First', 'error');
+        window.location.href = 'login.html';
+        return;
+    }
+    try {
+        const response = await fetch(`${API_BASE}/stripe/create-checkout-session`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' }
+        });
+        const data = await response.json().catch(() => ({}));
+        if (response.ok && data.url) {
+            window.location.href = data.url;
+            return;
+        }
+        showToast(data.error || 'Card payments are not available yet.', 'error');
+    } catch (err) {
+        console.error('Premium Payment Error:', err);
+        showToast('Card payments are not available yet.', 'error');
+    }
 }
 
 // --- Toast System ---
