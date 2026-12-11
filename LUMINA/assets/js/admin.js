@@ -19,6 +19,7 @@
     var state = {
         user: null,
         view: 'overview',
+        errors: {},
         data: {},
         loadedAt: {},
         filters: {
@@ -158,7 +159,12 @@
         return request(DATA_SOURCES[key]).then(function (data) {
             state.data[key] = data;
             state.loadedAt[key] = Date.now();
+            state.errors[key] = null;
             return data;
+        }).catch(function (err) {
+            // A failed read is remembered, not hidden behind a skeleton forever.
+            state.errors[key] = err && err.message ? err.message : 'Request failed';
+            throw err;
         });
     }
 
@@ -280,6 +286,13 @@
         var html = '<div class="adm-loading" aria-busy="true" aria-label="Loading">';
         for (var i = 0; i < (rows || 3); i++) html += '<div class="adm-skel"></div>';
         return html + '</div>';
+    }
+
+    function loadingOrError(keys, rows) {
+        var failed = keys.filter(function (k) { return state.errors[k]; });
+        if (!failed.length) return skeleton(rows);
+        var detail = failed.map(function (k) { return DATA_SOURCES[k].replace('/admin/', '') + ': ' + state.errors[k]; }).join('; ');
+        return errorState('Could not load this screen. ' + detail, true);
     }
 
     function errorState(message, retry) {
@@ -499,7 +512,7 @@
 
     function renderOverview() {
         var host = $('#ov-body');
-        if (!state.data.orders || !state.data.products) { host.innerHTML = skeleton(4); return; }
+        if (!state.data.orders || !state.data.products) { host.innerHTML = loadingOrError(['orders', 'products'], 4); return; }
         var rev = revenueSummary();
         var pending = pendingProducts();
         var low = lowStockProducts();
@@ -590,7 +603,7 @@
 
     function renderOrders() {
         var host = $('#orders-body');
-        if (!state.data.orders) { host.innerHTML = skeleton(3); return; }
+        if (!state.data.orders) { host.innerHTML = loadingOrError(['orders'], 3); return; }
         var f = state.filters.orders;
         var rows = filteredOrders();
         var page = slice(rows, f.page, f.size);
@@ -762,7 +775,7 @@
 
     function renderProducts() {
         var host = $('#products-body');
-        if (!state.data.products) { host.innerHTML = skeleton(3); return; }
+        if (!state.data.products) { host.innerHTML = loadingOrError(['products'], 3); return; }
         var f = state.filters.products;
         var rows = filteredProducts();
         var page = slice(rows, f.page, f.size);
@@ -870,7 +883,7 @@
 
     function renderModeration() {
         var host = $('#moderation-body');
-        if (!state.data.products) { host.innerHTML = skeleton(3); return; }
+        if (!state.data.products) { host.innerHTML = loadingOrError(['products'], 3); return; }
         var pending = pendingProducts().sort(function (a, b) {
             return (parseDate(a.created_at) || 0) - (parseDate(b.created_at) || 0);
         });
@@ -902,7 +915,7 @@
 
     function renderDesigners() {
         var host = $('#designers-body');
-        if (!state.data.designers) { host.innerHTML = skeleton(3); return; }
+        if (!state.data.designers) { host.innerHTML = loadingOrError(['designers'], 3); return; }
         var f = state.filters.designers;
         var q = f.q.trim().toLowerCase();
         var rows = designerStats().filter(function (d) {
@@ -995,7 +1008,7 @@
 
     function renderCustomers() {
         var host = $('#customers-body');
-        if (!state.data.users) { host.innerHTML = skeleton(3); return; }
+        if (!state.data.users) { host.innerHTML = loadingOrError(['users'], 3); return; }
         var f = state.filters.customers;
         var q = f.q.trim().toLowerCase();
         var rows = customerStats().filter(function (u) {
@@ -1058,7 +1071,7 @@
 
     function renderFeedback() {
         var host = $('#feedback-body');
-        if (!state.data.feedbacks) { host.innerHTML = skeleton(3); return; }
+        if (!state.data.feedbacks) { host.innerHTML = loadingOrError(['feedbacks'], 3); return; }
         var f = state.filters.feedback;
         var q = f.q.trim().toLowerCase();
         var rows = feedbackList().filter(function (fb) {
@@ -1121,7 +1134,7 @@
 
     function renderMoney() {
         var host = $('#money-body');
-        if (!state.data.finance || !state.data.orders) { host.innerHTML = skeleton(4); return; }
+        if (!state.data.finance || !state.data.orders) { host.innerHTML = loadingOrError(['finance', 'orders'], 4); return; }
         var f = state.filters.money;
         var finance = financeData();
         var rev = revenueSummary();
