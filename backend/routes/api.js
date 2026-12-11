@@ -1519,17 +1519,20 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
             if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
                 throw badRequest('Invalid order item');
             }
+            // FOR UPDATE holds the row for the rest of this transaction, so a second
+            // order for the same piece waits here and then sees isSold/quantity after
+            // the first order has taken it, instead of both passing the check.
             const [rows] = await connection.execute(
-                'SELECT id, name, price, architect, designerEmail, status, isSold, quantity FROM products WHERE id = ?',
+                'SELECT id, name, price, architect, designerEmail, status, isSold, quantity FROM products WHERE id = ? FOR UPDATE',
                 [productId]
             );
             if (rows.length === 0) throw badRequest(`Product ${productId} not found`);
             const product = rows[0];
             if (product.status !== 'approved' || product.isSold) {
-                throw badRequest(`Product ${productId} is not available`);
+                throw badRequest(`"${product.name}" is no longer available`);
             }
             if (product.quantity !== null && product.quantity < quantity) {
-                throw badRequest(`Product ${productId} has only ${product.quantity} left`);
+                throw badRequest(`"${product.name}" has only ${product.quantity} left`);
             }
             resolvedItems.push({
                 id: product.id,
