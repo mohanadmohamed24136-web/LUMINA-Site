@@ -166,8 +166,8 @@
                                     <span id="designer-asset-count" class="text-xl font-black text-white">0</span>
                                     <span class="text-[8px] font-black uppercase tracking-widest text-gray-500">Pieces</span>
                                 </div>
-                                <div class="flex flex-col items-center">
-                                    <span id="designer-avg-rating" class="text-xl font-black text-white">—</span>
+                                <div id="designer-rating-col" class="hidden flex-col items-center">
+                                    <span id="designer-avg-rating" class="text-xl font-black text-white"></span>
                                     <span class="text-[8px] font-black uppercase tracking-widest text-gray-500">Rating</span>
                                 </div>
                             </div>
@@ -1033,8 +1033,18 @@
                                         const designerProducts = allProducts.filter(p => p.architect === designer.username || p.architect === designer.name || String(p.designer_id) === String(designer.id));
                                         const rated = designerProducts.filter(function (p) { return p.avg_rating !== null && p.avg_rating !== undefined && p.avg_rating !== ''; });
                                         const totalRating = rated.reduce(function (acc, p) { return acc + parseFloat(p.avg_rating); }, 0);
-                                        const avgRating = rated.length > 0 ? (totalRating / rated.length).toFixed(1) : '—';
-                                        if (ratingEl) ratingEl.textContent = avgRating;
+                                        const ratingCol = document.getElementById('designer-rating-col');
+                                        if (rated.length > 0) {
+                                            if (ratingEl) ratingEl.textContent = (totalRating / rated.length).toFixed(1);
+                                            if (ratingCol) {
+                                                ratingCol.classList.remove('hidden');
+                                                ratingCol.classList.add('flex');
+                                            }
+                                        } else if (ratingCol) {
+                                            // No rating yet: the column does not exist, rather than
+                                            // showing a dash that reads as a failed load.
+                                            ratingCol.classList.add('hidden');
+                                        }
                                     }
 
                                     card.classList.remove('hidden');

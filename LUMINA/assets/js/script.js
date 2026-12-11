@@ -326,10 +326,10 @@ function renderDesignerSpotlightGrid(grid, designers) {
                     <span class="block text-2xl font-black text-white">${d.asset_count || 0}</span>
                     <span class="text-[9px] text-gray-500 uppercase tracking-widest font-black">Pieces</span>
                 </div>
-                <div class="text-center flex-1 border-l border-white/5">
-                    <span class="block text-2xl font-black text-white">${d.rating || '—'}</span>
+                ${d.rating ? `<div class="text-center flex-1 border-l border-white/5">
+                    <span class="block text-2xl font-black text-white">${d.rating}</span>
                     <span class="text-[9px] text-gray-500 uppercase tracking-widest font-black">Rating</span>
-                </div>
+                </div>` : ''}
             </div>
         </div>`;
     }).join('');
