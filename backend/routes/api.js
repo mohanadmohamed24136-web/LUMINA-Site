@@ -723,13 +723,18 @@ router.post('/auth/signup', async (req, res) => {
         
         const mailOptions = verificationMail(username, email, verificationLink);
 
+        let mailFailed = false;
         try {
             console.log(`Attempting to send email to ${email} using ${process.env.EMAIL_USER}...`);
             await transporter.sendMail(mailOptions);
             console.log('Email sent successfully to:', email);
         } catch (mailErr) {
-            console.error('Detailed Mail Error:', mailErr);
-            throw new Error(`Email Service Error: ${mailErr.message}. Make sure you use a Gmail App Password.`);
+            // The account row is already committed and valid. Throwing here answered
+            // 500 after the account existed, so the client retried into "email already
+            // exists" with no way to verify. The signup succeeds and the login page
+            // can send the link again.
+            mailFailed = true;
+            console.error(`Verification mail to ${email} failed:`, mailErr.message);
         }
 
         console.log(`\n\n=================================================`);
@@ -738,7 +743,9 @@ router.post('/auth/signup', async (req, res) => {
         console.log(`=================================================\n\n`);
 
         res.status(201).json({ 
-            message: 'Signup successful. Please check your email to verify your account.',
+            message: mailFailed
+                ? 'Account created, but the verification email could not be sent. Use "Send the verification email again" on the login page.'
+                : 'Signup successful. Please check your email to verify your account.',
             // Echoed back outside production only, so a public deployment cannot
             // be verified without reading the mailbox.
             devLink: process.env.NODE_ENV === 'production' ? undefined : verificationLink
