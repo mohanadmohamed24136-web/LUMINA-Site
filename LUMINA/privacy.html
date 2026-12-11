@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Privacy Protocol | LUMINA</title>
-    <meta name="description" content="What LUMINA stores about an account today.">
+    <meta name="description" content="What LUMINA holds about you, why, who else sees it, and how to have it removed.">
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -65,37 +65,80 @@
 
     <main class="container mx-auto px-4 md:px-6 pt-28 md:pt-44 pb-20">
         <div class="max-w-3xl mx-auto">
-            <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary-gold/10 border border-primary-gold/30 text-primary-gold text-[9px] font-black uppercase tracking-[0.3em] mb-8">
-                <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>
-                This page is still being written
+            <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary-cyan/10 border border-primary-cyan/30 text-primary-cyan text-[9px] font-black uppercase tracking-[0.3em] mb-8">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                Current policy &middot; Updated 11 December 2026
             </span>
             <h1 class="text-4xl md:text-6xl font-black text-white uppercase tracking-tighter mb-6">Privacy Protocol</h1>
-            <p class="text-sm md:text-base text-gray-400 leading-relaxed mb-10">What the site actually stores right now, written from the code rather than from a legal template.</p>
-            <div class="glass border border-primary-gold/20 rounded-3xl p-6 md:p-8 mb-12">
-                <p class="text-[10px] font-black uppercase tracking-[0.25em] text-primary-gold mb-3">Placeholder copy</p>
-                <p class="text-sm text-gray-400 leading-relaxed">This is not a privacy policy and it has no legal force. It describes what the running site does today so the link is honest; the final policy is the founder's to publish.</p>
+            <p class="text-sm md:text-base text-gray-400 leading-relaxed mb-10">What LUMINA holds about you, why, who else sees it, and how to have it removed.</p>
+            <div class="glass border border-primary-cyan/20 rounded-3xl p-6 md:p-8 mb-12">
+                <p class="text-[10px] font-black uppercase tracking-[0.25em] text-primary-cyan mb-3">In short</p>
+                <p class="text-sm text-gray-400 leading-relaxed">We collect what an order needs: your name, your contact details, the delivery address and the pieces you choose. We do not sell your data, there is no advertising or analytics tracker on the site, and no card details are stored because the checkout does not take real payments yet.</p>
             </div>
             <section class="mb-10">
-                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">What is stored about an account</h2>
+                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">What we collect</h2>
                 <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><ul class="list-disc pl-5 space-y-2">
-                        <li>The name, email address and a bcrypt hash of the password (never the password itself).</li>
-                        <li>An optional delivery address, and latitude and longitude if the browser shared a location at signup.</li>
-                        <li>Orders, the items on them, the chosen size and colour, and the delivery name, phone and address given at checkout.</li>
-                        <li>The cart, favourites, and any feedback or rating submitted on a product.</li>
-                        <li>Designs published from the AI studio, if the account publishes any.</li>
+                        <li>When you create an account: your name, your email address, and a hashed form of your password. We never store the password itself.</li>
+                        <li>If you add them: a phone number, a delivery address, and the location your browser shares when you allow it.</li>
+                        <li>When you place an order: the pieces, the size and colour you chose, and the delivery name, phone number and address you enter at checkout.</li>
+                        <li>Along the way: your cart, your favourites, any rating or comment you post on a piece, and any design you publish from the studio.</li>
+                    </ul><p>We do not ask for a date of birth, a national ID number or payment card details.</p></div>
+            </section>
+            <section class="mb-10">
+                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">What we use it for</h2>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><ul class="list-disc pl-5 space-y-2">
+                        <li>To record and price your order, and to pass the piece to the designer who makes it.</li>
+                        <li>To send the order confirmation, and to show you where each piece has got to in your dashboard.</li>
+                        <li>To let you sign in and see your own orders, cart and favourites.</li>
+                        <li>To answer you when you write to us, and to keep the site working and free of abuse.</li>
                     </ul></div>
             </section>
             <section class="mb-10">
+                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Payment details</h2>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>Today the checkout completes as a test payment. No card, wallet or bank transfer is involved, nothing is charged, and every order is labelled as a test payment in your dashboard and in the confirmation email. When real payments are switched on they will go through a licensed payment provider, which handles the card details. LUMINA will not store a card number.</p></div>
+            </section>
+            <section class="mb-10">
                 <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Cookies</h2>
-                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>Signing in sets <span class="text-white font-mono">lumina_session</span>, an HttpOnly signed cookie that holds the account id and expires after seven days, and <span class="text-white font-mono">lumina_session_hint</span>, a readable flag that only tells the page a session probably exists. There is no advertising or analytics cookie.</p></div>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><ul class="list-disc pl-5 space-y-2">
+                        <li><span class="text-white font-mono">lumina_session</span>: a signed cookie the browser cannot read, holding your account id, which expires after seven days.</li>
+                        <li><span class="text-white font-mono">lumina_session_hint</span>: a one character flag that only tells the page a session probably exists.</li>
+                        <li><span class="text-white font-mono">lang</span> and <span class="text-white font-mono">theme</span>: remember your language and your light or dark choice.</li>
+                    </ul><p>There is no advertising cookie, no analytics script and no tracking pixel on the site.</p></div>
             </section>
             <section class="mb-10">
-                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Third parties</h2>
-                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>Product images are served from Cloudinary. Fonts, the CSS framework and the icon set load from Google Fonts, Tailwind and unpkg. Images generated in the studio are produced by Cloudflare Workers AI, and the prompt is sent to it from the server. Orders are not shared with anyone else.</p></div>
+                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Who else sees it</h2>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><ul class="list-disc pl-5 space-y-2">
+                        <li>The designer of a piece you order sees the order as it is recorded, which includes your email address, the size and colour, and the delivery name, phone and address. They need it to make and send the piece.</li>
+                        <li>Our hosting and database providers store the site and its data on our behalf.</li>
+                        <li>Cloudinary hosts the product images.</li>
+                        <li>Cloudflare Workers AI generates the images in the studio. The prompt you write is sent to it from our server.</li>
+                        <li>Google Fonts, Tailwind and unpkg serve the fonts, styling and icons that the pages load.</li>
+                        <li>Our email provider sends the order and account emails.</li>
+                    </ul><p>We do not sell or rent your data to anyone.</p></div>
             </section>
             <section class="mb-10">
-                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Asking about your data</h2>
-                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>Email the address in the footer to ask what is stored on an account, or to have the account removed. There is no self-service export or deletion.</p></div>
+                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">How long we keep it</h2>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><ul class="list-disc pl-5 space-y-2">
+                        <li>Account details while the account exists.</li>
+                        <li>Orders, and the delivery details on them, after that as a record of what was sold and made.</li>
+                        <li>Your cart and favourites until you remove them.</li>
+                    </ul></div>
+            </section>
+            <section class="mb-10">
+                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Your choices</h2>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><ul class="list-disc pl-5 space-y-2">
+                        <li>Ask what is stored on your account: email us and we will tell you.</li>
+                        <li>Correct your details yourself in your dashboard, or ask us to.</li>
+                        <li>Close the account: email us and we remove the personal details, keeping only the order record described above.</li>
+                    </ul><p>There is no self-service export or delete button in the site yet. Until there is, these requests are handled by a person.</p></div>
+            </section>
+            <section class="mb-10">
+                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Changes to this policy</h2>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>LUMINA is still being built and this policy will change with it. The date at the top of the page is the date of the version in force. When something here changes, the new version replaces this one and carries a new date.</p></div>
+            </section>
+            <section class="mb-10">
+                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Contact</h2>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>Write to the email address in the footer, or send a WhatsApp message to the number there. Both reach a person, not a ticket queue.</p></div>
             </section>
 
             <div class="mt-14 flex flex-wrap gap-4">

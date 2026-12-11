@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Logistics Protocol | LUMINA</title>
-    <meta name="description" content="Shipping, tax and delivery information for LUMINA orders.">
+    <meta name="description" content="What an order costs today, how a piece moves through production, and what is not set up yet.">
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -65,32 +65,44 @@
 
     <main class="container mx-auto px-4 md:px-6 pt-28 md:pt-44 pb-20">
         <div class="max-w-3xl mx-auto">
-            <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary-gold/10 border border-primary-gold/30 text-primary-gold text-[9px] font-black uppercase tracking-[0.3em] mb-8">
-                <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>
-                This page is still being written
+            <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary-cyan/10 border border-primary-cyan/30 text-primary-cyan text-[9px] font-black uppercase tracking-[0.3em] mb-8">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                Current policy &middot; Updated 11 December 2026
             </span>
             <h1 class="text-4xl md:text-6xl font-black text-white uppercase tracking-tighter mb-6">Logistics Protocol</h1>
-            <p class="text-sm md:text-base text-gray-400 leading-relaxed mb-10">What the cart charges today, and what is still unset about delivery.</p>
-            <div class="glass border border-primary-gold/20 rounded-3xl p-6 md:p-8 mb-12">
-                <p class="text-[10px] font-black uppercase tracking-[0.25em] text-primary-gold mb-3">Placeholder copy</p>
-                <p class="text-sm text-gray-400 leading-relaxed">The charges below are the real numbers the site applies. Everything else on this page about delivery is placeholder copy: no courier, delivery window or tracking system has been chosen yet.</p>
+            <p class="text-sm md:text-base text-gray-400 leading-relaxed mb-10">What an order costs today, how a piece moves through production, and what is not set up yet.</p>
+            <div class="glass border border-primary-cyan/20 rounded-3xl p-6 md:p-8 mb-12">
+                <p class="text-[10px] font-black uppercase tracking-[0.25em] text-primary-cyan mb-3">In short</p>
+                <p class="text-sm text-gray-400 leading-relaxed">An order placed today is a test payment: it costs nothing, it is recorded, and the designer is told to make the piece but not to ship it. No delivery service has been chosen yet, so nothing is being shipped.</p>
             </div>
             <section class="mb-10">
                 <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">What an order costs</h2>
-                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>The cart applies a flat shipping charge of <span class="text-white font-mono">$50.00</span> and a <span class="text-white font-mono">10%</span> tax on the subtotal, then shows the total before anything is submitted. The server recomputes the same three numbers from the same constants when the order is recorded, so the amount on screen and the amount stored agree.</p></div>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>The cart applies a flat shipping charge of <span class="text-white font-mono">$50.00</span> and a <span class="text-white font-mono">10%</span> tax on the subtotal, then shows the total before anything is submitted. The server recalculates the same three numbers from the same constants when the order is recorded, so the amount on screen and the amount stored agree.</p></div>
             </section>
             <section class="mb-10">
                 <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">How an order is recorded today</h2>
-                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>No card payment is connected. Placing an order holds the piece, records it as <span class="text-white font-mono">PENDING</span>, charges nothing, and shows it in the dashboard. Nothing is confirmed, no confirmation email is sent and no designer is asked to produce anything until payment exists.</p></div>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>No card or wallet payment is connected. Completing the checkout runs a test payment: it charges nothing, records the order as <span class="text-white font-mono">confirmed</span>, and marks it as a test payment in your dashboard, in the confirmation email, in the designer portal and in the admin console. The designer is told the piece is a test and not to ship it.</p></div>
+            </section>
+            <section class="mb-10">
+                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Production</h2>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>Each piece on an order moves through four stages: <span class="text-white">accepted</span>, <span class="text-white">in production</span>, <span class="text-white">ready</span> and <span class="text-white">shipped</span>. The designer moves their own piece along and you can follow it in your dashboard. How long a piece takes depends on the piece and on the designer, and it is measured in days rather than hours.</p></div>
             </section>
             <section class="mb-10">
                 <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Delivery</h2>
-                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>Delivery windows, courier partners, tracking and international shipping are all unset. The address is collected at checkout and appears on the order, and that is the extent of it.</p></div>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>Delivery is not set up yet. There is no courier, no published delivery window, no tracking and no international shipping. The delivery address is collected at checkout and appears on the order, and that is the extent of it today.</p><p>When delivery is running, this page will state the courier, the delivery window, the cost and what happens if a parcel is lost or arrives damaged.</p></div>
+            </section>
+            <section class="mb-10">
+                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Where LUMINA delivers</h2>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>LUMINA is being built for customers in Egypt. Nothing ships today, so no other country is served yet, and this page will say so plainly when that changes.</p></div>
+            </section>
+            <section class="mb-10">
+                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">If something goes wrong</h2>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>Damaged, faulty or not what you ordered is covered on the <a class="text-primary-cyan hover:underline" href="returns.html">Returns &amp; Sizing</a> page. For anything else about an order, write to the email address in the footer with the order id.</p></div>
             </section>
 
             <div class="mt-14 flex flex-wrap gap-4">
                 <a href="index.html" class="bg-primary-cyan text-black px-8 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:scale-105 transition-all">Back to the collection</a>
-                <a href="contact.html" class="glass border border-white/10 px-8 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest text-white hover:border-primary-cyan/40 transition-all">Contact LUMINA</a>
+                <a href="returns.html" class="glass border border-white/10 px-8 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest text-white hover:border-primary-cyan/40 transition-all">Returns &amp; Sizing</a>
             </div>
         </div>
     </main>
