@@ -1855,6 +1855,9 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
                 designerEmail: product.designerEmail,
                 price: Number(product.price),
                 quantity: quantity,
+                // The count as it stood before this order takes anything, read under
+                // the row lock.
+                quantityBefore: Number(product.quantity === null ? 0 : product.quantity),
                 selected_size: item.selected_size || null,
                 selected_color: item.selected_color || null
             });
@@ -1906,10 +1909,15 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
                 </div>
             `;
 
-            // Decrease quantity and mark as sold if zero (Neural Inventory Management)
+            // Decrease quantity and mark as sold when none are left. The remaining
+            // count is computed from the row read under FOR UPDATE above: in MySQL the
+            // second assignment in a SET sees the column's new value, so the old
+            // expression marked a two-unit piece sold after the first sale and the last
+            // unit could never be bought.
+            const remaining = Math.max(0, Number(item.quantityBefore) - item.quantity);
             await connection.execute(
-                'UPDATE products SET quantity = GREATEST(0, quantity - ?), isSold = CASE WHEN quantity - ? <= 0 THEN 1 ELSE isSold END WHERE id = ?',
-                [item.quantity || 1, item.quantity || 1, item.id]
+                'UPDATE products SET quantity = ?, isSold = ? WHERE id = ?',
+                [remaining, remaining <= 0 ? 1 : 0, item.id]
             );
         }
 
