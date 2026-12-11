@@ -28,6 +28,12 @@ function badRequest(message) {
     return error;
 }
 
+// The order fees live here and nowhere else. processOrder charges from these and
+// the cart reads them from /order-config, so the amount on screen and the amount
+// charged are the same number by construction.
+const SHIPPING_FLAT = 50;
+const TAX_RATE = 0.10;
+
 if (!stripe) {
     console.warn('STRIPE_SECRET_KEY is missing. Stripe features will be disabled.');
 }
@@ -1505,9 +1511,7 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
 
         // Price authority. The prices and the total in the request are ignored:
         // every unit price is read from the products table here, and the total is
-        // recomputed. Shipping and tax mirror what the cart shows the customer.
-        const SHIPPING_FLAT = 50;
-        const TAX_RATE = 0.10;
+        // recomputed from the shared shipping and tax constants.
         if (!Array.isArray(items) || items.length === 0) {
             throw badRequest('Order has no items');
         }
@@ -1786,7 +1790,7 @@ router.post('/stripe/create-order-session', requireAuth, async (req, res) => {
 
         // Add Logistics & Processing if needed
         const itemsSum = pricedItems.reduce((sum, i) => sum + (i.price * i.quantity), 0);
-        const difference = (itemsSum * 0.10) + 50;
+        const difference = (itemsSum * TAX_RATE) + SHIPPING_FLAT;
         
         if (difference > 0) {
             line_items.push({
@@ -1822,6 +1826,11 @@ router.post('/stripe/create-order-session', requireAuth, async (req, res) => {
         console.error('Stripe Order Session Error:', err);
         res.status(500).json({ error: err.message });
     }
+});
+
+// What the cart has to show. Public, because the cart needs it before anyone pays.
+router.get('/order-config', (req, res) => {
+    res.json({ shipping: SHIPPING_FLAT, taxRate: TAX_RATE });
 });
 
 // --- ORDER ROUTES ---

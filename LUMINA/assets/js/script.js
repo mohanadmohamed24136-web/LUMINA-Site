@@ -6,6 +6,25 @@ if (window.location.protocol === 'file:') {
     API_BASE = 'http://localhost:3000/api'; 
 }
 window.API_BASE = API_BASE;
+
+// Shipping and tax are read from the server, which is also what processOrder
+// charges. One source, so the cart cannot show one number and charge another.
+let orderConfig = null;
+
+async function loadOrderConfig() {
+    try {
+        const response = await fetch(`${API_BASE}/order-config`);
+        if (!response.ok) return;
+        const data = await response.json();
+        const shipping = Number(data && data.shipping);
+        const taxRate = Number(data && data.taxRate);
+        if (Number.isFinite(shipping) && Number.isFinite(taxRate)) {
+            orderConfig = { shipping, taxRate };
+        }
+    } catch (err) {
+        console.error('Order Config Error:', err);
+    }
+}
 const translations = {
     en: {
         nav_home: "Home",
@@ -149,6 +168,8 @@ let currentFavorites = [];
 
 // Initialize App
 async function initApp() {
+    await loadOrderConfig();
+
     // Ask the server who is signed in; the cookie is not readable here.
     if (hasSessionHint()) {
         try {
@@ -2186,21 +2207,25 @@ async function updateCartUI() {
 
     // Update Summary
     const subtotal = (cart || []).reduce((sum, item) => sum + (parseFloat(item.price) * (item.quantity || 1)), 0);
-    const shipping = subtotal > 0 ? 50 : 0;
-    const tax = subtotal * 0.1;
+    const shipping = subtotal > 0 && orderConfig ? orderConfig.shipping : 0;
+    const tax = orderConfig ? subtotal * orderConfig.taxRate : 0;
     const total = subtotal + shipping + tax;
 
     const subtotalEl = document.getElementById('summary-subtotal');
     const shippingEl = document.getElementById('summary-shipping');
     const taxEl = document.getElementById('summary-tax');
+    const taxLabelEl = document.getElementById('summary-tax-label');
     const totalEl = document.getElementById('summary-total');
     const checkoutBtn = document.getElementById('checkout-btn');
 
     if (subtotalEl) subtotalEl.textContent = `$${subtotal.toFixed(2)}`;
-    if (shippingEl) shippingEl.textContent = shipping === 0 ? 'Free' : `$${shipping.toFixed(2)}`;
+    if (shippingEl) shippingEl.textContent = !orderConfig ? '\u2014' : (shipping === 0 ? 'Free' : `$${shipping.toFixed(2)}`);
     if (taxEl) taxEl.textContent = `$${tax.toFixed(2)}`;
+    if (taxLabelEl && orderConfig) taxLabelEl.textContent = `Tax (${Math.round(orderConfig.taxRate * 100)}%)`;
     if (totalEl) totalEl.textContent = `$${total.toFixed(2)}`;
-    if (checkoutBtn) checkoutBtn.disabled = cart.length === 0;
+    // No rates, no checkout: the customer is not sent to a total the server may
+    // not agree with.
+    if (checkoutBtn) checkoutBtn.disabled = cart.length === 0 || !orderConfig;
 
     if (window.lucide) lucide.createIcons();
 }
@@ -2254,15 +2279,20 @@ function renderCheckoutItems() {
     `).join('');
 
     const subtotal = currentCart.reduce((sum, item) => sum + (parseFloat(item.price) * (item.quantity || 1)), 0);
-    const tax = subtotal * 0.1;
-    const total = subtotal + 50 + tax;
+    const shipping = orderConfig ? orderConfig.shipping : 0;
+    const tax = orderConfig ? subtotal * orderConfig.taxRate : 0;
+    const total = subtotal + shipping + tax;
 
     const subtotalEl = document.getElementById('checkout-subtotal');
+    const shippingEl = document.getElementById('checkout-shipping');
     const taxEl = document.getElementById('checkout-tax');
+    const taxLabelEl = document.getElementById('checkout-tax-label');
     const totalEl = document.getElementById('checkout-total');
 
     if (subtotalEl) subtotalEl.textContent = `$${subtotal.toFixed(2)}`;
+    if (shippingEl) shippingEl.textContent = !orderConfig ? '\u2014' : `$${shipping.toFixed(2)}`;
     if (taxEl) taxEl.textContent = `$${tax.toFixed(2)}`;
+    if (taxLabelEl && orderConfig) taxLabelEl.textContent = `Tax (${Math.round(orderConfig.taxRate * 100)}%)`;
     if (totalEl) totalEl.textContent = `$${total.toFixed(2)}`;
 }
 
@@ -2282,6 +2312,11 @@ async function placeOrder() {
 
     if (!name || !email || !phone || !address) {
         showToast(currentLang === 'ar' ? 'يرجى ملء جميع الحقول' : 'Please fill all shipping details', 'error');
+        return;
+    }
+
+    if (!orderConfig) {
+        showToast(currentLang === 'ar' ? 'تعذر تحميل تكاليف الشحن. أعد تحميل الصفحة.' : 'Shipping rates could not be loaded. Please reload the page.', 'error');
         return;
     }
 
