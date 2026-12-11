@@ -1498,11 +1498,13 @@ async function initializeAsset() {
     
     Array.from(imageFiles).slice(0, 5).forEach(file => formData.append('images', file));
 
-    formData.append('size_s', sizes.s || '-');
-    formData.append('size_m', sizes.m || '-');
-    formData.append('size_l', sizes.l || '-');
-    formData.append('size_xl', sizes.xl || '-');
-    formData.append('size_xxl', sizes.xxl || '-');
+    // An empty size means the designer does not make it, and stays empty. It used
+    // to be stored as '-', which the storefront treated as a size on offer.
+    formData.append('size_s', sizes.s || '');
+    formData.append('size_m', sizes.m || '');
+    formData.append('size_l', sizes.l || '');
+    formData.append('size_xl', sizes.xl || '');
+    formData.append('size_xxl', sizes.xxl || '');
     formData.append('quantity', document.getElementById('prod-quantity')?.value || '1');
     formData.append('colors', document.getElementById('prod-colors')?.value || '');
     formData.append('description', description);

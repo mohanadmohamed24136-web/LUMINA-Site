@@ -1130,12 +1130,34 @@
                         }
                     }
 
-                    // Load sizes
-                    if (product.size_s) document.getElementById('size-s-value').textContent = product.size_s + 'cm';
-                    if (product.size_m) document.getElementById('size-m-value').textContent = product.size_m + 'cm';
-                    if (product.size_l) document.getElementById('size-l-value').textContent = product.size_l + 'cm';
-                    if (product.size_xl) document.getElementById('size-xl-value').textContent = product.size_xl + 'cm';
-                    if (product.size_xxl) document.getElementById('size-xxl-value').textContent = product.size_xxl + 'cm';
+                    // Load sizes. Only the sizes the designer actually makes are
+                    // offered: an empty value, or the '-' the upload form used to
+                    // store, hides that button. The unit is added only when the value
+                    // is a measurement, so 'M' is not shown as 'Mcm'.
+                    const sizeRows = [
+                        { key: 's', label: 'S', value: product.size_s },
+                        { key: 'm', label: 'M', value: product.size_m },
+                        { key: 'l', label: 'L', value: product.size_l },
+                        { key: 'xl', label: 'XL', value: product.size_xl },
+                        { key: 'xxl', label: 'XXL', value: product.size_xxl }
+                    ];
+                    const missingSizes = ['', '-', 'n/a', 'na', 'available', 'none'];
+                    let offeredSizes = 0;
+                    sizeRows.forEach(({ key, label, value }) => {
+                        const text = String(value === null || value === undefined ? '' : value).trim();
+                        const button = document.querySelector(`.size-btn[onclick="selectSize('${label}')"]`);
+                        if (missingSizes.includes(text.toLowerCase())) {
+                            if (button) button.classList.add('hidden');
+                            return;
+                        }
+                        offeredSizes += 1;
+                        const valueEl = document.getElementById(`size-${key}-value`);
+                        if (valueEl) valueEl.textContent = /^\d+(\.\d+)?$/.test(text) ? `${text}cm` : text;
+                    });
+                    if (offeredSizes === 0) {
+                        const sizeSection = document.getElementById('size-selection-container');
+                        if (sizeSection) sizeSection.classList.add('hidden');
+                    }
 
                     // Load description
                     if (product.description) {
