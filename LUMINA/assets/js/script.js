@@ -2671,16 +2671,6 @@ async function processSecurePayment() {
     processPremiumPayment();
 }
 
-// Deprecated in favor of Stripe Checkout
-async function processOrderSecurePayment() {
-    placeOrder();
-}
-
-function closeOrderPaymentModal() {
-    const modal = document.getElementById('order-payment-modal');
-    if (modal) modal.classList.add('hidden');
-}
-
 // Card Number Formatting
 document.addEventListener('input', (e) => {
     if (e.target.id === 'card-number') {
