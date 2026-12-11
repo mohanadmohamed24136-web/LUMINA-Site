@@ -455,15 +455,47 @@ router.get('/admin/orders', async (req, res) => {
     }
 });
 
+const ORDER_STATUSES = ['pending', 'processing', 'confirmed', 'shipped', 'delivered', 'cancelled'];
+
 router.put('/admin/orders/:id/status', async (req, res) => {
     let connection;
     try {
         const { id } = req.params;
         const { status } = req.body;
+        if (!ORDER_STATUSES.includes(status)) {
+            return res.status(400).json({ error: 'Unknown order status' });
+        }
         connection = await pool.getConnection();
+        await connection.beginTransaction();
+
+        const [orders] = await connection.execute('SELECT id, status FROM orders WHERE id = ? FOR UPDATE', [id]);
+        if (orders.length === 0) {
+            await connection.rollback();
+            return res.status(404).json({ error: 'Order not found' });
+        }
+        const previousStatus = orders[0].status;
+
         await connection.execute('UPDATE orders SET status = ? WHERE id = ?', [status, id]);
+
+        // Cancelling an order puts its pieces back on sale. The order took them out
+        // of the listing when it was placed, and nothing put them back, so a
+        // cancelled order used to leave the piece marked sold for good. Guarded on
+        // the previous status so a second cancel of the same order adds nothing.
+        if (status === 'cancelled' && previousStatus !== 'cancelled') {
+            const [items] = await connection.execute('SELECT product_id, quantity FROM order_items WHERE order_id = ?', [id]);
+            for (const item of items) {
+                if (!item.product_id) continue;
+                await connection.execute(
+                    'UPDATE products SET quantity = quantity + ?, isSold = 0 WHERE id = ?',
+                    [item.quantity || 1, item.product_id]
+                );
+            }
+        }
+
+        await connection.commit();
         res.json({ success: true });
     } catch (err) {
+        if (connection) await connection.rollback();
         res.status(500).json({ error: err.message });
     } finally {
         if (connection) connection.release();
