@@ -1813,8 +1813,14 @@ router.use('/favorites', requireAuth);
 
 router.post('/orders', async (req, res) => {
     try {
-        // The session owns the order; the body's user_email and total are ignored.
-        const result = await processOrder({ ...req.body, order_id: undefined, user_email: req.user.email });
+        // The session owns the order and only items and shipping are read from the
+        // body. No total, no payment method and no user_email are taken from the
+        // caller: processOrder prices every line from the products table itself.
+        const result = await processOrder({
+            user_email: req.user.email,
+            shipping: req.body.shipping,
+            items: req.body.items
+        });
         res.status(201).json(result);
     } catch (err) {
         res.status(err.status || 500).json({ error: err.message });

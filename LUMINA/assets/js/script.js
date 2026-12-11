@@ -2295,22 +2295,15 @@ async function placeOrder() {
         `;
     }
 
-    const subtotal = currentCart.reduce((sum, item) => sum + (parseFloat(item.price) * (item.quantity || 1)), 0);
-    const total = subtotal + 50 + (subtotal * 0.1);
-
+    // No total and no payment method are sent: the server prices the order from
+    // the products table and decides the payment state itself.
     const orderPayload = {
-        order_id: 'LUM-' + Math.random().toString(36).substr(2, 6).toUpperCase(),
-        user_email: currentUser.email,
-        total_amount: total,
         shipping: { name, email, phone, address },
-        payment_method: 'Direct Protocol (Simulated)',
         items: currentCart.map(item => ({
             id: item.product_id,
-            name: item.name,
-            price: item.price,
             quantity: item.quantity || 1,
             selected_size: item.selected_size,
-            architect: item.architect
+            selected_color: item.selected_color
         }))
     };
 
