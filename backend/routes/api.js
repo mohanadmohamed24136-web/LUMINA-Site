@@ -266,6 +266,22 @@ async function initializeDatabase() {
                 await connection.execute('ALTER TABLE cart_items ADD COLUMN architect VARCHAR(255)');
             }
 
+            // --- Order Items: production stages ---
+            // The designer moves their own pieces through production, and the customer
+            // and the admin read the same value. NULL means nobody has picked it up yet.
+            console.log('--- Checking for Missing Columns in Order Items Table ---');
+            const [itemColumns] = await connection.execute('SHOW COLUMNS FROM order_items');
+            const itemColumnNames = itemColumns.map(c => c.Field);
+
+            if (!itemColumnNames.includes('production_stage')) {
+                console.log('Adding production_stage column to order_items...');
+                await connection.execute('ALTER TABLE order_items ADD COLUMN production_stage VARCHAR(32) DEFAULT NULL');
+            }
+            if (!itemColumnNames.includes('stage_updated_at')) {
+                console.log('Adding stage_updated_at column to order_items...');
+                await connection.execute('ALTER TABLE order_items ADD COLUMN stage_updated_at DATETIME DEFAULT NULL');
+            }
+
             // --- Orders Migration ---
             console.log('--- Checking for Missing Columns in Orders Table ---');
             const [orderColumns] = await connection.execute('SHOW COLUMNS FROM orders');
@@ -2462,7 +2478,7 @@ router.post('/orders/simulate-payment', async (req, res) => {
 // A designer's own orders: the orders that contain their pieces, with their own
 // items only. The designer comes from the session, so one designer cannot ask for
 // another's sales by putting a different address in the path.
-router.get('/orders/designer', async (req, res) => {
+router.get('/orders/designer', requireAuth, async (req, res) => {
     let connection;
     try {
         connection = await pool.getConnection();
@@ -2488,9 +2504,78 @@ router.get('/orders/designer', async (req, res) => {
             });
         }
 
+        // A test payment is still a real piece to make; the designer just needs to
+        // know not to ship it.
+        for (const order of fullOrders) {
+            order.payment_simulated = isSimulatedOrder(order) ? 1 : 0;
+        }
+
         res.json(fullOrders);
     } catch (err) {
         console.error('Designer Orders Error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// A designer moves one of their own pieces to the next production stage. Ownership
+// comes from the session and the item's own designerEmail, so a designer can never
+// touch another designer's item, and the only accepted move is the next stage
+// forward. The admin keeps its own override on the order.
+const PRODUCTION_STAGES = ['accepted', 'in_production', 'ready', 'shipped'];
+
+router.put('/designer/order-items/:id/stage', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        const itemId = parseInt(req.params.id, 10);
+        const stage = String(req.body.stage || '');
+        if (!Number.isInteger(itemId)) {
+            return res.status(400).json({ error: 'An order item id is required' });
+        }
+        if (!PRODUCTION_STAGES.includes(stage)) {
+            return res.status(400).json({ error: 'Unknown production stage' });
+        }
+
+        connection = await pool.getConnection();
+        await connection.beginTransaction();
+
+        const [rows] = await connection.execute(
+            `SELECT i.id, i.designerEmail, i.production_stage, o.status AS order_status
+             FROM order_items i
+             JOIN orders o ON o.id = i.order_id
+             WHERE i.id = ? FOR UPDATE`,
+            [itemId]
+        );
+        if (rows.length === 0) {
+            await connection.rollback();
+            return res.status(404).json({ error: 'Order item not found' });
+        }
+        const item = rows[0];
+        if (String(item.designerEmail || '').toLowerCase() !== String(req.user.email || '').toLowerCase()) {
+            await connection.rollback();
+            return res.status(403).json({ error: 'This piece belongs to another designer' });
+        }
+        if (item.order_status === 'cancelled') {
+            await connection.rollback();
+            return res.status(409).json({ error: 'This order was cancelled' });
+        }
+        const currentIndex = PRODUCTION_STAGES.indexOf(item.production_stage);
+        const nextIndex = PRODUCTION_STAGES.indexOf(stage);
+        if (nextIndex !== currentIndex + 1) {
+            await connection.rollback();
+            return res.status(409).json({ error: 'A piece moves one stage at a time, forward only' });
+        }
+
+        await connection.execute(
+            'UPDATE order_items SET production_stage = ?, stage_updated_at = NOW() WHERE id = ?',
+            [stage, itemId]
+        );
+        await connection.commit();
+        res.json({ success: true, stage: stage });
+    } catch (err) {
+        if (connection) await connection.rollback();
+        console.error('Production Stage Error:', err);
         res.status(500).json({ error: err.message });
     } finally {
         if (connection) connection.release();
