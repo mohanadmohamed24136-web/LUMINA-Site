@@ -613,6 +613,36 @@ router.put('/admin/orders/:id/status', async (req, res) => {
     }
 });
 
+// The admin keeps oversight of the production stages and can set any of them,
+// forwards or back, or clear one. The designer's own route stays forward-only.
+router.put('/admin/order-items/:id/stage', async (req, res) => {
+    let connection;
+    try {
+        const itemId = parseInt(req.params.id, 10);
+        const stage = req.body.stage === null || req.body.stage === '' ? null : String(req.body.stage || '');
+        if (!Number.isInteger(itemId)) {
+            return res.status(400).json({ error: 'An order item id is required' });
+        }
+        if (stage !== null && !PRODUCTION_STAGES.includes(stage)) {
+            return res.status(400).json({ error: 'Unknown production stage' });
+        }
+        connection = await pool.getConnection();
+        const [result] = await connection.execute(
+            'UPDATE order_items SET production_stage = ?, stage_updated_at = NOW() WHERE id = ?',
+            [stage, itemId]
+        );
+        if (result.affectedRows === 0) {
+            return res.status(404).json({ error: 'Order item not found' });
+        }
+        res.json({ success: true, stage: stage });
+    } catch (err) {
+        console.error('Admin stage override error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 router.get('/admin/designers', async (req, res) => {
     let connection;
     try {

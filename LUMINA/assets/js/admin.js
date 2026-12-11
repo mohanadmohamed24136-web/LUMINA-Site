@@ -162,6 +162,25 @@
         });
     }
 
+    // Production stages per piece. They sit under the order status, which the admin
+    // still owns; this screen can set any of them, the designer can only go forward.
+    var PRODUCTION_STAGES = ['accepted', 'in_production', 'ready', 'shipped'];
+    var STAGE_LABELS = { '': 'Not started', 'accepted': 'Accepted', 'in_production': 'In production', 'ready': 'Ready to ship', 'shipped': 'Shipped' };
+
+    function stageLabel(value) { return STAGE_LABELS[value || ''] || 'Not started'; }
+
+    function setItemStage(itemId, value, selectEl) {
+        return request('/admin/order-items/' + itemId + '/stage', { method: 'PUT', body: { stage: value || null } })
+            .then(function () {
+                toast('Production stage updated');
+                return load('orders', true);
+            })
+            .catch(function (err) {
+                toast(err.message || 'Could not update the stage', 'error');
+                if (selectEl) selectEl.value = selectEl.getAttribute('data-current') || '';
+            });
+    }
+
     var DATA_SOURCES = {
         stats: '/admin/stats',
         orders: '/admin/orders',
@@ -620,6 +639,8 @@
         return rows;
     }
 
+    window.__luminaSetStage = setItemStage;
+
     function renderOrders() {
         var host = $('#orders-body');
         if (!state.data.orders) { host.innerHTML = loadingOrError(['orders'], 3); return; }
@@ -672,8 +693,12 @@
         body += '<div class="adm-section-title">Items</div>';
         if (items.length) {
             body += '<div class="adm-items">' + items.map(function (item) {
+                var stageOptions = '<option value="">Not started</option>' + PRODUCTION_STAGES.map(function (s) {
+                    return '<option value="' + s + '"' + (String(item.production_stage || '') === s ? ' selected' : '') + '>' + STAGE_LABELS[s] + '</option>';
+                }).join('');
                 return '<div class="adm-item-row"><div><div class="adm-cell-main">' + esc(item.product_name) + '</div>' +
-                    '<div class="adm-cell-sub">' + esc(item.architect || '') + (item.selected_size ? ' · size ' + esc(item.selected_size) : '') + (item.selected_color ? ' · ' + esc(item.selected_color) : '') + '</div></div>' +
+                    '<div class="adm-cell-sub">' + esc(item.architect || '') + (item.selected_size ? ' · size ' + esc(item.selected_size) : '') + (item.selected_color ? ' · ' + esc(item.selected_color) : '') + '</div>' +
+                    '<div class="adm-cell-sub" style="margin-top:6px"><select class="adm-select" data-current="' + esc(item.production_stage || '') + '" onchange="window.__luminaSetStage(' + Number(item.id) + ', this.value, this)">' + stageOptions + '</select></div></div>' +
                     '<div class="adm-num">' + Number(item.quantity || 1) + ' × ' + money(item.price) + '</div></div>';
             }).join('') + '</div>';
             body += '<div class="adm-total-row"><span>Order total</span><span>' + money(order.total_amount) + '</span></div>';

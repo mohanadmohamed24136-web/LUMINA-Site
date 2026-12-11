@@ -2923,6 +2923,7 @@ async function renderOrdersInDashboard() {
                                 ${item.selected_size ? `<span class="text-[7px] font-black text-primary-magenta uppercase tracking-widest flex items-center gap-1"><i data-lucide="ruler" class="w-2.5 h-2.5"></i> ${item.selected_size}</span>` : ''}
                                 ${item.selected_color ? `<span class="text-[7px] font-black text-primary-gold uppercase tracking-widest flex items-center gap-1"><i data-lucide="palette" class="w-2.5 h-2.5"></i> ${item.selected_color}</span>` : ''}
                             </div>
+                            <p class="text-[8px] font-black uppercase tracking-widest ${item.production_stage === 'shipped' ? 'text-green-400' : 'text-gray-400'}">${escapeHtml(typeof stageLabel === 'function' ? stageLabel(item.production_stage) : '')}</p>
                         </div>
                     `).join('')}
                 </div>
@@ -2930,6 +2931,72 @@ async function renderOrdersInDashboard() {
         `).join('');
     } catch (err) {
         container.innerHTML = '<div class="py-20 text-center text-red-500 font-black uppercase text-[10px] tracking-widest">Protocol Failure: Data sync error.</div>';
+    }
+}
+
+// Production stages, in the order a piece moves through them. They sit under the
+// order status the admin owns; the designer only ever moves their own piece.
+const PRODUCTION_STAGES = ['accepted', 'in_production', 'ready', 'shipped'];
+const PRODUCTION_STAGE_LABELS = {
+    '': 'Not started',
+    'accepted': 'Accepted',
+    'in_production': 'In production',
+    'ready': 'Ready to ship',
+    'shipped': 'Shipped'
+};
+const PRODUCTION_STAGE_LABELS_AR = {
+    '': 'لم يبدأ',
+    'accepted': 'تم القبول',
+    'in_production': 'قيد التنفيذ',
+    'ready': 'جاهز للشحن',
+    'shipped': 'تم الشحن'
+};
+
+function stageLabel(stage) {
+    return (currentLang === 'ar' ? PRODUCTION_STAGE_LABELS_AR : PRODUCTION_STAGE_LABELS)[stage || ''] || 'Not started';
+}
+
+function nextProductionStage(stage) {
+    const index = PRODUCTION_STAGES.indexOf(stage || '');
+    if (index < 0) return PRODUCTION_STAGES[0];
+    return index + 1 < PRODUCTION_STAGES.length ? PRODUCTION_STAGES[index + 1] : null;
+}
+
+function stageRank(stage) {
+    const index = PRODUCTION_STAGES.indexOf(stage || '');
+    return index < 0 ? -1 : index;
+}
+
+async function advanceItemStage(itemId, stage, button) {
+    if (button) {
+        button.disabled = true;
+        button.textContent = 'Saving...';
+    }
+    try {
+        const response = await fetch(`${API_BASE}/designer/order-items/${itemId}/stage`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ stage: stage })
+        });
+        const data = await response.json().catch(function () { return {}; });
+        if (!response.ok) {
+            showToast(data.error || 'Could not move this piece', 'error');
+            if (button) {
+                button.disabled = false;
+                button.textContent = 'Move forward';
+            }
+            return;
+        }
+        showToast(currentLang === 'ar' ? 'تم تحديث مرحلة القطعة' : 'Piece moved to ' + stageLabel(stage).toLowerCase());
+        await renderDesignerOrders();
+    } catch (err) {
+        console.error('Stage update error:', err);
+        showToast(currentLang === 'ar' ? 'خطأ في الاتصال' : 'Connection error, please try again', 'error');
+        if (button) {
+            button.disabled = false;
+            button.textContent = 'Move forward';
+        }
     }
 }
 
@@ -2960,29 +3027,66 @@ async function renderDesignerOrders() {
             'cancelled': 'bg-red-500/10 text-red-400 border border-red-500/20'
         };
 
-        container.innerHTML = orders.map(order => `
+        // What needs the designer first: the least advanced piece, and among equals
+        // the one that has been waiting longest.
+        const oldestWait = function (order) {
+            return Math.min.apply(null, (order.items || []).map(function (item) {
+                return new Date(item.stage_updated_at || order.created_at || 0).getTime();
+            }));
+        };
+        const leastAdvanced = function (order) {
+            return Math.min.apply(null, (order.items || []).map(function (item) { return stageRank(item.production_stage); }));
+        };
+        const sorted = orders.slice().sort(function (a, b) {
+            const rankDiff = leastAdvanced(a) - leastAdvanced(b);
+            if (rankDiff !== 0) return rankDiff;
+            return oldestWait(a) - oldestWait(b);
+        });
+
+        container.innerHTML = sorted.map(order => `
             <div class="glass p-6 md:p-8 rounded-2xl md:rounded-[2.5rem] border border-white/5 space-y-4 md:space-y-6">
                 <div class="flex flex-wrap justify-between items-start gap-3">
                     <div>
                         <h4 class="text-lg md:text-xl font-black uppercase tracking-tighter text-white">#${escapeHtml(order.order_id)}</h4>
                         <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">${new Date(order.created_at).toLocaleDateString()}</p>
                     </div>
-                    <span class="px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest ${statusColors[order.status] || 'bg-primary-cyan/10 text-primary-cyan border border-primary-cyan/20'}">
-                        ${escapeHtml(String(order.status || '').toUpperCase())}
-                    </span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        ${Number(order.payment_simulated) === 1 ? `<span class="px-3 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/30">Test order</span>` : ''}
+                        <span class="px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest ${statusColors[order.status] || 'bg-primary-cyan/10 text-primary-cyan border border-primary-cyan/20'}">
+                            ${escapeHtml(String(order.status || '').toUpperCase())}
+                        </span>
+                    </div>
                 </div>
+                ${order.customer_note ? `<div class="px-4 py-3 rounded-xl bg-primary-gold/5 border border-primary-gold/20">
+                    <p class="text-[8px] font-black text-primary-gold uppercase tracking-widest">Customer note</p>
+                    <p class="text-[11px] font-bold text-gray-200 leading-relaxed">${escapeHtml(order.customer_note)}</p>
+                </div>` : ''}
                 <div class="space-y-2 pt-4 border-t border-white/5">
-                    ${order.items.map(item => `
-                        <div class="flex items-center justify-between gap-3 px-4 py-3 bg-white/5 rounded-xl border border-white/5">
-                            <div class="min-w-0">
-                                <p class="text-[11px] font-black uppercase text-white tracking-tighter truncate">${escapeHtml(item.product_name)}</p>
-                                <p class="text-[8px] font-bold text-gray-500 uppercase tracking-widest">
-                                    x${escapeHtml(item.quantity)}${item.selected_size ? ' | ' + escapeHtml(item.selected_size) : ''}${item.selected_color ? ' | ' + escapeHtml(item.selected_color) : ''}
-                                </p>
+                    ${order.items.map(item => {
+                        const next = nextProductionStage(item.production_stage);
+                        const stageText = stageLabel(item.production_stage);
+                        const stageTone = item.production_stage === 'shipped'
+                            ? 'bg-green-500/10 text-green-400 border border-green-500/20'
+                            : item.production_stage
+                                ? 'bg-primary-cyan/10 text-primary-cyan border border-primary-cyan/20'
+                                : 'bg-white/5 text-gray-400 border border-white/10';
+                        return `
+                        <div class="px-4 py-3 bg-white/5 rounded-xl border border-white/5 space-y-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="text-[11px] font-black uppercase text-white tracking-tighter truncate">${escapeHtml(item.product_name)}</p>
+                                    <p class="text-[8px] font-bold text-gray-500 uppercase tracking-widest">
+                                        x${escapeHtml(item.quantity)}${item.selected_size ? ' | ' + escapeHtml(item.selected_size) : ''}${item.selected_color ? ' | ' + escapeHtml(item.selected_color) : ''}
+                                    </p>
+                                </div>
+                                <span class="text-[11px] font-black text-primary-cyan">$${(parseFloat(item.price) * (item.quantity || 1)).toFixed(2)}</span>
                             </div>
-                            <span class="text-[11px] font-black text-primary-cyan">$${(parseFloat(item.price) * (item.quantity || 1)).toFixed(2)}</span>
-                        </div>
-                    `).join('')}
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <span class="px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest ${stageTone}">${escapeHtml(stageText)}</span>
+                                ${next && order.status !== 'cancelled' ? `<button onclick="advanceItemStage(${item.id}, '${next}', this)" class="px-4 py-2 rounded-xl bg-white text-black text-[9px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all">Mark ${escapeHtml(stageLabel(next).toLowerCase())}</button>` : ''}
+                            </div>
+                        </div>`;
+                    }).join('')}
                 </div>
                 <div class="flex flex-wrap justify-between items-end gap-3 pt-4 border-t border-white/5">
                     <div class="min-w-0">
