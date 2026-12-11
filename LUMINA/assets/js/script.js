@@ -30,7 +30,7 @@ async function loadOrderConfig() {
         const shipping = Number(data && data.shipping);
         const taxRate = Number(data && data.taxRate);
         if (Number.isFinite(shipping) && Number.isFinite(taxRate)) {
-            orderConfig = { shipping, taxRate };
+            orderConfig = { shipping, taxRate, simulatedPayment: Boolean(data && data.simulatedPayment) };
         }
     } catch (err) {
         console.error('Order Config Error:', err);
@@ -2331,7 +2331,23 @@ function checkout() {
     if (phoneInput) phoneInput.value = currentUser.phone || '';
     if (addressInput) addressInput.value = currentUser.address || '';
 
+    updateCheckoutPaymentNote();
     renderCheckoutItems();
+}
+
+// The note under Place Order has to match what the button will actually do on this
+// deployment: a test payment that goes through, or an order that charges nothing.
+function updateCheckoutPaymentNote() {
+    const note = document.getElementById('checkout-payment-note');
+    if (!note) return;
+    const simulated = !!(orderConfig && orderConfig.simulatedPayment);
+    note.textContent = simulated
+        ? (currentLang === 'ar'
+            ? 'وضع تجريبي: الطلب هيتسجل كدفعة تجريبية كاملة، ومش هيتخصم أي مبلغ ومش هيتطلب كارت.'
+            : 'TEST MODE: this order completes as a test payment. No money is taken, no card is charged, and the order is marked as a test everywhere.')
+        : (currentLang === 'ar'
+            ? 'الدفع مش مفعّل بعد. تسجيل الطلب بيحجز القطعة وبدون أي خصم، ويظهر في لوحتك كطلب بانتظار الدفع.'
+            : 'Payment is not set up yet. Placing the order holds the piece for you and charges nothing. It shows as Pending in your dashboard.');
 }
 
 function closeCheckout() {
@@ -2421,7 +2437,11 @@ async function placeOrder() {
     };
 
     try {
-        const response = await fetch(`${API_BASE}/orders`, {
+        // One switch decides the whole path: with simulated payment on the order
+        // goes through the paid pipeline as a marked test payment, otherwise it is
+        // stored as pending and nothing is charged.
+        const simulated = !!(orderConfig && orderConfig.simulatedPayment);
+        const response = await fetch(`${API_BASE}${simulated ? '/orders/simulate-payment' : '/orders'}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(orderPayload)
@@ -2432,6 +2452,10 @@ async function placeOrder() {
         if (response.ok) {
             await clearCart();
             closeCheckout();
+            if (simulated) {
+                showSimulatedPaymentResult(data);
+                return;
+            }
             // No payment provider is connected yet, so the order is stored as pending
             // and nothing has been charged. Say that plainly instead of "confirmed".
             showToast(currentLang === 'ar'
@@ -2454,6 +2478,32 @@ async function placeOrder() {
             if (window.lucide) lucide.createIcons();
         }
     }
+}
+
+// A test payment is a real order in every respect except the money, so it gets a
+// box the customer has to dismiss rather than a toast that scrolls away.
+function showSimulatedPaymentResult(data) {
+    const modal = document.getElementById('order-success-modal');
+    const idEl = document.getElementById('new-order-id');
+    if (idEl) idEl.textContent = '#' + (data.order_id || data.id || '');
+    if (!modal) {
+        showToast(currentLang === 'ar'
+            ? 'دفعة تجريبية: تم تسجيل الطلب ولم يتم خصم أي مبلغ.'
+            : 'Test payment: the order was recorded and nothing was charged.', 'success');
+        return;
+    }
+    const banner = document.getElementById('test-payment-banner');
+    if (banner) banner.classList.remove('hidden');
+    const title = document.getElementById('order-success-title');
+    if (title) title.textContent = currentLang === 'ar' ? 'تم تسجيل الطلب - دفعة تجريبية' : 'Order recorded - test payment';
+    const sub = document.getElementById('order-success-subtitle');
+    if (sub) {
+        sub.textContent = currentLang === 'ar'
+            ? 'هذا طلب تجريبي: لم يتم دفع أي مبلغ، ولم يتم خصم أي مبلغ من أي كارت.'
+            : 'This is a test order. No money was taken and no card was charged.';
+    }
+    modal.classList.remove('hidden');
+    if (window.lucide) lucide.createIcons();
 }
 
 function closeOrderSuccess() {
@@ -2542,6 +2592,7 @@ async function renderOrdersList() {
                                 <span class="px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${statusColors[order.status]}">
                                     ${statusLabels[order.status]}
                                 </span>
+                                ${Number(order.payment_simulated) === 1 ? `<span class="px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/30">${currentLang === 'ar' ? 'دفعة تجريبية' : 'Test payment'}</span>` : ''}
                             </div>
                             <p class="text-gray-500 text-[10px] font-bold uppercase tracking-widest">
                                 ${new Date(order.date).toLocaleDateString(currentLang === 'ar' ? 'ar-EG' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
@@ -2669,6 +2720,7 @@ async function renderOrdersInDashboard() {
                         <span class="px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest ${order.status === 'delivered' ? 'bg-green-500/10 text-green-500' : 'bg-primary-cyan/10 text-primary-cyan'}">
                             ${order.status.toUpperCase()}
                         </span>
+                        ${Number(order.payment_simulated) === 1 ? `<span class="ml-2 px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/30">${currentLang === 'ar' ? 'دفعة تجريبية' : 'Test payment'}</span>` : ''}
                         <p class="text-2xl font-black text-white mt-2">$${order.total_amount}</p>
                     </div>
                 </div>

@@ -34,6 +34,11 @@ LUMINA is a high-end, cyberpunk-inspired fashion platform where designers (Archi
      Workers AI image generation. Keep the token only in the server environment,
      never in browser code. When unset, the AI Studio clearly reports use of its
      Pollinations fallback.
+   - `SIMULATED_PAYMENT`: leave it `false`. Set it to `true` only to walk checkout
+     end to end without a payment provider: the order is stored, stock moves, the
+     receipt and the designer alert send, and the order, both mails and both portals
+     say it is a test payment. No money is taken. With it off, the simulated route
+     answers 503 and checkout stores the order as pending and charges nothing.
 
 ### 4. Installation
 ```bash
