@@ -686,6 +686,51 @@ function authCheck(event, targetUrl) {
 }
 
 // --- Profile Management ---
+// A photo chosen in the profile form, held until Save. The camera button over the
+// avatar is a shortcut; this is the control that always works, on desktop and on a
+// phone, and it is what the completeness check points at.
+let pendingProfilePhoto = null;
+
+function setPendingProfilePhoto(file) {
+    const status = document.getElementById('photo-status');
+    if (!file) return;
+    if (!/^image\//.test(file.type)) {
+        if (status) status.textContent = 'That file is not an image';
+        return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+        if (status) status.textContent = 'That image is larger than 5 MB';
+        return;
+    }
+    pendingProfilePhoto = file;
+    if (status) status.textContent = 'Ready to save: ' + file.name;
+    const url = URL.createObjectURL(file);
+    document.querySelectorAll('.user-photo').forEach(img => { img.src = url; });
+}
+
+function handleProfilePhotoInput(input) {
+    if (input && input.files && input.files[0]) setPendingProfilePhoto(input.files[0]);
+}
+
+function handleProfilePhotoDragOver(event) {
+    event.preventDefault();
+    const zone = document.getElementById('photo-dropzone');
+    if (zone) zone.classList.add('border-primary-cyan');
+}
+
+function handleProfilePhotoDragLeave() {
+    const zone = document.getElementById('photo-dropzone');
+    if (zone) zone.classList.remove('border-primary-cyan');
+}
+
+function handleProfilePhotoDrop(event) {
+    event.preventDefault();
+    const zone = document.getElementById('photo-dropzone');
+    if (zone) zone.classList.remove('border-primary-cyan');
+    const files = event.dataTransfer && event.dataTransfer.files;
+    if (files && files[0]) setPendingProfilePhoto(files[0]);
+}
+
 async function triggerPhotoUpload() {
     const input = document.createElement('input');
     input.type = 'file';
@@ -728,7 +773,9 @@ async function commitChanges() {
     const address = document.getElementById('input-address').value.trim();
     const bio = document.getElementById('input-bio').value.trim();
     const photoInput = document.getElementById('upload-photo-input');
-    const photoFile = photoInput?.files[0];
+    // Either the file picked in the profile form or one dropped onto it, so a drag
+    // and drop saves the same way a file picker does.
+    const photoFile = (photoInput && photoInput.files && photoInput.files[0]) || pendingProfilePhoto;
 
     // Mandatory fields check
     if (!name || !phone || !address || !bio) {
@@ -755,6 +802,7 @@ async function commitChanges() {
         if (response.ok) {
             const data = await response.json();
             currentUser = data.user;
+            pendingProfilePhoto = null;
             showToast(currentLang === 'ar' ? 'تم تحديث البيانات بنجاح' : 'Identity Updated Successfully');
             setTimeout(() => location.reload(), 1500);
         } else {
@@ -1398,9 +1446,9 @@ function showUploadModal() {
     if (!user.photo) missingProfileFields.push(currentLang === 'ar' ? 'صورة البروفايل' : 'Profile Photo');
 
     if (missingProfileFields.length > 0) {
-        const msg = currentLang === 'ar' 
-            ? `يجب إكمال ملفك الشخصي أولاً. الخانات الناقصة: ${missingProfileFields.join('، ')}` 
-            : `Please complete your profile first. Missing: ${missingProfileFields.join(', ')}`;
+        const msg = currentLang === 'ar'
+            ? `يجب إكمال ملفك الشخصي أولاً. الخانات الناقصة: ${missingProfileFields.join('، ')}. أكملها في صفحة الملف الشخصي واضغط حفظ.`
+            : `Please complete your profile first. Missing: ${missingProfileFields.join(', ')}. Fill them in Profile and press Save; the photo has a "Choose photo" button under your avatar.`;
         showToast(msg, 'error');
         
         if (window.location.pathname.includes('designer-portal.html')) {
