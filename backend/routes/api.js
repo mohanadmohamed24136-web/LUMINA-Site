@@ -282,6 +282,14 @@ async function initializeDatabase() {
                 await connection.execute('ALTER TABLE order_items ADD COLUMN stage_updated_at DATETIME DEFAULT NULL');
             }
 
+            // An optional note the customer leaves at checkout, shown to the designer
+            // who makes the piece and in the admin console.
+            const [orderCols] = await connection.execute('SHOW COLUMNS FROM orders');
+            if (!orderCols.map(c => c.Field).includes('customer_note')) {
+                console.log('Adding customer_note column to orders...');
+                await connection.execute('ALTER TABLE orders ADD COLUMN customer_note TEXT');
+            }
+
             // --- Orders Migration ---
             console.log('--- Checking for Missing Columns in Orders Table ---');
             const [orderColumns] = await connection.execute('SHOW COLUMNS FROM orders');
@@ -2083,7 +2091,7 @@ router.post('/auth/upgrade', requireAdmin, async (req, res) => {
 
 // Helper to process orders (Shared between direct API and Webhook)
 async function processOrder(orderData, stripeSessionId = null, { paid = false, simulated = false } = {}) {
-    const { order_id, user_email, shipping, items } = orderData;
+    const { order_id, user_email, shipping, items, customer_note } = orderData;
     // One id for the dedup check, the row and the mail. It has to exist before the
     // dedup query binds it: an undefined order_id made mysql2 throw "Bind parameters
     // must not contain undefined", which is what turned every direct order into a 500.
@@ -2237,6 +2245,10 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
         // 4. An unpaid order stops here. Nothing is confirmed, no "order confirmed"
         // mail goes to the customer, and no "ship it" mail goes to the designer.
         if (!paid && !simulated) {
+            if (customer_note) {
+                await connection.execute('UPDATE orders SET customer_note = ? WHERE id = ?', [String(customer_note).slice(0, 500), internalOrderId]);
+            }
+
             return { success: true, id: internalOrderId, order_id: finalOrderId, status: orderStatus, payment_pending: true };
         }
 

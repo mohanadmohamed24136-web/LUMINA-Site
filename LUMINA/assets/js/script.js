@@ -2614,6 +2614,7 @@ async function placeOrder() {
     // No total and no payment method are sent: the server prices the order from
     // the products table and decides the payment state itself.
     const orderPayload = {
+        customer_note: (document.getElementById('checkout-note')?.value || '').trim().slice(0, 500),
         shipping: { name, email, phone, address },
         items: currentCart.map(item => ({
             id: item.product_id,
@@ -2885,9 +2886,15 @@ async function deleteProduct(id) {
 // 98% precision). These are the counts the site actually has.
 document.addEventListener('DOMContentLoaded', function () { populateStoreStats(); });
 
+// A storefront that leads with "we have three pieces" reads as an empty shop, and a
+// padded number would be a lie. The row stays hidden until the catalogue is worth
+// showing, and this is the one place to change that.
+const STOREFRONT_STATS_MIN_PIECES = 10;
+
 async function populateStoreStats() {
     const designersEl = document.getElementById('stat-designers');
     const piecesEl = document.getElementById('stat-pieces');
+    const rowEl = document.getElementById('store-stats');
     if (!designersEl && !piecesEl) return;
     try {
         const [designersRes, productsRes] = await Promise.all([
@@ -2905,6 +2912,9 @@ async function populateStoreStats() {
             piecesEl.textContent = String(products.length);
             const label = document.getElementById('stat-pieces-label');
             if (label) label.textContent = products.length === 1 ? 'Piece' : 'Pieces';
+        }
+        if (rowEl && Array.isArray(products)) {
+            rowEl.style.display = products.length >= STOREFRONT_STATS_MIN_PIECES ? 'grid' : 'none';
         }
     } catch (err) {
         console.error('Store stats error:', err);

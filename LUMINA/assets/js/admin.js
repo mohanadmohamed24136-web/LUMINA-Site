@@ -689,6 +689,7 @@
             '<dt>Placed</dt><dd>' + esc(dateTimeLabel(order.created_at)) + '</dd>' +
             '<dt>Payment</dt><dd>' + testPill(order.payment_simulated) + ' <span class="adm-hint">' + esc(order.payment_method || '') + '</span></dd>' +
             '<dt>Status</dt><dd>' + statusPill(order.status) + '</dd>' +
+            (order.customer_note ? '<dt>Customer note</dt><dd>' + esc(order.customer_note) + '</dd>' : '') +
             '</dl>';
         body += '<div class="adm-section-title">Items</div>';
         if (items.length) {
