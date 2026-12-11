@@ -6,7 +6,6 @@
     const MIDJOURNEY_FLAGS = /(?:^|\s)--(?:ar|aspect|v|version|style|quality|q|stylize|s|chaos|seed|no|iw|image-weight|tile|niji|stop|weird|exp|p|repeat|r)(?:\s+[^\s]+)?/gi;
     const NOTICE_IMAGE_MIN_BYTES = 25000;
     const REQUEST_TIMEOUT_MS = 60000;
-    const CLOUDFLARE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
 
     function sanitizePrompt(prompt) {
         return String(prompt || '').replace(MIDJOURNEY_FLAGS, ' ').replace(/\s+/g, ' ').trim();
@@ -94,33 +93,11 @@
         }, options.timeoutMs || REQUEST_TIMEOUT_MS);
     }
 
-    async function requestCloudflare(prompt, options = {}) {
-        const endpoint = options.endpoint;
-        if (!endpoint) throw new Error('Cloudflare endpoint is not configured.');
-        return withTimeout(async (signal, setObjectUrl) => {
-            const response = await (options.fetchImpl || fetch)(endpoint, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ prompt: sanitizePrompt(prompt), steps: 4 }),
-                credentials: 'include',
-                signal
-            });
-            if (signal.aborted) throw new Error('Image request timed out after 60 seconds. Please retry.');
-            if (!response.ok) throw new Error(`Cloudflare image request failed with HTTP ${response.status}.`);
-            const data = await response.json();
-            const base64 = data && data.image;
-            if (!base64) throw new Error('Cloudflare did not return an image.');
-            const bytes = Uint8Array.from(atob(base64.replace(/^data:image\/[^;]+;base64,/, '')), c => c.charCodeAt(0));
-            const blob = new Blob([bytes], { type: 'image/jpeg' });
-            return decodeBlob(blob, 'image/jpeg', setObjectUrl);
-        }, options.timeoutMs || REQUEST_TIMEOUT_MS);
-    }
+
 
     global.LuminaImageGenerator = {
-        model: CLOUDFLARE_MODEL,
         sanitizePrompt,
         buildUrl: buildPollinationsUrl,
-        requestImage: requestPollinations,
-        requestCloudflare
+        requestImage: requestPollinations
     };
 })(window);
