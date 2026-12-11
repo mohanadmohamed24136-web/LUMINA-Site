@@ -2392,6 +2392,7 @@ async function renderOrdersList() {
 
         ordersList.innerHTML = orders.map(order => {
             const statusColors = {
+                'pending': 'bg-gray-500/10 text-gray-400 border-gray-500/20',
                 'processing': 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20',
                 'confirmed': 'bg-blue-500/10 text-blue-400 border-blue-500/20',
                 'shipped': 'bg-purple-500/10 text-purple-400 border-purple-500/20',
@@ -2400,6 +2401,7 @@ async function renderOrdersList() {
             };
 
             const statusLabels = {
+                'pending': currentLang === 'ar' ? 'بانتظار الدفع' : 'Pending payment',
                 'processing': currentLang === 'ar' ? 'قيد المعالجة' : 'Processing',
                 'confirmed': currentLang === 'ar' ? 'تم التأكيد' : 'Confirmed',
                 'shipped': currentLang === 'ar' ? 'تم الشحن' : 'Shipped',
@@ -2408,6 +2410,7 @@ async function renderOrdersList() {
             };
 
             const timelineSteps = [
+                { key: 'pending', label: currentLang === 'ar' ? 'بانتظار الدفع' : 'Pending payment' },
                 { key: 'processing', label: currentLang === 'ar' ? 'قيد المعالجة' : 'Processing' },
                 { key: 'confirmed', label: currentLang === 'ar' ? 'تم التأكيد' : 'Confirmed' },
                 { key: 'shipped', label: currentLang === 'ar' ? 'تم الشحن' : 'Shipped' },
