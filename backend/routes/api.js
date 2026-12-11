@@ -12,6 +12,7 @@ const nodemailer = require('nodemailer');
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = (stripeKey && stripeKey.trim() !== '') ? require('stripe')(stripeKey) : null;
 const { requireAuth, requireAdmin, setSessionCookie, clearSessionCookie, isSecretConfigured } = require('../middleware/auth');
+const crypto = require('crypto');
 
 // The owner of a user-scoped path is the session user. An administrator may act
 // on another address. The :email in each path is kept only so the existing
@@ -1518,85 +1519,79 @@ router.post('/products', requireAuth, uploadMiddleware, async (req, res) => {
     }
 });
 
+// Server-side Workers AI image generation. Credentials are environment-only.
+// Per-instance IP cap is conservative; deployments with multiple instances
+// should use a shared limiter before increasing this allowance.
+const AI_IMAGE_ACCOUNT_ID = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
+const AI_IMAGE_API_TOKEN = (process.env.CLOUDFLARE_API_TOKEN || '').trim();
+const aiImageRequests = new Map();
+const AI_IMAGE_WINDOW_MS = 60 * 60 * 1000;
+const AI_IMAGE_MAX_PER_WINDOW = 5;
+
+function allowAiImageRequest(key) {
+    const now = Date.now();
+    const entries = (aiImageRequests.get(key) || []).filter(ts => now - ts < AI_IMAGE_WINDOW_MS);
+    if (entries.length >= AI_IMAGE_MAX_PER_WINDOW) {
+        aiImageRequests.set(key, entries);
+        return false;
+    }
+    entries.push(now);
+    aiImageRequests.set(key, entries);
+    return true;
+}
+
+router.post('/ai-image', requireAuth, (req, res, next) => {
+    const rawPrompt = typeof req.body.prompt === 'string' ? req.body.prompt.trim() : '';
+    const prompt = rawPrompt.replace(/(?:^|\s)--(?:ar|aspect|v|version|style|quality|q|stylize|s|chaos|seed|no|iw|image-weight|tile|niji|stop|weird|exp|p|repeat|r)(?:\s+[^\s]+)?/gi, ' ').replace(/\s+/g, ' ').trim();
+    if (!prompt) return res.status(400).json({ error: 'A prompt is required.', code: 'empty_prompt' });
+    if (prompt.length > 500) return res.status(400).json({ error: 'Prompt must be 500 characters or fewer.', code: 'prompt_too_long' });
+    req.aiImagePrompt = prompt;
+    next();
+}, async (req, res) => {
+    const prompt = req.aiImagePrompt;
+    if (!AI_IMAGE_ACCOUNT_ID || !AI_IMAGE_API_TOKEN) {
+        return res.status(503).json({ error: 'Cloudflare image generation is not configured; Pollinations fallback will be used.', code: 'not_configured' });
+    }
+
+    const clientKey = String(req.user && req.user.id ? `user:${req.user.id}` : (req.ip || req.socket.remoteAddress || 'unknown')).slice(0, 100);
+    const rateKey = crypto.createHash('sha256').update(clientKey).digest('hex');
+    if (!allowAiImageRequest(rateKey)) {
+        return res.status(429).json({ error: 'Image limit reached. Try again in about an hour.', code: 'rate_limited' });
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60000);
+    try {
+        const upstream = await fetch(`https://api.cloudflare.com/client/v4/accounts/${AI_IMAGE_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-1-schnell`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${AI_IMAGE_API_TOKEN}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt, steps: 4 }),
+            signal: controller.signal
+        });
+        const data = await upstream.json().catch(() => null);
+        const encoded = data && data.result && data.result.image;
+        if (!upstream.ok || !encoded) {
+            const upstream429 = upstream.status === 429;
+            console.error('Workers AI generation failed:', upstream.status, data && data.errors && data.errors[0] ? data.errors[0].code : 'no-detail');
+            return res.status(upstream429 ? 429 : 502).json({
+                error: upstream429 ? 'Image provider rate limit reached.' : 'Image provider could not generate this design.',
+                code: upstream429 ? 'upstream_rate_limited' : 'upstream_error'
+            });
+        }
+        res.json({ image: `data:image/jpeg;base64,${encoded}`, model: '@cf/black-forest-labs/flux-1-schnell' });
+    } catch (error) {
+        const timedOut = error && error.name === 'AbortError';
+        res.status(502).json({ error: timedOut ? 'Image provider timed out.' : 'Image provider is temporarily unavailable.', code: timedOut ? 'upstream_timeout' : 'upstream_error' });
+    } finally {
+        clearTimeout(timeout);
+    }
+});
+
 // --- AI IMAGE GENERATION ---
 // Cloudflare Workers AI on its free tier, called from the server so the token
 // never reaches the browser. The free allowance is about 10,000 neurons a day,
 // which is roughly 58 images at 1024px. Without both env values the route says
-// so and the studio falls back to the free endpoint it used before.
-const CF_ACCOUNT_ID = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
-const CF_AI_TOKEN = (process.env.CLOUDFLARE_AI_TOKEN || '').trim();
-const CF_IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
-
-router.get('/ai/generate/status', (req, res) => {
-    res.json({ configured: Boolean(CF_ACCOUNT_ID && CF_AI_TOKEN) });
-});
-
-router.post('/ai/generate', requireAuth, async (req, res) => {
-    if (!CF_ACCOUNT_ID || !CF_AI_TOKEN) {
-        return res.status(503).json({
-            error: 'Cloudflare image generation is not configured.',
-            code: 'not_configured'
-        });
-    }
-
-    const description = String(req.body.prompt || '').trim();
-    if (!description) {
-        return res.status(400).json({ error: 'A description is required' });
-    }
-    if (description.length > 500) {
-        return res.status(400).json({ error: 'Keep the description under 500 characters' });
-    }
-
-    // The studio composes the prompt (its description plus the shot type it was
-    // given); this route only checks the size and passes it through. Nothing about
-    // the prompt is written to the log.
-    const prompt = description;
-
-    try {
-        const response = await fetch(
-            `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/ai/run/${CF_IMAGE_MODEL}`,
-            {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${CF_AI_TOKEN}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ prompt, steps: 4 })
-            }
-        );
-
-        if (response.status === 429) {
-            return res.status(429).json({
-                error: 'The free daily image limit has been reached. It resets at midnight UTC.',
-                code: 'daily_limit'
-            });
-        }
-
-        const data = await response.json().catch(() => null);
-        if (!response.ok || !data || data.success === false) {
-            // Only the status and the error code are logged, never the prompt.
-            const errorCode = data && data.errors && data.errors[0] ? data.errors[0].code : 'no detail';
-            console.error('Cloudflare AI error:', response.status, errorCode);
-            return res.status(502).json({
-                error: 'The image service could not generate this design.',
-                code: 'upstream_error'
-            });
-        }
-
-        const base64 = data.result && data.result.image;
-        if (!base64) {
-            console.error('Cloudflare AI returned no image');
-            return res.status(502).json({ error: 'The image service returned no image.', code: 'upstream_error' });
-        }
-
-        // A data URL, so the page can show it without a second request.
-        res.json({ image: `data:image/jpeg;base64,${base64}`, model: CF_IMAGE_MODEL });
-    } catch (err) {
-        console.error('Cloudflare AI request failed:', err.message);
-        res.status(502).json({ error: 'The image service did not answer.', code: 'upstream_error' });
-    }
-});
-
+// so and the studio uses the explicit Pollinations fallback.
 // --- AI PRODUCT ROUTES ---
 router.post('/ai/publish', requireAuth, async (req, res) => {
     let connection;
