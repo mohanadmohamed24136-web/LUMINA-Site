@@ -1021,7 +1021,7 @@ function showToast(message, type = 'success') {
             <i data-lucide="${icon}" class="w-5 h-5 ${iconColor}"></i>
         </div>
         <div class="flex flex-col">
-            <span class="text-[8px] font-black uppercase tracking-[0.3em] text-gray-500">${type === 'error' ? 'Protocol Error' : 'System Message'}</span>
+            <span class="text-[8px] font-black uppercase tracking-[0.3em] text-gray-500">${type === 'error' ? 'Something went wrong' : 'System Message'}</span>
             <span class="text-[10px] font-black uppercase tracking-widest text-white">${message}</span>
         </div>
     `;

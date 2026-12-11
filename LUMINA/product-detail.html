@@ -310,7 +310,7 @@
                         </div>
                         <textarea id="feedback-comment" placeholder="Your thoughts on this design..." class="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-sm font-bold text-white outline-none focus:border-primary-cyan/30 transition-all resize-none h-24"></textarea>
                         <button id="submit-feedback-btn" onclick="submitFeedback()" class="w-full bg-white text-black py-4 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-primary-cyan transition-all flex items-center justify-center gap-3 group">
-                            <span>Submit Protocol</span>
+                            <span>Submit review</span>
                             <i data-lucide="send" class="w-4 h-4 group-hover:translate-x-1 transition-transform"></i>
                         </button>
                     </div>
@@ -769,7 +769,7 @@
                 showToast(`${currentLang === 'ar' ? 'خطأ في الاتصال بالخادم' : 'Server connection error'}: ${errorDetail}`, 'error');
             } finally {
                 submitBtn.disabled = false;
-                submitBtn.innerHTML = `<span>Submit Protocol</span><i data-lucide="send" class="w-4 h-4"></i>`;
+                submitBtn.innerHTML = `<span>Submit review</span><i data-lucide="send" class="w-4 h-4"></i>`;
                 if (window.lucide) lucide.createIcons();
             }
         }
@@ -1217,7 +1217,7 @@
             } catch (err) {
                 console.error('Error loading product:', err);
                 document.getElementById('product-name').textContent = 'Asset Not Found';
-                document.getElementById('product-architect').textContent = 'Protocol Error';
+                document.getElementById('product-architect').textContent = 'Something went wrong';
                 document.getElementById('product-price').textContent = '---';
                 showToast(currentLang === 'ar' ? 'فشل تحميل بيانات المنتج' : 'Failed to load asset protocol', 'error');
             }
