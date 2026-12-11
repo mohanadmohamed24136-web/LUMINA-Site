@@ -528,7 +528,8 @@
                                     continue;
                                 }
                                 const reason = error && error.message ? error.message : 'Please try again later.';
-                                showGenError(i, 'Image generation failed after ' + (canRetry ? '3 attempts. ' : '') + reason);
+                                const diagnostic = error && error.code ? ` [${error.code}]` : '';
+                                showGenError(i, 'Image generation failed after ' + (canRetry ? '3 attempts. ' : '') + reason + diagnostic);
                                 break;
                             }
                         }
@@ -589,7 +590,7 @@
                     lastGeneration = generatedDesigns[index];
                     if (result.source && result.source.includes('fallback')) showToast(result.source, 'info');
                 } catch (error) {
-                    showGenError(index, 'Image generation failed. ' + (error && error.message ? error.message : 'Please try again later.'));
+                    showGenError(index, 'Image generation failed. ' + (error && error.message ? error.message : 'Please try again later.') + (error && error.code ? ` [${error.code}]` : ''));
                 } finally {
                     generationInProgress = false;
                     const button = document.getElementById('generate-btn');

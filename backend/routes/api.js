@@ -1528,6 +1528,12 @@ const aiImageRequests = new Map();
 const AI_IMAGE_WINDOW_MS = 60 * 60 * 1000;
 const AI_IMAGE_MAX_PER_WINDOW = 5;
 
+// Exposes only a boolean, never credential values; lets the studio diagnose
+// deployment environment configuration without weakening its generation auth.
+router.get('/ai-image/status', (req, res) => {
+    res.json({ configured: Boolean(AI_IMAGE_ACCOUNT_ID && AI_IMAGE_API_TOKEN) });
+});
+
 function allowAiImageRequest(key) {
     const now = Date.now();
     const entries = (aiImageRequests.get(key) || []).filter(ts => now - ts < AI_IMAGE_WINDOW_MS);
@@ -1575,13 +1581,13 @@ router.post('/ai-image', requireAuth, (req, res, next) => {
             console.error('Workers AI generation failed:', upstream.status, data && data.errors && data.errors[0] ? data.errors[0].code : 'no-detail');
             return res.status(upstream429 ? 429 : 502).json({
                 error: upstream429 ? 'Image provider rate limit reached.' : 'Image provider could not generate this design.',
-                code: upstream429 ? 'upstream_rate_limited' : 'upstream_error'
+                code: upstream429 ? 'upstream_rate_limited' : 'provider_failed'
             });
         }
         res.json({ image: `data:image/jpeg;base64,${encoded}`, model: '@cf/black-forest-labs/flux-1-schnell' });
     } catch (error) {
         const timedOut = error && error.name === 'AbortError';
-        res.status(502).json({ error: timedOut ? 'Image provider timed out.' : 'Image provider is temporarily unavailable.', code: timedOut ? 'upstream_timeout' : 'upstream_error' });
+        res.status(502).json({ error: timedOut ? 'Image provider timed out.' : 'Image provider is temporarily unavailable.', code: timedOut ? 'upstream_timeout' : 'provider_unavailable' });
     } finally {
         clearTimeout(timeout);
     }

@@ -117,7 +117,7 @@
                         error.code = result && result.code;
                         error.status = result && result.status;
                         if (error.code === 'not_configured') error.notConfigured = true;
-                        if (error.status >= 500 || error.status === 429 || error.code === 'rate_limited' || error.code === 'upstream_rate_limited' || !error.status) error.retryable = true;
+                        if (error.status >= 500 || error.status === 429 || error.code === 'rate_limited' || error.code === 'upstream_rate_limited' || error.code === 'provider_failed' || error.code === 'provider_unavailable' || !error.status) error.retryable = true;
                         throw error;
                     }
                     const data = result.data || {};
