@@ -397,7 +397,7 @@ async function renderAIProducts() {
 
         grid.innerHTML = products.map(p => {
             const isFav = favorites.includes(String(p.id));
-            const contactAction = user ? `href="https://wa.me/${p.phone || ''}" target="_blank"` : `href="javascript:void(0)" onclick="authCheck(event)"`;
+            const contactAction = `href="javascript:void(0)" onclick="contactDesigner('${p.designer_id || ''}')"`;
             
             let addToCartAttr = '';
             const isOutOfStock = p.isSold || (p.quantity !== undefined && p.quantity <= 0);
@@ -625,6 +625,42 @@ function logout() {
     currentCart = [];
     currentFavorites = [];
     window.location.href = 'index.html';
+}
+
+// Contacting a designer goes through the server, which holds the number. No
+// phone number is in the page or in any public response.
+async function contactDesigner(designerId) {
+    if (!currentUser) {
+        showToast(currentLang === 'ar' ? 'سجّل الدخول للتواصل مع المصمم' : 'Sign in to contact the designer', 'error');
+        window.location.href = 'login.html';
+        return;
+    }
+    if (!designerId) {
+        showToast(currentLang === 'ar' ? 'هذا المصمم غير متاح للتواصل حالياً' : 'This designer cannot be reached right now.', 'error');
+        return;
+    }
+    try {
+        const response = await fetch(`${API_BASE}/designers/${designerId}/contact`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' }
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.whatsapp_url) {
+            if (response.status === 401) {
+                showToast(currentLang === 'ar' ? 'سجّل الدخول للتواصل مع المصمم' : 'Sign in to contact the designer', 'error');
+                window.location.href = 'login.html';
+                return;
+            }
+            showToast(data.error || 'This designer cannot be reached right now.', 'error');
+            return;
+        }
+        const message = `*LUMINA INQUIRY*\n\nHello *${data.username || 'Architect'}*,\n\nI am interested in one of your designs on LUMINA and would like to ask about it.`;
+        window.open(`${data.whatsapp_url}&text=${encodeURIComponent(message)}`, '_blank');
+    } catch (err) {
+        console.error('Designer Contact Error:', err);
+        showToast('This designer cannot be reached right now.', 'error');
+    }
 }
 
 function authCheck(event, targetUrl) {
@@ -1031,7 +1067,7 @@ async function renderFavoritesList() {
                 <p class="text-[10px] font-black text-white/50">$${p.price}</p>
             </div>
             <div class="flex items-center gap-2">
-                <a href="https://wa.me/${p.phone || ''}" target="_blank" class="w-8 h-8 flex items-center justify-center bg-[#25D366]/10 text-[#25D366] rounded-lg hover:bg-[#25D366] hover:text-white transition-all">
+                <a href="javascript:void(0)" onclick="contactDesigner('${p.designer_id || ''}')" class="w-8 h-8 flex items-center justify-center bg-[#25D366]/10 text-[#25D366] rounded-lg hover:bg-[#25D366] hover:text-white transition-all">
                     <i data-lucide="phone" class="w-4 h-4"></i>
                 </a>
                 <button onclick="toggleFavorite('${p.id}')" class="w-8 h-8 flex items-center justify-center text-primary-magenta hover:scale-110 transition-transform">
@@ -1105,7 +1141,7 @@ async function renderHomeProducts(filterQuery = "") {
 
     grid.innerHTML = displayedProducts.map(p => {
         const isFav = favorites.includes(String(p.id));
-        const contactAction = user ? `href="https://wa.me/${p.phone || ''}" target="_blank"` : `href="javascript:void(0)" onclick="authCheck(event)"`;
+        const contactAction = `href="javascript:void(0)" onclick="contactDesigner('${p.designer_id || ''}')"`;
         
         let addToCartAttr = '';
         const isOutOfStock = p.isSold || (p.quantity !== undefined && p.quantity <= 0);
@@ -1588,7 +1624,7 @@ async function renderDashboardFavorites() {
             <div class="aspect-[4/5] rounded-[2.5rem] overflow-hidden relative mb-6">
                 <img src="${imgPath}" class="w-full h-full object-cover">
                 <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-8">
-                    <a href="https://wa.me/${p.phone || ''}" target="_blank" class="w-full bg-white text-black py-4 rounded-xl font-black text-[10px] uppercase tracking-widest text-center hover:bg-primary-cyan transition-colors">
+                    <a href="javascript:void(0)" onclick="contactDesigner('${p.designer_id || ''}')" class="w-full bg-white text-black py-4 rounded-xl font-black text-[10px] uppercase tracking-widest text-center hover:bg-primary-cyan transition-colors">
                         Contact via WhatsApp
                     </a>
                 </div>

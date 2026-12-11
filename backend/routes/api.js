@@ -1321,8 +1321,10 @@ router.get('/products', async (req, res) => {
     let connection;
     try {
         connection = await pool.getConnection();
+        // The designer's user id is what the contact route needs; the phone number
+        // stays out of this public response.
         const [products] = await connection.execute(`
-            SELECT p.*, u.phone,
+            SELECT p.*, u.id AS designer_id,
             (SELECT AVG(rating) FROM feedbacks WHERE product_id = p.id) as avg_rating
             FROM products p 
             LEFT JOIN users u ON p.designerEmail = u.email
@@ -2481,8 +2483,9 @@ router.get('/feedbacks/:productId', async (req, res) => {
     try {
         const { productId } = req.params;
         connection = await pool.getConnection();
+        // The reviewer's email address is not part of a public review list.
         const [rows] = await connection.execute(
-            'SELECT * FROM feedbacks WHERE product_id = ? ORDER BY created_at DESC',
+            'SELECT id, product_id, user_name, rating, comment, created_at FROM feedbacks WHERE product_id = ? ORDER BY created_at DESC',
             [productId]
         );
         res.json(rows);

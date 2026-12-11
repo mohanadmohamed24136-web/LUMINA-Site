@@ -483,6 +483,7 @@
         let currentQuantity = 1;
         let currentRating = 5;
         let currentDesignerData = null;
+        let currentDesignerId = null;
 
         async function openDesignerProfile() {
             console.log('--- Designer Profile Protocol Initiated ---');
@@ -506,6 +507,7 @@
                     
                     if (product) {
                         console.log('Product found for designer lookup:', product.architect);
+                        currentDesignerId = product.designer_id || null;
                         // Search in all designers first
                         const designersRes = await fetch(`${API_BASE}/designers`);
                         const designers = await designersRes.json();
@@ -545,25 +547,15 @@
             
             document.getElementById('modal-designer-photo').src = photoSrc;
             
-            // Contacts
+            // Contacts. The designer's number is not in the page: the button asks
+            // the server for the link, and a signed-out visitor is asked to sign in.
             const waLink = document.getElementById('modal-designer-wa');
-            if (currentDesignerData.phone) {
-                // Formatting the phone number: remove any non-digit characters
-                let cleanPhone = currentDesignerData.phone.replace(/\D/g, '');
-                if (cleanPhone.length === 11 && cleanPhone.startsWith('01')) {
-                    cleanPhone = '2' + cleanPhone;
-                }
-
-                // Gather product details for the message
-                const productName = document.getElementById('product-name').textContent;
-                const productPrice = document.getElementById('product-price').textContent;
-                const productUrl = window.location.href;
-                const designerName = currentDesignerData.username || currentDesignerData.name || 'Architect';
-
-                const message = `*LUMINA PRODUCT INQUIRY*\n\nHello *${designerName}*,\n\nI am interested in one of your architectural masterpieces on LUMINA!\n\n--- *ASSET DOSSIER* ---\n📍 *Product:* ${productName}\n💰 *Price:* ${productPrice}\n🖼️ *View Asset:* ${productUrl}\n\nI would like to discuss more details about this design.`;
-                const encodedMessage = encodeURIComponent(message);
-
-                waLink.href = `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodedMessage}`;
+            if (currentDesignerId) {
+                waLink.href = 'javascript:void(0)';
+                waLink.onclick = (event) => {
+                    event.preventDefault();
+                    contactDesigner(currentDesignerId);
+                };
                 waLink.classList.remove('hidden');
             } else {
                 waLink.classList.add('hidden');
