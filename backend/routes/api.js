@@ -356,11 +356,14 @@ router.get('/admin/stats', async (req, res) => {
     let connection;
     try {
         connection = await pool.getConnection();
-        const [[{ revenue }]] = await connection.execute('SELECT IFNULL(SUM(total_amount), 0) as revenue FROM orders WHERE status != "cancelled"');
+        // Revenue is money taken. A pending order has been charged nothing, so it
+        // is not revenue; only the statuses a verified payment produces count.
+        const PAID_ORDER_SQL = "status IN ('confirmed', 'shipped', 'delivered')";
+        const [[{ revenue }]] = await connection.execute(`SELECT IFNULL(SUM(total_amount), 0) as revenue FROM orders WHERE ${PAID_ORDER_SQL}`);
         const [[{ orders }]] = await connection.execute('SELECT COUNT(*) as orders FROM orders');
         const [[{ designers }]] = await connection.execute('SELECT COUNT(*) as designers FROM users WHERE role = "designer"');
         const [[{ pending }]] = await connection.execute('SELECT COUNT(*) as pending FROM products WHERE status = "pending"');
-        const [monthlyRev] = await connection.execute(`SELECT DATE_FORMAT(created_at, '%b') as month, SUM(total_amount) as total FROM orders WHERE status != 'cancelled' AND created_at >= DATE_SUB(NOW(), INTERVAL 6 MONTH) GROUP BY month ORDER BY MIN(created_at)`);
+        const [monthlyRev] = await connection.execute(`SELECT DATE_FORMAT(created_at, '%b') as month, SUM(total_amount) as total FROM orders WHERE ${PAID_ORDER_SQL} AND created_at >= DATE_SUB(NOW(), INTERVAL 6 MONTH) GROUP BY month ORDER BY MIN(created_at)`);
         const [userDist] = await connection.execute(`SELECT role, COUNT(*) as count FROM users GROUP BY role`);
         const [orderDist] = await connection.execute(`SELECT status, COUNT(*) as count FROM orders GROUP BY status`);
         res.json({ revenue, orders, designers, pending, charts: { monthlyRevenue: monthlyRev, userDistribution: userDist, orderDistribution: orderDist } });
