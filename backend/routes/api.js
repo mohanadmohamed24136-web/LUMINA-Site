@@ -1889,6 +1889,44 @@ router.post('/orders', async (req, res) => {
     }
 });
 
+// A designer's own orders: the orders that contain their pieces, with their own
+// items only. The designer comes from the session, so one designer cannot ask for
+// another's sales by putting a different address in the path.
+router.get('/orders/designer', async (req, res) => {
+    let connection;
+    try {
+        connection = await pool.getConnection();
+        const [orders] = await connection.execute(
+            `SELECT DISTINCT o.* FROM orders o
+             JOIN order_items i ON i.order_id = o.id
+             WHERE i.designerEmail = ?
+             ORDER BY o.created_at DESC`,
+            [req.user.email]
+        );
+
+        const fullOrders = [];
+        for (const order of orders) {
+            const [items] = await connection.execute(
+                'SELECT * FROM order_items WHERE order_id = ? AND designerEmail = ?',
+                [order.id, req.user.email]
+            );
+            fullOrders.push({
+                ...order,
+                items,
+                date: order.created_at,
+                totals: { total: parseFloat(order.total_amount) }
+            });
+        }
+
+        res.json(fullOrders);
+    } catch (err) {
+        console.error('Designer Orders Error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 router.get('/orders/:email', async (req, res) => {
     let connection;
     try {

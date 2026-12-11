@@ -11,6 +11,17 @@ window.API_BASE = API_BASE;
 // charges. One source, so the cart cannot show one number and charge another.
 let orderConfig = null;
 
+// Values that came from another user (a customer's name and address reach the
+// designer's portal) are escaped before they are put into markup.
+function escapeHtml(value) {
+    return String(value === null || value === undefined ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 async function loadOrderConfig() {
     try {
         const response = await fetch(`${API_BASE}/order-config`);
@@ -1603,7 +1614,9 @@ function showTab(tabId) {
     }
     
     if (tabId === 'orders') {
+        // Each renderer returns early when its own container is not on the page.
         renderOrdersInDashboard();
+        renderDesignerOrders();
     }
 
     if (tabId === 'my-products') {
@@ -2613,6 +2626,75 @@ async function renderOrdersInDashboard() {
         `).join('');
     } catch (err) {
         container.innerHTML = '<div class="py-20 text-center text-red-500 font-black uppercase text-[10px] tracking-widest">Protocol Failure: Data sync error.</div>';
+    }
+}
+
+async function renderDesignerOrders() {
+    const container = document.getElementById('designer-orders-list');
+    if (!container || !currentUser) return;
+
+    container.innerHTML = '<div class="py-10 text-center"><div class="w-8 h-8 border-4 border-primary-cyan border-t-transparent rounded-full animate-spin mx-auto mb-4"></div><p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">Loading orders...</p></div>';
+
+    try {
+        // The server reads the designer from the session; the path carries no
+        // address, so this can only ever return the signed-in designer's sales.
+        const response = await fetch(`${API_BASE}/orders/designer`, { credentials: 'include' });
+        if (!response.ok) throw new Error('Failed to load orders');
+        const orders = await response.json();
+
+        if (!Array.isArray(orders) || orders.length === 0) {
+            container.innerHTML = '<div class="py-20 text-center text-gray-500 font-black uppercase text-[10px] tracking-widest">No orders include your pieces yet.</div>';
+            return;
+        }
+
+        const statusColors = {
+            'pending': 'bg-gray-500/10 text-gray-400 border border-gray-500/20',
+            'processing': 'bg-yellow-500/10 text-yellow-400 border border-yellow-500/20',
+            'confirmed': 'bg-blue-500/10 text-blue-400 border border-blue-500/20',
+            'shipped': 'bg-purple-500/10 text-purple-400 border border-purple-500/20',
+            'delivered': 'bg-green-500/10 text-green-400 border border-green-500/20',
+            'cancelled': 'bg-red-500/10 text-red-400 border border-red-500/20'
+        };
+
+        container.innerHTML = orders.map(order => `
+            <div class="glass p-6 md:p-8 rounded-2xl md:rounded-[2.5rem] border border-white/5 space-y-4 md:space-y-6">
+                <div class="flex flex-wrap justify-between items-start gap-3">
+                    <div>
+                        <h4 class="text-lg md:text-xl font-black uppercase tracking-tighter text-white">#${escapeHtml(order.order_id)}</h4>
+                        <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">${new Date(order.created_at).toLocaleDateString()}</p>
+                    </div>
+                    <span class="px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest ${statusColors[order.status] || 'bg-primary-cyan/10 text-primary-cyan border border-primary-cyan/20'}">
+                        ${escapeHtml(String(order.status || '').toUpperCase())}
+                    </span>
+                </div>
+                <div class="space-y-2 pt-4 border-t border-white/5">
+                    ${order.items.map(item => `
+                        <div class="flex items-center justify-between gap-3 px-4 py-3 bg-white/5 rounded-xl border border-white/5">
+                            <div class="min-w-0">
+                                <p class="text-[11px] font-black uppercase text-white tracking-tighter truncate">${escapeHtml(item.product_name)}</p>
+                                <p class="text-[8px] font-bold text-gray-500 uppercase tracking-widest">
+                                    x${escapeHtml(item.quantity)}${item.selected_size ? ' | ' + escapeHtml(item.selected_size) : ''}${item.selected_color ? ' | ' + escapeHtml(item.selected_color) : ''}
+                                </p>
+                            </div>
+                            <span class="text-[11px] font-black text-primary-cyan">$${(parseFloat(item.price) * (item.quantity || 1)).toFixed(2)}</span>
+                        </div>
+                    `).join('')}
+                </div>
+                <div class="flex flex-wrap justify-between items-end gap-3 pt-4 border-t border-white/5">
+                    <div class="min-w-0">
+                        <p class="text-[8px] font-black text-gray-500 uppercase tracking-widest">Ship to</p>
+                        <p class="text-[10px] font-bold text-gray-300 uppercase tracking-widest truncate">${escapeHtml(order.shipping_name)}</p>
+                        <p class="text-[10px] font-bold text-gray-400 truncate">${escapeHtml(order.shipping_address)}</p>
+                        <p class="text-[10px] font-bold text-gray-400">${escapeHtml(order.shipping_phone)}</p>
+                    </div>
+                    <p class="text-lg font-black text-white">$${parseFloat(order.total_amount).toFixed(2)} <span class="text-[8px] font-black text-gray-500 uppercase tracking-widest">order total</span></p>
+                </div>
+            </div>
+        `).join('');
+        if (window.lucide) lucide.createIcons();
+    } catch (err) {
+        console.error('Designer Orders Error:', err);
+        container.innerHTML = '<div class="py-20 text-center text-red-500 font-black uppercase text-[10px] tracking-widest">Could not load your orders.</div>';
     }
 }
 

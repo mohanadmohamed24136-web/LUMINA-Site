@@ -172,6 +172,12 @@
                                 </button>
                             </li>
                             <li class="shrink-0 lg:w-full">
+                                <button onclick="showTab('orders')" class="nav-btn w-full flex items-center gap-4 px-6 py-4 rounded-2xl bg-white/5 text-gray-400 hover:text-white hover:bg-white/10 transition-all group/btn">
+                                    <i data-lucide="shopping-bag" class="w-4 h-4 group-hover/btn:scale-110 transition-transform"></i>
+                                    <span class="text-[11px] font-black uppercase tracking-widest">Orders</span>
+                                </button>
+                            </li>
+                            <li class="shrink-0 lg:w-full">
                                 <button onclick="showTab('analytics')" class="nav-btn w-full flex items-center gap-4 px-6 py-4 rounded-2xl bg-white/5 text-gray-400 hover:text-white hover:bg-white/10 transition-all group/btn">
                                     <i data-lucide="bar-chart-3" class="w-4 h-4 group-hover/btn:scale-110 transition-transform"></i>
                                     <span class="text-[11px] font-black uppercase tracking-widest">Insights Hub</span>
@@ -265,6 +271,17 @@
                             <i data-lucide="loader" class="w-8 h-8 text-primary-cyan animate-spin mx-auto mb-4"></i>
                             <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Loading Neural Inventory...</p>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Orders Tab -->
+                <div id="tab-orders" class="hidden space-y-6 md:space-y-8">
+                    <header class="space-y-2 md:space-y-4">
+                        <h1 class="luxury-title text-4xl md:text-6xl text-white">Sales <span class="text-primary-cyan">Orders</span></h1>
+                        <p class="luxury-subtitle">Orders that include your pieces</p>
+                    </header>
+                    <div id="designer-orders-list" class="space-y-4 md:space-y-6">
+                        <div class="py-10 text-center text-gray-500 font-black uppercase text-[10px] tracking-widest">Loading orders...</div>
                     </div>
                 </div>
 
