@@ -2437,6 +2437,45 @@ router.post('/favorites/toggle', async (req, res) => {
     }
 });
 
+// Opens a conversation with a designer without publishing their number. The
+// number is read here and used to build the link; it is never returned to the
+// page, and the public designer list does not carry it.
+router.post('/designers/:id/contact', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        const { id } = req.params;
+        connection = await pool.getConnection();
+        const [rows] = await connection.execute(
+            'SELECT id, username, phone FROM users WHERE id = ? AND role = \'designer\'',
+            [id]
+        );
+        if (rows.length === 0) {
+            return res.status(404).json({ error: 'Designer not found' });
+        }
+
+        const designer = rows[0];
+        let cleanPhone = String(designer.phone || '').replace(/\D/g, '');
+        if (!cleanPhone) {
+            return res.status(409).json({ error: 'This designer has no contact number on file yet.' });
+        }
+        // A local Egyptian number in the 01xxxxxxxxx form needs the 20 prefix.
+        if (cleanPhone.length === 11 && cleanPhone.startsWith('01')) {
+            cleanPhone = '2' + cleanPhone;
+        }
+
+        res.json({
+            designer_id: designer.id,
+            username: designer.username,
+            whatsapp_url: `https://api.whatsapp.com/send?phone=${cleanPhone}`
+        });
+    } catch (err) {
+        console.error('Designer Contact Error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 router.get('/feedbacks/:productId', async (req, res) => {
     let connection;
     try {
@@ -2527,9 +2566,10 @@ router.get('/designers', async (req, res) => {
         connection = await pool.getConnection();
         // Every designer, not only the four with the most listings: the contact
         // modal used to stop at LIMIT 4, so a designer outside that four could
-        // never be reached from the studio at all.
+        // never be reached from the studio at all. No phone number is returned
+        // here; the contact route below uses it server-side.
         const [designers] = await connection.execute(`
-            SELECT u.id, u.username, u.email, u.bio, u.photo, u.phone,
+            SELECT u.id, u.username, u.email, u.bio, u.photo,
             (SELECT COUNT(*) FROM products p WHERE p.designerEmail = u.email AND p.status = 'approved') as asset_count
             FROM users u 
             WHERE u.role = 'designer' 

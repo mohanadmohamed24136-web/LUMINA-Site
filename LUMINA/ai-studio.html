@@ -735,21 +735,6 @@
                 return;
             }
 
-            // Formatting the phone number: remove any non-digit characters
-            let cleanPhone = (designer.phone || '').replace(/\D/g, '');
-
-            // Without a number there is nothing to open. The old fallback sent the
-            // inquiry to a hardcoded number that belongs to nobody in particular.
-            if (!cleanPhone) {
-                showToast('This designer has no contact number on file yet.', 'error');
-                return;
-            }
-
-            // A local Egyptian number in the 01xxxxxxxxx form needs the 20 prefix.
-            if (cleanPhone.length === 11 && cleanPhone.startsWith('01')) {
-                cleanPhone = '2' + cleanPhone;
-            }
-
             // Get current input values safely
             const bodyType = document.getElementById('input-body-type') ? document.getElementById('input-body-type').value : 'regular';
             const height = document.getElementById('input-height') ? document.getElementById('input-height').value : '170';
@@ -776,10 +761,26 @@
                 console.error('Admin Notification Error:', err);
             }
 
-            // Open WhatsApp using the official API link which is more reliable
-            const whatsappUrl = `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodedMessage}`;
-            window.open(whatsappUrl, '_blank');
-            
+            // The number is not in the page or in any response: the server builds
+            // the link from it and hands back only the link.
+            try {
+                const contactResponse = await fetch(`${API_BASE}/designers/${designer.id}/contact`, {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const contactData = await contactResponse.json().catch(() => ({}));
+                if (!contactResponse.ok || !contactData.whatsapp_url) {
+                    showToast(contactData.error || 'This designer cannot be reached right now.', 'error');
+                    return;
+                }
+                window.open(`${contactData.whatsapp_url}&text=${encodedMessage}`, '_blank');
+            } catch (err) {
+                console.error('Designer Contact Error:', err);
+                showToast('This designer cannot be reached right now.', 'error');
+                return;
+            }
+
             closeDesignerModal();
             showToast(currentLang === 'ar' ? 'تم فتح واتساب للتواصل مع المصمم' : 'WhatsApp opened to contact designer');
         }
