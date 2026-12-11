@@ -8,7 +8,9 @@ async function seed() {
         console.log('--- STARTING DATABASE SEEDING ---');
 
         // 1. Create Admin User
-        const hashedPassword = await bcrypt.hash('admin123', 10);
+        const seedPassword = process.env.SEED_PASSWORD || require('crypto').randomBytes(18).toString('base64url');
+        if (!process.env.SEED_PASSWORD) console.log(`Generated seed password (store it now): ${seedPassword}`);
+        const hashedPassword = await bcrypt.hash(seedPassword, 10);
         await connection.execute(
             'INSERT IGNORE INTO users (username, email, password, role, isVerified) VALUES (?, ?, ?, ?, ?)',
             ['Admin', 'admin@lumina.com', hashedPassword, 'admin', 1]
@@ -16,7 +18,7 @@ async function seed() {
         console.log('Admin user created/verified.');
 
         // 2. Create a Designer User
-        const designerPassword = await bcrypt.hash('designer123', 10);
+        const designerPassword = await bcrypt.hash(seedPassword, 10);
         await connection.execute(
             'INSERT IGNORE INTO users (username, email, password, role, isVerified, subscription_tier) VALUES (?, ?, ?, ?, ?, ?)',
             ['Designer One', 'designer@lumina.com', designerPassword, 'designer', 1, 'premium']

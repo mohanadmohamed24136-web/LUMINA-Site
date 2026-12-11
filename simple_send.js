@@ -15,7 +15,7 @@ const mailOptions = {
     from: `"LUMINA Protocol" <${process.env.EMAIL_USER}>`,
     to: 'mohanad.mohamed.24136@gmail.com',
     subject: 'Manual Verification Link',
-    text: 'Please verify your account: https://lumina-site.vercel.app/api/auth/verify?token=6d5f9aae-e9f2-4854-991f-68bd2deb1e63'
+    text: 'Please verify your account: https://lumina-site.vercel.app/api/auth/verify?token=<verification token>'
 };
 
 transporter.sendMail(mailOptions, (error, info) => {

@@ -135,7 +135,14 @@ async function initTiDB() {
             { email: 'lumina.future.ai@gmail.com', username: 'LUMINA Master' }
         ];
 
-        const defaultPassword = await bcrypt.hash('8527410', 10);
+        // No password lives in this file. Set ADMIN_SEED_PASSWORD to create the
+        // accounts with a password you chose, or leave it unset and this script
+        // generates one and prints it once, here, for you to store in the vault.
+        const seedPassword = process.env.ADMIN_SEED_PASSWORD || require('crypto').randomBytes(18).toString('base64url');
+        const defaultPassword = await bcrypt.hash(seedPassword, 10);
+        if (!process.env.ADMIN_SEED_PASSWORD) {
+            console.log(`Generated admin password (store it now, it is not saved anywhere): ${seedPassword}`);
+        }
 
         for (const admin of admins) {
             const [existing] = await connection.execute('SELECT id FROM users WHERE email = ?', [admin.email]);

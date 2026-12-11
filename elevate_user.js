@@ -11,7 +11,9 @@ async function elevateAdmins() {
 
     try {
         connection = await pool.getConnection();
-        const hashedPassword = await bcrypt.hash('admin123', 10);
+        const seedPassword = process.env.SEED_PASSWORD || require('crypto').randomBytes(18).toString('base64url');
+        if (!process.env.SEED_PASSWORD) console.log(`Generated admin password (store it now): ${seedPassword}`);
+        const hashedPassword = await bcrypt.hash(seedPassword, 10);
 
         for (const email of emails) {
             console.log(`--- ELEVATING USER TO ADMIN & DESIGNER: ${email} ---`);
@@ -29,7 +31,7 @@ async function elevateAdmins() {
                     'INSERT INTO users (username, email, password, role, isVerified, subscription_tier) VALUES (?, ?, ?, ?, ?, ?)',
                     ['Admin', email, hashedPassword, 'admin', 1, 'premium']
                 );
-                console.log(`SUCCESS: New Admin account created for ${email}. Password: admin123`);
+                console.log(`SUCCESS: New Admin account created for ${email}.`);
             }
         }
 
