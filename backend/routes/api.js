@@ -2477,6 +2477,20 @@ router.post('/feedbacks', requireAuth, async (req, res) => {
             console.error('Feedback Auto-Migration Warning:', migrationErr.message);
         }
 
+        // A review has to come from someone who bought the piece. Until now anyone
+        // signed in could post a rating on any listing, including their own.
+        const [purchases] = await connection.execute(
+            `SELECT 1 FROM order_items i
+             JOIN orders o ON o.id = i.order_id
+             WHERE o.user_email = ? AND i.product_id = ?
+               AND o.status IN ('confirmed', 'shipped', 'delivered')
+             LIMIT 1`,
+            [user_email, product_id]
+        );
+        if (purchases.length === 0) {
+            return res.status(403).json({ error: 'Only a customer who has bought this piece can review it.' });
+        }
+
         await connection.execute(
             'INSERT INTO feedbacks (product_id, user_email, user_name, rating, comment) VALUES (?, ?, ?, ?, ?)',
             [product_id, user_email, user_name || 'Anonymous', rating, comment]
