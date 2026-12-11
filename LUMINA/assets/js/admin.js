@@ -13,6 +13,11 @@
         : window.location.origin + '/api';
 
     var VIEWS = ['overview', 'orders', 'products', 'moderation', 'designers', 'customers', 'feedback', 'money'];
+    // The sidebar calls the last screen "Revenue", so that is the name people put
+    // in the URL. The view is keyed "money" internally: accept either name, and
+    // keep the address bar on the one people expect.
+    var VIEW_ALIASES = { revenue: 'money' };
+    var VIEW_HASH = { money: 'revenue' };
     var ORDER_STATUSES = ['pending', 'processing', 'confirmed', 'shipped', 'delivered', 'cancelled'];
     var LOW_STOCK = 3;
 
@@ -33,6 +38,20 @@
     };
 
     /* ---------- small helpers ---------- */
+
+    // A hash may name a view directly or by its display name. Unknown names
+    // return null so the caller can fall back to the overview.
+    function resolveView(name) {
+        var view = String(name == null ? '' : name).replace(/^#/, '').trim().toLowerCase();
+        if (!view) return null;
+        if (VIEWS.indexOf(view) !== -1) return view;
+        if (VIEW_ALIASES[view] && VIEWS.indexOf(VIEW_ALIASES[view]) !== -1) return VIEW_ALIASES[view];
+        return null;
+    }
+
+    function hashFor(view) {
+        return '#' + (VIEW_HASH[view] || view);
+    }
 
     function esc(value) {
         return String(value == null ? '' : value)
@@ -1247,7 +1266,7 @@
     }
 
     function navigate(view, filterPatch) {
-        if (VIEWS.indexOf(view) === -1) view = 'overview';
+        view = resolveView(view) || 'overview';
         state.view = view;
         if (filterPatch && state.filters[view]) {
             Object.keys(filterPatch).forEach(function (k) { state.filters[view][k] = filterPatch[k]; });
@@ -1261,8 +1280,9 @@
         });
         $('#adm-crumb').textContent = TITLES[view] || view;
         document.title = 'LUMINA | ' + (TITLES[view] || 'Console');
-        if (window.location.hash !== '#' + view) {
-            try { history.replaceState(null, '', '#' + view); } catch (e) { /* file:// */ }
+        var hash = hashFor(view);
+        if (window.location.hash !== hash) {
+            try { history.replaceState(null, '', hash); } catch (e) { /* file:// */ }
         }
         $('#adm-sidebar').classList.remove('is-open');
         render(view);
@@ -1361,8 +1381,8 @@
         });
 
         window.addEventListener('hashchange', function () {
-            var view = window.location.hash.replace('#', '');
-            if (view && view !== state.view && VIEWS.indexOf(view) !== -1) navigate(view);
+            var view = resolveView(window.location.hash);
+            if (view && view !== state.view) navigate(view);
         });
     }
 
@@ -1385,8 +1405,8 @@
             state.user = user;
             $('#adm-me-name').textContent = user.username || user.email;
             $('#adm-avatar').textContent = initials(user.username || user.email);
-            var start = window.location.hash.replace('#', '');
-            navigate(VIEWS.indexOf(start) !== -1 ? start : 'overview');
+            var start = resolveView(window.location.hash);
+            navigate(start || 'overview');
             loadAll().then(function () {
                 updateChrome();
                 render(state.view);
