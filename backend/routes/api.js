@@ -1961,7 +1961,14 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
             auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS }
         });
         
-        transporter.sendMail(userMailOptions).catch(err => console.error('User Email Failure:', err));
+        // The order is already committed, so a failed receipt must not fail the
+        // order. It is awaited and named, so the failure is recorded with the
+        // order it belongs to instead of disappearing into a detached promise.
+        try {
+            await transporter.sendMail(userMailOptions);
+        } catch (mailErr) {
+            console.error(`Order ${generatedOrderId}: receipt to ${user_email} failed:`, mailErr.message);
+        }
 
         // 6. Notify Designers (Architects)
         for (const [dEmail, dItems] of Object.entries(designerItems)) {
@@ -2007,7 +2014,11 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
                     </div>
                 `
             };
-            transporter.sendMail(designerMailOptions).catch(err => console.error('Designer Email Failure:', err));
+            try {
+                await transporter.sendMail(designerMailOptions);
+            } catch (mailErr) {
+                console.error(`Order ${generatedOrderId}: designer alert to ${dEmail} failed:`, mailErr.message);
+            }
         }
 
         return { success: true, id: internalOrderId };
@@ -2269,7 +2280,11 @@ router.post('/auth/upgrade', requireAdmin, async (req, res) => {
             `
         };
 
-        transporter.sendMail(mailOptions).catch(err => console.error('Upgrade Email Failure:', err));
+        try {
+            await transporter.sendMail(mailOptions);
+        } catch (mailErr) {
+            console.error(`Upgrade notice to ${email || user.email} failed:`, mailErr.message);
+        }
 
         res.json({ success: true, user, message: 'Premium Protocol Activated' });
     } catch (err) {
