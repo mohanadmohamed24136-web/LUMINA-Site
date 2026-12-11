@@ -1217,9 +1217,12 @@ router.post('/products', requireAuth, uploadMiddleware, async (req, res) => {
         const imagesJson = JSON.stringify(imageUrls);
 
         // 3. Insert Product
-        // Extract location correctly from user address if location not provided in body
-        const finalLocation = location || user.address || 'Global';
-        const finalName = `${name} @ ${finalLocation}`;
+        // The listing title is the design name on its own. It used to be
+        // `${name} @ ${location || user.address}`, which put the designer's street
+        // address into every listing title and therefore onto every public page the
+        // name reaches. `location` is still accepted in the body so the existing
+        // form keeps working; it is simply not published.
+        const finalName = name;
         const dateStr = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
         
         console.log('--- Initializing Asset Upload Protocol V2 ---');
