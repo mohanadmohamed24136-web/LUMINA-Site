@@ -1866,8 +1866,12 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
             if (product.status !== 'approved' || product.isSold) {
                 throw badRequest(`"${product.name}" is no longer available`);
             }
-            if (product.quantity !== null && product.quantity < quantity) {
-                throw badRequest(`"${product.name}" has only ${product.quantity} left`);
+            // A NULL quantity comes from a row created before the column existed.
+            // Those pieces were on sale as single items, so they count as one rather
+            // than zero, which would make a migrated piece look sold on arrival.
+            const availableQuantity = product.quantity === null ? 1 : Number(product.quantity);
+            if (availableQuantity < quantity) {
+                throw badRequest(`"${product.name}" has only ${availableQuantity} left`);
             }
             resolvedItems.push({
                 id: product.id,
@@ -1878,7 +1882,7 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
                 quantity: quantity,
                 // The count as it stood before this order takes anything, read under
                 // the row lock.
-                quantityBefore: Number(product.quantity === null ? 0 : product.quantity),
+                quantityBefore: availableQuantity,
                 selected_size: item.selected_size || null,
                 selected_color: item.selected_color || null
             });
