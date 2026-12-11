@@ -348,7 +348,7 @@
                         <li><a href="ai-studio.html" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">AI Creative Studio</a></li>
                         <li><a href="index.html#designer-products-grid" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">Elite Designers</a></li>
                         <li><a href="designer-portal.html" class="text-sm font-bold text-gray-500 hover:text-primary-magenta transition-colors">Designer Portal</a></li>
-                        <li><a href="#" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">Trending Now</a></li>
+                        <li><a href="index.html#designer-products-grid" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">Trending Now</a></li>
                     </ul>
                 </div>
 
@@ -373,7 +373,7 @@
                             </a>
                         </li>
                         <li class="group">
-                            <a href="#" class="flex items-center gap-3 text-[11px] font-bold text-gray-500 hover:text-primary-gold transition-all">
+                            <a href="logistics.html" class="flex items-center gap-3 text-[11px] font-bold text-gray-500 hover:text-primary-gold transition-all">
                                 <div class="w-8 h-8 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center group-hover:border-primary-gold/30 transition-all">
                                     <i data-lucide="package" class="w-3.5 h-3.5 text-primary-gold"></i>
                                 </div>
@@ -381,7 +381,7 @@
                             </a>
                         </li>
                         <li class="group">
-                            <a href="#" class="flex items-center gap-3 text-[11px] font-bold text-gray-500 hover:text-white transition-all">
+                            <a href="returns.html" class="flex items-center gap-3 text-[11px] font-bold text-gray-500 hover:text-white transition-all">
                                 <div class="w-8 h-8 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center group-hover:border-white/20 transition-all">
                                     <i data-lucide="ruler" class="w-3.5 h-3.5 text-gray-400"></i>
                                 </div>
@@ -410,8 +410,9 @@
                     © 2026 LUMINA FUTURE OF FASHION ARCHITECTURE. ALL RIGHTS RESERVED.
                 </p>
                 <div class="flex space-x-10 text-[10px] font-black uppercase tracking-widest text-gray-600">
-                    <a href="#" class="hover:text-white transition-colors">Privacy Protocol</a>
-                    <a href="#" class="hover:text-white transition-colors">Terms of Service</a>
+                    <a href="contact.html" class="hover:text-white transition-colors">Contact</a>
+                    <a href="privacy.html" class="hover:text-white transition-colors">Privacy Protocol</a>
+                    <a href="terms.html" class="hover:text-white transition-colors">Terms of Service</a>
                 </div>
             </div>
         </div>
@@ -443,7 +444,7 @@
                                 <div class="flex flex-col gap-3">
                                     <a id="modal-designer-wa" href="" target="_blank" class="flex items-center gap-4 p-4 glass rounded-2xl border border-white/5 hover:bg-[#25D366]/10 hover:border-[#25D366]/30 transition-all group">
                                         <i data-lucide="phone" class="w-5 h-5 text-[#25D366]"></i>
-                                        <span class="text-[10px] font-black uppercase tracking-widest text-white">WhatsApp Protocol</span>
+                                        <span class="text-[10px] font-black uppercase tracking-widest text-white">Request Contact</span>
                                     </a>
                                     <a id="modal-designer-mail" href="" class="flex items-center gap-4 p-4 glass rounded-2xl border border-white/5 hover:bg-primary-cyan/10 hover:border-primary-cyan/30 transition-all group">
                                         <i data-lucide="mail" class="w-5 h-5 text-primary-cyan"></i>
@@ -484,6 +485,37 @@
         let currentRating = 5;
         let currentDesignerData = null;
         let currentDesignerId = null;
+
+        // The designer's number never reaches the page. This asks the server for
+        // the contact channel, which it opens only for a customer who has an order
+        // with that designer, and answers with the reason when it will not.
+        async function contactDesigner(designerId) {
+            if (!currentUser) {
+                showToast(currentLang === 'ar' ? 'سجّل الدخول أولاً للتواصل مع المصمم' : 'Sign in first to contact the designer', 'error');
+                window.location.href = 'login.html';
+                return;
+            }
+            try {
+                const response = await fetch(`${API_BASE}/designers/${designerId}/contact`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                if (response.status === 401) {
+                    window.location.href = 'login.html';
+                    return;
+                }
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.whatsapp_url) {
+                    showToast(data.error || (currentLang === 'ar' ? 'قناة التواصل غير متاحة الآن' : 'Contact channel unavailable right now'), 'error');
+                    return;
+                }
+                window.open(data.whatsapp_url, '_blank', 'noopener');
+            } catch (err) {
+                console.error('Designer Contact Error:', err);
+                showToast(currentLang === 'ar' ? 'تعذر فتح قناة التواصل' : 'Could not open the contact channel', 'error');
+            }
+        }
 
         async function openDesignerProfile() {
             console.log('--- Designer Profile Protocol Initiated ---');
@@ -545,6 +577,11 @@
             // Contacts. The designer's number is not in the page: the button asks
             // the server for the link, and a signed-out visitor is asked to sign in.
             const waLink = document.getElementById('modal-designer-wa');
+            // Either the card above or the fetch at the top of this function can
+            // supply the designer; take the id from whichever one did.
+            if (!currentDesignerId && currentDesignerData) {
+                currentDesignerId = currentDesignerData.id || null;
+            }
             if (currentDesignerId) {
                 waLink.href = 'javascript:void(0)';
                 waLink.onclick = (event) => {
@@ -954,6 +991,11 @@
                             
                             if (designer) {
                                 currentDesignerData = designer; // Store for modal
+                                // The contact button needs the id, and the modal used to
+                                // read it from a variable only the modal's own fetch set.
+                                // When this card had already loaded the designer, that
+                                // variable stayed null and the button stayed hidden.
+                                currentDesignerId = designer.id || null;
                                 
                                 const card = document.getElementById('designer-card');
                                 const photoEl = document.getElementById('designer-photo');

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Logistics Protocol | LUMINA</title>
+    <meta name="description" content="Shipping, tax and delivery information for LUMINA orders.">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: {
+                            cyan: "#00F0FF",
+                            magenta: "#FF00AA",
+                            gold: "#FFD700",
+                        },
+                        dark: {
+                            bg: "#050505",
+                            card: "rgba(20, 20, 20, 0.7)",
+                            border: "rgba(255, 255, 255, 0.1)",
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="dark overflow-x-hidden">
+    <div class="bg-mesh"></div>
+
+    <!-- Navigation -->
+    <nav class="fixed top-0 left-0 right-0 z-50 glass border-b border-white/5 backdrop-blur-xl">
+        <div class="container mx-auto px-4 md:px-6 h-16 md:h-24 flex items-center justify-between gap-4 md:gap-8">
+            <a href="index.html" class="flex items-center gap-2 md:gap-3 shrink-0">
+                <div class="w-8 h-8 md:w-10 md:h-10 bg-gradient-to-br from-primary-cyan to-primary-magenta rounded-lg md:rounded-xl flex items-center justify-center">
+                    <i data-lucide="sparkles" class="w-4 h-4 md:w-6 md:h-6 text-white"></i>
+                </div>
+                <span class="text-lg md:text-2xl font-black bg-gradient-to-r from-primary-cyan via-primary-magenta to-primary-gold bg-clip-text text-transparent tracking-tighter uppercase block">LUMINA</span>
+            </a>
+            <div class="flex items-center gap-1.5 md:gap-4 shrink-0">
+                <button onclick="toggleTheme()" class="w-9 h-9 md:w-12 md:h-12 flex items-center justify-center rounded-lg md:rounded-2xl bg-white/5 border border-white/10 text-gray-400 hover:text-primary-gold hover:border-primary-gold/30 transition-all group">
+                    <i data-lucide="sun" class="theme-icon w-3.5 h-3.5 md:w-5 md:h-5 group-hover:rotate-90 transition-transform"></i>
+                </button>
+                <a href="index.html" class="w-9 h-9 md:w-12 md:h-12 flex items-center justify-center rounded-lg md:rounded-2xl bg-white/5 border border-white/10 text-gray-400 hover:text-primary-cyan hover:border-primary-cyan/30 transition-all group">
+                    <i data-lucide="home" class="w-3.5 h-3.5 md:w-5 md:h-5 group-hover:scale-110 transition-transform"></i>
+                </a>
+                <a href="cart.html" class="relative w-9 h-9 md:w-12 md:h-12 flex items-center justify-center rounded-lg md:rounded-2xl bg-white/5 border border-white/10 text-gray-400 hover:text-primary-cyan hover:border-primary-cyan/30 transition-all group">
+                    <i data-lucide="shopping-bag" class="w-3.5 h-3.5 md:w-5 md:h-5 group-hover:scale-110 transition-transform"></i>
+                    <span id="cart-badge" class="hidden absolute -top-1 -right-1 bg-primary-cyan text-black text-[8px] font-black w-3.5 h-3.5 flex items-center justify-center rounded-full border-2 border-dark-bg">0</span>
+                </a>
+                <div id="nav-user-area">
+                    <a href="login.html" class="bg-primary-cyan text-black px-3 md:px-8 py-2 md:py-4 rounded-lg md:rounded-2xl font-black text-[8px] md:text-[10px] uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary-cyan/20">
+                        Join
+                    </a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container mx-auto px-4 md:px-6 pt-28 md:pt-44 pb-20">
+        <div class="max-w-3xl mx-auto">
+            <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary-gold/10 border border-primary-gold/30 text-primary-gold text-[9px] font-black uppercase tracking-[0.3em] mb-8">
+                <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>
+                Placeholder page
+            </span>
+            <h1 class="text-4xl md:text-6xl font-black text-white uppercase tracking-tighter mb-6">Logistics Protocol</h1>
+            <p class="text-sm md:text-base text-gray-400 leading-relaxed mb-10">What the cart charges today, and what is still unset about delivery.</p>
+            <div class="glass border border-primary-gold/20 rounded-3xl p-6 md:p-8 mb-12">
+                <p class="text-[10px] font-black uppercase tracking-[0.25em] text-primary-gold mb-3">Placeholder copy</p>
+                <p class="text-sm text-gray-400 leading-relaxed">The charges below are the real numbers the site applies. Everything else on this page about delivery is placeholder copy: no courier, delivery window or tracking system has been chosen yet.</p>
+            </div>
+            <section class="mb-10">
+                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">What an order costs</h2>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>The cart applies a flat shipping charge of <span class="text-white font-mono">$50.00</span> and a <span class="text-white font-mono">10%</span> tax on the subtotal, then shows the total before anything is submitted. The server recomputes the same three numbers from the same constants when the order is recorded, so the amount on screen and the amount stored agree.</p></div>
+            </section>
+            <section class="mb-10">
+                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">How an order is recorded today</h2>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>No card payment is connected. Placing an order holds the piece, records it as <span class="text-white font-mono">PENDING</span>, charges nothing, and shows it in the dashboard. Nothing is confirmed, no confirmation email is sent and no designer is asked to produce anything until payment exists.</p></div>
+            </section>
+            <section class="mb-10">
+                <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Delivery</h2>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>Delivery windows, courier partners, tracking and international shipping are all unset. The address is collected at checkout and appears on the order, and that is the extent of it.</p></div>
+            </section>
+
+            <div class="mt-14 flex flex-wrap gap-4">
+                <a href="index.html" class="bg-primary-cyan text-black px-8 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:scale-105 transition-all">Back to the collection</a>
+                <a href="contact.html" class="glass border border-white/10 px-8 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest text-white hover:border-primary-cyan/40 transition-all">Contact LUMINA</a>
+            </div>
+        </div>
+    </main>
+
+    <footer class="border-t border-white/5 pt-16 pb-8 mt-16">
+        <div class="container mx-auto px-4 md:px-6">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-12 md:gap-8 mb-16">
+                <div class="space-y-6 text-left">
+                    <a href="index.html" class="flex items-center gap-3">
+                        <div class="w-10 h-10 bg-gradient-to-br from-primary-cyan to-primary-magenta rounded-xl flex items-center justify-center">
+                            <i data-lucide="sparkles" class="w-6 h-6 text-white"></i>
+                        </div>
+                        <span class="text-2xl font-black bg-gradient-to-r from-primary-cyan via-primary-magenta to-primary-gold bg-clip-text text-transparent tracking-tighter uppercase block">LUMINA</span>
+                    </a>
+                    <p class="text-gray-500 text-[10px] font-black uppercase tracking-widest leading-relaxed">
+                        Redefining the architecture of fashion through neural networks and master craftsmanship. Join the elite community of designers and collectors.
+                    </p>
+                </div>
+                <div class="space-y-8 text-left">
+                    <h4 class="text-[10px] font-black uppercase tracking-[0.3em] text-white">Explore Ecosystem</h4>
+                    <ul class="space-y-4">
+                        <li><a href="ai-studio.html" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">AI Creative Studio</a></li>
+                        <li><a href="index.html#designer-products-grid" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">Elite Designers</a></li>
+                        <li><a href="designer-portal.html" class="text-sm font-bold text-gray-500 hover:text-primary-magenta transition-colors">Designer Portal</a></li>
+                        <li><a href="contact.html" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">Contact LUMINA</a></li>
+                    </ul>
+                </div>
+                <div class="space-y-8 text-left">
+                    <h4 class="text-[10px] font-black uppercase tracking-[0.3em] text-white">Direct Collaboration</h4>
+                    <ul class="space-y-4">
+                        <li class="group">
+                            <a href="mailto:mohanad.mohamed.24136@gmail.com" class="flex items-center gap-3 text-[11px] font-bold text-gray-500 hover:text-primary-cyan transition-all">
+                                <div class="w-8 h-8 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center group-hover:border-primary-cyan/30 transition-all">
+                                    <i data-lucide="mail" class="w-3.5 h-3.5 text-primary-cyan"></i>
+                                </div>
+                                <span class="truncate">mohanad.mohamed.24136@gmail.com</span>
+                            </a>
+                        </li>
+                        <li class="group">
+                            <a href="https://wa.me/201040777944" target="_blank" class="flex items-center gap-3 text-[11px] font-bold text-gray-500 hover:text-primary-magenta transition-all">
+                                <div class="w-8 h-8 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center group-hover:border-primary-magenta/30 transition-all">
+                                    <i data-lucide="phone" class="w-3.5 h-3.5 text-primary-magenta"></i>
+                                </div>
+                                <span>+20 104 077 7944</span>
+                            </a>
+                        </li>
+                        <li class="group">
+                            <a href="logistics.html" class="flex items-center gap-3 text-[11px] font-bold text-gray-500 hover:text-primary-gold transition-all">
+                                <div class="w-8 h-8 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center group-hover:border-primary-gold/30 transition-all">
+                                    <i data-lucide="package" class="w-3.5 h-3.5 text-primary-gold"></i>
+                                </div>
+                                <span>Logistics Protocol</span>
+                            </a>
+                        </li>
+                        <li class="group">
+                            <a href="returns.html" class="flex items-center gap-3 text-[11px] font-bold text-gray-500 hover:text-white transition-all">
+                                <div class="w-8 h-8 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center group-hover:border-white/20 transition-all">
+                                    <i data-lucide="ruler" class="w-3.5 h-3.5 text-gray-400"></i>
+                                </div>
+                                <span>Returns &amp; Sizing</span>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+                <div class="space-y-8 text-left">
+                    <h4 class="text-[10px] font-black uppercase tracking-[0.3em] text-white">Neural Briefing</h4>
+                    <p class="text-gray-500 text-[10px] font-black uppercase tracking-widest leading-relaxed">Subscribe for exclusive collection drops.</p>
+                    <div class="relative group/mail">
+                        <input type="email" placeholder="NEURAL ADDRESS"
+                            class="w-full bg-white/5 border border-white/5 rounded-2xl py-4 px-6 text-[10px] font-black uppercase tracking-widest placeholder:text-white/10 focus:bg-white/10 outline-none transition-all">
+                        <button class="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 bg-white text-black rounded-xl flex items-center justify-center hover:bg-primary-cyan transition-colors">
+                            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="pt-12 border-t border-white/5 flex flex-col md:flex-row justify-between items-center gap-8">
+                <p class="text-gray-600 text-[10px] font-black uppercase tracking-[0.3em]">
+                    &copy; 2026 LUMINA FUTURE OF FASHION ARCHITECTURE. ALL RIGHTS RESERVED.
+                </p>
+                <div class="flex flex-wrap justify-center gap-6 md:gap-10 text-[10px] font-black uppercase tracking-widest text-gray-600">
+                    <a href="contact.html" class="hover:text-white transition-colors">Contact</a>
+                    <a href="privacy.html" class="hover:text-white transition-colors">Privacy Protocol</a>
+                    <a href="terms.html" class="hover:text-white transition-colors">Terms of Service</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script src="assets/js/script.js"></script>
+    <script>
+        if (window.lucide) { lucide.createIcons(); }
+    </script>
+</body>
+</html>

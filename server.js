@@ -19,6 +19,14 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 app.disable('x-powered-by');
 
+// The host terminates TLS and forwards the request over plain HTTP, so the real
+// scheme only arrives in X-Forwarded-Proto. Trusting exactly one hop makes
+// req.protocol report https there, which is what every absolute link the app
+// builds depends on: the verification mail, the password reset mail and the
+// Stripe return URLs were all being written as http. With no proxy in front
+// (local runs) nothing changes, because no such header is sent.
+app.set('trust proxy', 1);
+
 // Middleware
 // Same-origin by default: the pages and the API are served from one host. Set
 // ALLOWED_ORIGINS to a comma-separated list only if a separate frontend calls it.
@@ -61,14 +69,18 @@ app.use('/uploads', express.static(path.join(__dirname, 'backend/uploads'), {
 // API Routes
 app.use('/api', apiRoutes);
 
-// Fallback for HTML files
+// An API path that no route matched answers in JSON for every method. Only GET
+// used to be handled, so a POST to an unknown path fell through to Express and
+// returned an HTML error page to a fetch() caller.
+app.all('/api/*', (req, res) => {
+    res.status(404).json({ error: 'API route not found' });
+});
+
+// Anything that is not a real file is a missing page. This used to answer 200
+// with the home page, so a dead link or a typo looked like a working page to a
+// visitor, a crawler and a link checker alike.
 app.get('*', (req, res) => {
-    // If it's an API request that wasn't handled, return 404
-    if (req.path.startsWith('/api')) {
-        return res.status(404).json({ error: 'API route not found' });
-    }
-    // Otherwise serve index.html or the requested file if it exists
-    res.sendFile(path.join(__dirname, 'LUMINA', 'index.html'));
+    res.status(404).sendFile(path.join(__dirname, 'LUMINA', '404.html'));
 });
 
 // Error Handling Middleware
