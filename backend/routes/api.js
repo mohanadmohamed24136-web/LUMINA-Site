@@ -53,6 +53,13 @@ const TAX_RATE = 0.10;
 // test payment: the order is stored, stock moves, the receipt and the designer
 // alert go out, and no money is taken because no payment provider is called.
 const SIMULATED_PAYMENT = /^(1|true|on|yes)$/i.test(String(process.env.SIMULATED_PAYMENT || '').trim());
+// What makes an order a test payment. The flag is the record written from now on,
+// but orders placed through the simulated checkout before that column existed carry
+// only the text marker the old checkout sent ("Direct Protocol (Simulated)"), so the
+// text counts too. This is the single definition every admin figure uses; without it
+// those older orders read as real money.
+const SIMULATED_ORDER_SQL = "(payment_simulated = 1 OR LOWER(COALESCE(payment_method, '')) LIKE '%simulated%')";
+const isSimulatedOrder = (order) => Number(order && order.payment_simulated) === 1 || /simulated/i.test(String((order && order.payment_method) || ''));
 const SIMULATED_PAYMENT_METHOD = 'Simulated Test Payment';
 if (SIMULATED_PAYMENT) {
     console.warn('SIMULATED_PAYMENT is ON: checkout completes orders as test payments. No money is taken and every simulated order is marked as such in the database, the mails and both portals. Turn it off before taking real payments.');
@@ -428,11 +435,11 @@ router.get('/admin/stats', async (req, res) => {
         // simulated test payment is confirmed like a real one, so it is excluded by
         // the marker and reported on its own instead of inflating the total.
         const PAID_ORDER_SQL = "status IN ('confirmed', 'shipped', 'delivered')";
-        const REAL_PAID_SQL = `${PAID_ORDER_SQL} AND payment_simulated = 0`;
+        const REAL_PAID_SQL = `${PAID_ORDER_SQL} AND NOT ${SIMULATED_ORDER_SQL}`;
         const [[{ revenue }]] = await connection.execute(`SELECT IFNULL(SUM(total_amount), 0) as revenue FROM orders WHERE ${REAL_PAID_SQL}`);
-        const [[{ simulatedRevenue }]] = await connection.execute(`SELECT IFNULL(SUM(total_amount), 0) as simulatedRevenue FROM orders WHERE ${PAID_ORDER_SQL} AND payment_simulated = 1`);
+        const [[{ simulatedRevenue }]] = await connection.execute(`SELECT IFNULL(SUM(total_amount), 0) as simulatedRevenue FROM orders WHERE ${PAID_ORDER_SQL} AND ${SIMULATED_ORDER_SQL}`);
         const [[{ orders }]] = await connection.execute('SELECT COUNT(*) as orders FROM orders');
-        const [[{ simulatedOrders }]] = await connection.execute('SELECT COUNT(*) as simulatedOrders FROM orders WHERE payment_simulated = 1');
+        const [[{ simulatedOrders }]] = await connection.execute(`SELECT COUNT(*) as simulatedOrders FROM orders WHERE ${SIMULATED_ORDER_SQL}`);
         const [[{ designers }]] = await connection.execute('SELECT COUNT(*) as designers FROM users WHERE role = "designer"');
         const [[{ pending }]] = await connection.execute('SELECT COUNT(*) as pending FROM products WHERE status = "pending"');
         const [monthlyRev] = await connection.execute(`SELECT DATE_FORMAT(created_at, '%b') as month, SUM(total_amount) as total FROM orders WHERE ${REAL_PAID_SQL} AND created_at >= DATE_SUB(NOW(), INTERVAL 6 MONTH) GROUP BY month ORDER BY MIN(created_at)`);
@@ -526,6 +533,11 @@ router.get('/admin/orders', async (req, res) => {
     try {
         connection = await pool.getConnection();
         const [orders] = await connection.execute('SELECT * FROM orders ORDER BY id DESC');
+        // One answer for the console: an order from the simulated checkout is a test
+        // payment whether it carries the flag or only the older text marker.
+        for (let order of orders) {
+            order.payment_simulated = isSimulatedOrder(order) ? 1 : 0;
+        }
         for (let order of orders) {
             const [items] = await connection.execute('SELECT * FROM order_items WHERE order_id = ?', [order.id]);
             order.items = items;
@@ -611,6 +623,49 @@ router.get('/admin/users', async (req, res) => {
     }
 });
 
+// Mark an account verified. This is the support action for a signup whose
+// verification mail never arrived: it flips isVerified and clears the unused
+// token, and nothing else. No password reset, no session, no impersonation, and
+// the account still signs in with its own password.
+router.put('/admin/users/:id/verify', async (req, res) => {
+    let connection;
+    try {
+        const { id } = req.params;
+        connection = await pool.getConnection();
+        const [users] = await connection.execute('SELECT id, username, email, role, isVerified FROM users WHERE id = ?', [id]);
+        if (users.length === 0) return res.status(404).json({ error: 'User not found' });
+
+        const user = users[0];
+        if (user.role === 'admin') {
+            return res.status(400).json({ error: 'Admin accounts are verified by their own sign-in; this action is for customer and designer accounts.' });
+        }
+        if (user.isVerified) {
+            return res.json({ success: true, id: user.id, email: user.email, isVerified: true, alreadyVerified: true });
+        }
+
+        // The unused token goes with it, so an old verification link stops working
+        // once an admin has done this by hand.
+        await connection.execute('UPDATE users SET isVerified = 1, verificationToken = NULL WHERE id = ?', [id]);
+
+        // Audit trail. The notifications table is what the admin log view reads, so
+        // the record says who did it, to whom, and when.
+        await connection.execute(
+            'INSERT INTO notifications (user_email, designer_email, product_img, product_name, message, status) VALUES (?, ?, ?, ?, ?, ?)',
+            [user.email, req.user.email, null, 'Account verification',
+             `Admin ${req.user.email} marked ${user.email} (${user.username}) verified at ${new Date().toISOString()}`,
+             'unread']
+        );
+
+        console.log(`Admin ${req.user.email} marked ${user.email} verified`);
+        res.json({ success: true, id: user.id, email: user.email, isVerified: true });
+    } catch (err) {
+        console.error('Verify User Error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 router.delete('/admin/users/:id', async (req, res) => {
     let connection;
     try {
@@ -665,10 +720,10 @@ router.get('/admin/finance', async (req, res) => {
         // not money: the totals count only real transactions, and the simulated
         // amount is reported on its own so it is visible without being revenue.
         const [[stats]] = await connection.execute(`SELECT
-            IFNULL(SUM(CASE WHEN payment_simulated = 1 THEN 0 ELSE amount END), 0) as total_revenue,
-            IFNULL(SUM(CASE WHEN payment_simulated = 1 THEN 0 ELSE 1 END), 0) as total_transactions,
-            IFNULL(SUM(CASE WHEN payment_simulated = 1 THEN amount ELSE 0 END), 0) as simulated_total,
-            IFNULL(SUM(CASE WHEN payment_simulated = 1 THEN 1 ELSE 0 END), 0) as simulated_transactions
+            IFNULL(SUM(CASE WHEN ${SIMULATED_ORDER_SQL} THEN 0 ELSE amount END), 0) as total_revenue,
+            IFNULL(SUM(CASE WHEN ${SIMULATED_ORDER_SQL} THEN 0 ELSE 1 END), 0) as total_transactions,
+            IFNULL(SUM(CASE WHEN ${SIMULATED_ORDER_SQL} THEN amount ELSE 0 END), 0) as simulated_total,
+            IFNULL(SUM(CASE WHEN ${SIMULATED_ORDER_SQL} THEN 1 ELSE 0 END), 0) as simulated_transactions
             FROM transactions`);
         res.json({ transactions, stats });
     } catch (err) {
@@ -2428,6 +2483,9 @@ router.get('/orders/:email', async (req, res) => {
         for (const order of orders) {
             const [items] = await connection.execute('SELECT * FROM order_items WHERE order_id = ?', [order.id]);
             fullOrders.push({
+                // Same classification as the admin figures, so a customer sees the
+                // same "test payment" label the console shows for their order.
+                payment_simulated: isSimulatedOrder(order) ? 1 : 0,
                 ...order,
                 items: items.map(item => ({
                     ...item,

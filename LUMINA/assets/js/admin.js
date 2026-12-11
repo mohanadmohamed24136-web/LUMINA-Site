@@ -1042,13 +1042,34 @@
                     '<td>' + (u.verified ? pill('approved', 'Verified') : pill('pending', 'Unverified')) + '</td>' +
                     '<td class="adm-num">' + num(u.orders) + '</td>' +
                     '<td class="adm-num">' + money(u.spend) + '</td>' +
-                    '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm adm-btn--danger adm-btn--icon" data-delete-user="' + esc(u.id) + '" title="Delete account">' + icon('trash') + '</button></div></td>' +
+                    '<td><div class="adm-actions">' +
+                    (u.verified ? '' : '<button class="adm-btn adm-btn--sm adm-btn--icon" data-verify-user="' + esc(u.id) + '" title="Mark verified">' + icon('shield') + '</button>') +
+                    '<button class="adm-btn adm-btn--sm adm-btn--danger adm-btn--icon" data-delete-user="' + esc(u.id) + '" title="Delete account">' + icon('trash') + '</button></div></td>' +
                     '</tr>';
             }).join(''),
             usersList().length ? emptyState('No accounts match', 'Try a different search.')
                 : emptyState('No accounts yet', 'Customers and designers appear here when they sign up.'));
         html += pager('customers', page.page, page.pages, page.total, f.size);
         host.innerHTML = html + '</div>';
+    }
+
+    // Marks an account verified when its verification mail never arrived. It flips
+    // the flag only: no password reset, no sign-in on the account's behalf. The
+    // backend records which admin did it.
+    function verifyUser(userId) {
+        var user = customerStats().filter(function (u) { return String(u.id) === String(userId); })[0];
+        confirmDialog({
+            title: 'Mark this account verified?',
+            body: '<p><strong>' + esc(user ? user.name : '#' + userId) + '</strong> (' + esc(user ? user.email : '') + ') will be able to sign in with its own password.</p>' +
+                '<p style="margin-top:8px">This only flips the verified flag. It does not reset the password and does not sign anyone in. Use it when the verification email never arrived.</p>',
+            confirmLabel: 'Mark verified',
+            busyLabel: 'Marking…',
+            onConfirm: function () {
+                return request('/admin/users/' + userId + '/verify', { method: 'PUT' })
+                    .then(function () { toast('Account marked verified'); return refreshData(['users', 'stats']); })
+                    .then(function () { render(state.view); });
+            }
+        });
     }
 
     function deleteUser(userId) {
@@ -1273,7 +1294,7 @@
 
     function bindEvents() {
         document.addEventListener('click', function (event) {
-            var target = event.target.closest('[data-view], [data-goto], [data-page], [data-order], [data-rename], [data-product-status], [data-delete-product], [data-designer], [data-delete-user], [data-delete-feedback], [data-action], [data-retry]');
+            var target = event.target.closest('[data-view], [data-goto], [data-page], [data-order], [data-rename], [data-product-status], [data-delete-product], [data-designer], [data-delete-user], [data-verify-user], [data-delete-feedback], [data-action], [data-retry]');
             if (!target) return;
 
             if (target.hasAttribute('data-view')) { navigate(target.getAttribute('data-view')); return; }
@@ -1297,6 +1318,7 @@
             if (target.hasAttribute('data-delete-product')) { deleteProduct(target.getAttribute('data-delete-product')); return; }
             if (target.hasAttribute('data-designer')) { openDesignerDrawer(target.getAttribute('data-designer')); return; }
             if (target.hasAttribute('data-delete-user')) { deleteUser(target.getAttribute('data-delete-user')); return; }
+            if (target.hasAttribute('data-verify-user')) { verifyUser(target.getAttribute('data-verify-user')); return; }
             if (target.hasAttribute('data-delete-feedback')) { deleteFeedback(target.getAttribute('data-delete-feedback')); return; }
             if (target.getAttribute('data-action') === 'read-notifications') {
                 request('/admin/notifications/read', { method: 'POST' })
