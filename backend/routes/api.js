@@ -1460,6 +1460,85 @@ router.post('/products', requireAuth, uploadMiddleware, async (req, res) => {
     }
 });
 
+// --- AI IMAGE GENERATION ---
+// Cloudflare Workers AI on its free tier, called from the server so the token
+// never reaches the browser. The free allowance is about 10,000 neurons a day,
+// which is roughly 58 images at 1024px. Without both env values the route says
+// so and the studio falls back to the free endpoint it used before.
+const CF_ACCOUNT_ID = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
+const CF_AI_TOKEN = (process.env.CLOUDFLARE_AI_TOKEN || '').trim();
+const CF_IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
+
+router.get('/ai/generate/status', (req, res) => {
+    res.json({ configured: Boolean(CF_ACCOUNT_ID && CF_AI_TOKEN) });
+});
+
+router.post('/ai/generate', requireAuth, async (req, res) => {
+    if (!CF_ACCOUNT_ID || !CF_AI_TOKEN) {
+        return res.status(503).json({
+            error: 'Cloudflare image generation is not configured.',
+            code: 'not_configured'
+        });
+    }
+
+    const description = String(req.body.prompt || '').trim();
+    if (!description) {
+        return res.status(400).json({ error: 'A description is required' });
+    }
+    if (description.length > 500) {
+        return res.status(400).json({ error: 'Keep the description under 500 characters' });
+    }
+
+    // The studio composes the prompt (its description plus the shot type it was
+    // given); this route only checks the size and passes it through. Nothing about
+    // the prompt is written to the log.
+    const prompt = description;
+
+    try {
+        const response = await fetch(
+            `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/ai/run/${CF_IMAGE_MODEL}`,
+            {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${CF_AI_TOKEN}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ prompt, steps: 4 })
+            }
+        );
+
+        if (response.status === 429) {
+            return res.status(429).json({
+                error: 'The free daily image limit has been reached. It resets at midnight UTC.',
+                code: 'daily_limit'
+            });
+        }
+
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data || data.success === false) {
+            // Only the status and the error code are logged, never the prompt.
+            const errorCode = data && data.errors && data.errors[0] ? data.errors[0].code : 'no detail';
+            console.error('Cloudflare AI error:', response.status, errorCode);
+            return res.status(502).json({
+                error: 'The image service could not generate this design.',
+                code: 'upstream_error'
+            });
+        }
+
+        const base64 = data.result && data.result.image;
+        if (!base64) {
+            console.error('Cloudflare AI returned no image');
+            return res.status(502).json({ error: 'The image service returned no image.', code: 'upstream_error' });
+        }
+
+        // A data URL, so the page can show it without a second request.
+        res.json({ image: `data:image/jpeg;base64,${base64}`, model: CF_IMAGE_MODEL });
+    } catch (err) {
+        console.error('Cloudflare AI request failed:', err.message);
+        res.status(502).json({ error: 'The image service did not answer.', code: 'upstream_error' });
+    }
+});
+
 // --- AI PRODUCT ROUTES ---
 router.post('/ai/publish', requireAuth, async (req, res) => {
     let connection;

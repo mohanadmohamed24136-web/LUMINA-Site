@@ -143,10 +143,19 @@
                         <div class="space-y-3 md:space-y-4">
                             <p class="luxury-subtitle">Quick suggestions:</p>
                             <div class="flex flex-wrap gap-2">
-                                <button onclick="setPrompt('Cyberpunk streetwear jacket')" class="px-3 md:px-4 py-2 rounded-full text-[8px] md:text-[9px] font-black uppercase tracking-widest border border-white/5 hover:border-primary-cyan hover:bg-primary-cyan/10 transition-all glass">Cyberpunk streetwear</button>
-                                <button onclick="setPrompt('Elegant evening gown with neon accents')" class="px-3 md:px-4 py-2 rounded-full text-[8px] md:text-[9px] font-black uppercase tracking-widest border border-white/5 hover:border-primary-magenta hover:bg-primary-magenta/10 transition-all glass">Elegant gown</button>
-                                <button onclick="setPrompt('Minimalist futuristic dress')" class="px-3 md:px-4 py-2 rounded-full text-[8px] md:text-[9px] font-black uppercase tracking-widest border border-white/5 hover:border-primary-gold hover:bg-primary-gold/10 transition-all glass">Minimalist dress</button>
+                                <button onclick="setPrompt('a red pair of shorts')" class="px-3 md:px-4 py-2 rounded-full text-[8px] md:text-[9px] font-black uppercase tracking-widest border border-white/5 hover:border-primary-cyan hover:bg-primary-cyan/10 transition-all glass">Red shorts</button>
+                                <button onclick="setPrompt('a black oversized t-shirt')" class="px-3 md:px-4 py-2 rounded-full text-[8px] md:text-[9px] font-black uppercase tracking-widest border border-white/5 hover:border-primary-magenta hover:bg-primary-magenta/10 transition-all glass">Oversized t-shirt</button>
+                                <button onclick="setPrompt('wide-leg linen trousers')" class="px-3 md:px-4 py-2 rounded-full text-[8px] md:text-[9px] font-black uppercase tracking-widest border border-white/5 hover:border-primary-gold hover:bg-primary-gold/10 transition-all glass">Linen trousers</button>
                             </div>
+                        </div>
+
+                        <div class="space-y-2 md:space-y-3">
+                            <p class="luxury-subtitle">How it is shown:</p>
+                            <select id="input-shot-type" class="premium-select w-full bg-white/5 border border-white/5 rounded-xl py-3 px-4 text-xs md:text-sm font-bold focus:bg-white/10 outline-none transition-all appearance-none cursor-pointer">
+                                <option value="flatlay" selected>Flat lay on a plain background</option>
+                                <option value="mannequin">On a mannequin</option>
+                                <option value="model">On a model</option>
+                            </select>
                         </div>
 
                         <button onclick="simulateGenerate()" id="generate-btn" 
@@ -393,19 +402,39 @@
         // click inside that window can only fail. Track when the next one is due.
         let nextGenAllowedAt = 0;
 
+        // The result of the last generation, so the tile buttons need no values
+        // baked into their onclick strings (a quote in a description used to break
+        // them).
+        let lastGeneration = null;
+
+        // The description is the whole subject. The shot type only says how the
+        // garment is shown, and the quality words stay short and free of any
+        // category: no model, dress or occasion is assumed.
+        const SHOT_SUFFIX = {
+            flatlay: 'flat lay product photograph on a plain white background, even lighting, whole garment visible',
+            mannequin: 'shown on a mannequin against a plain background, even lighting, whole garment visible',
+            model: 'worn by a model against a plain background, even lighting, whole garment visible'
+        };
+
+        function buildStudioPrompt(description) {
+            const shotEl = document.getElementById('input-shot-type');
+            const shot = shotEl && SHOT_SUFFIX[shotEl.value] ? shotEl.value : 'flatlay';
+            return `${description}, ${SHOT_SUFFIX[shot]}`;
+        }
+
         function onGenLoaded(i) {
             const l = document.getElementById('loader-' + i);
             if (l) l.style.display = 'none';
             showToast(currentLang === 'ar' ? 'تم توليد التصميم' : 'Design generated');
         }
 
-        function showGenError(i) {
+        function showGenError(i, message) {
             const loader = document.getElementById('loader-' + i);
             if (!loader) return;
             const head = currentLang === 'ar' ? 'فشل التوليد' : 'Generation failed';
-            const why = currentLang === 'ar'
+            const why = message || (currentLang === 'ar'
                 ? 'الخدمة المجانية: صورة واحدة كل 45 ثانية'
-                : 'Free tier: 1 image / 45s';
+                : 'Free tier: 1 image / 45s');
             loader.style.display = 'flex';
             loader.innerHTML = '<p class="text-[8px] font-black uppercase text-red-400 text-center px-6">'
                 + head + '<br><span class="text-gray-500">' + why + '</span></p>';
@@ -476,63 +505,40 @@
             // Scroll to results area so user sees the loading
             document.getElementById('results-area').scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-            setTimeout(() => {
+            setTimeout(async () => {
                 clearInterval(stepInterval);
                 if (loading) loading.classList.add('hidden');
                 if (grid) grid.classList.remove('hidden');
                 if (btn) btn.disabled = false;
                 
                 const displayTitle = prompt.toUpperCase();
-                
-                let imagesHtml = "";
-                // 'sana' is the only model image.pollinations.ai still serves, and the
-                // free tier returns one image per 45s per IP. Asking for four variants
-                // at once made three of them fail on every click.
-                const VARIANTS = 1;
-                const MODEL = 'sana';
-                
-                for(let i=0; i<VARIANTS; i++) {
-                    const randomSeed = Date.now() + Math.floor(Math.random() * 999999999) + i;
-                    
-                    // The description leads the prompt and the generic style words follow it,
-                    // so what he typed is what dominates the request. enhance is off because
-                    // the endpoint rewrites the whole prompt through its own model when it is
-                    // on, which is what pulled the result away from the description.
-                    const aiPrompt = `${prompt}, fashion photography, professional model, editorial, high detail`;
-                    const encodedPrompt = encodeURIComponent(aiPrompt);
-                    
-                    const url = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=800&height=1000&seed=${randomSeed}&model=${MODEL}&nologo=true&enhance=false&cache=false`;
+                lastGeneration = { title: displayTitle, prompt: prompt, url: null };
 
-                    imagesHtml += `
-                    <div class="group relative rounded-[2rem] md:rounded-[3rem] overflow-hidden glass border border-white/5 hover:border-primary-cyan/50 transition-all duration-700 animate-fade-in" style="animation-delay: ${i * 0.1}s">
+                if (grid) {
+                    grid.innerHTML = `
+                    <div class="group relative rounded-[2rem] md:rounded-[3rem] overflow-hidden glass border border-white/5 hover:border-primary-cyan/50 transition-all duration-700 animate-fade-in">
                         <div class="aspect-[4/5] overflow-hidden relative bg-white/5">
-                            <div class="absolute inset-0 flex items-center justify-center" id="loader-${i}">
+                            <div class="absolute inset-0 flex items-center justify-center" id="loader-0">
                                 <div class="w-8 h-8 border-2 border-primary-cyan border-t-transparent rounded-full animate-spin"></div>
                             </div>
-                            
-                            <img src="${url}" 
-                                 onload="onGenLoaded(${i})"
-                                 onerror="showGenError(${i})"
+                            <img id="gen-img" alt="${escapeHtml(displayTitle)}"
                                  class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-1000"
-                                 alt="${displayTitle} - Variant ${i+1}"
                                  decoding="async">
-                            
                             <div class="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent opacity-60"></div>
-                            
                             <div class="absolute bottom-4 md:bottom-8 left-4 md:left-8 right-4 md:right-8 space-y-2 md:space-y-4 translate-y-4 group-hover:translate-y-0 transition-transform duration-500">
                                 <div class="flex items-center justify-between">
-                                    <div>
-                                        <p class="text-[8px] md:text-[10px] font-black uppercase tracking-[0.2em] text-primary-cyan">Variant ${i + 1} | Model: ${MODEL}</p>
-                                        <h3 class="text-sm md:text-xl font-black tracking-tighter uppercase truncate max-w-[120px] md:max-w-none">${displayTitle}</h3>
+                                    <div class="min-w-0">
+                                        <p class="text-[8px] md:text-[10px] font-black uppercase tracking-[0.2em] text-primary-cyan" id="gen-source">Generating</p>
+                                        <h3 class="text-sm md:text-xl font-black tracking-tighter uppercase truncate max-w-[120px] md:max-w-none">${escapeHtml(displayTitle)}</h3>
                                     </div>
-                                    <button onclick="window.open('${url}')" class="w-8 h-8 md:w-12 md:h-12 glass rounded-full flex items-center justify-center hover:bg-primary-cyan hover:text-black transition-all">
+                                    <button onclick="openGenerationImage()" class="w-8 h-8 md:w-12 md:h-12 glass rounded-full flex items-center justify-center hover:bg-primary-cyan hover:text-black transition-all">
                                         <i data-lucide="download" class="w-4 h-4 md:w-5 md:h-5"></i>
                                     </button>
                                 </div>
                                 <div class="flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-500">
                                     <div class="flex gap-2">
-                                        <button onclick="publishDesign('${url}', '${displayTitle}')" class="flex-1 bg-white text-black py-2 md:py-3 rounded-lg md:rounded-xl font-black text-[8px] md:text-[10px] uppercase tracking-widest hover:bg-primary-cyan transition-colors">Publish</button>
-                                        <button onclick="openDesignerSelection('${url}', '${displayTitle}')" class="flex-1 glass text-white py-2 md:py-3 rounded-lg md:rounded-xl font-black text-[8px] md:text-[10px] uppercase tracking-widest hover:bg-primary-magenta transition-colors border-white/10">Contact Designer</button>
+                                        <button onclick="publishDesign()" class="flex-1 bg-white text-black py-2 md:py-3 rounded-lg md:rounded-xl font-black text-[8px] md:text-[10px] uppercase tracking-widest hover:bg-primary-cyan transition-colors">Publish</button>
+                                        <button onclick="openDesignerSelection()" class="flex-1 glass text-white py-2 md:py-3 rounded-lg md:rounded-xl font-black text-[8px] md:text-[10px] uppercase tracking-widest hover:bg-primary-magenta transition-colors border-white/10">Contact Designer</button>
                                     </div>
                                     <button class="w-full glass py-2 rounded-lg flex items-center justify-center hover:bg-white/5 transition-all">
                                         <i data-lucide="heart" class="w-4 h-4 text-white"></i>
@@ -541,16 +547,71 @@
                             </div>
                         </div>
                     </div>`;
-                }
-                
-                if (grid) {
-                    grid.innerHTML = imagesHtml;
                     if (window.lucide) lucide.createIcons();
                 }
-            }, 3000);
+
+                await loadGenerationImage(prompt);
+            }, 1200);
         }
 
-        async function publishDesign(url, title) {
+        // Ask our own server for the image. It calls Cloudflare Workers AI with a
+        // token the browser never sees. Without the two env values it answers
+        // not_configured and the studio falls back to the free endpoint it used
+        // before, saying so in one line.
+        async function loadGenerationImage(prompt) {
+            const img = document.getElementById('gen-img');
+            const sourceEl = document.getElementById('gen-source');
+            const composedPrompt = buildStudioPrompt(prompt);
+            let url = null;
+            let sourceLabel = 'Cloudflare Workers AI';
+            let note = '';
+
+            try {
+                const response = await fetch(`${API_BASE}/ai/generate`, {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ prompt: composedPrompt })
+                });
+                const data = await response.json().catch(() => ({}));
+
+                if (response.ok && data.image) {
+                    url = data.image;
+                } else if (data.code === 'daily_limit') {
+                    if (sourceEl) sourceEl.textContent = 'Daily limit reached';
+                    showGenError(0, 'The free daily image limit has been reached. It resets at midnight UTC.');
+                    return;
+                } else if (data.code === 'not_configured') {
+                    note = 'Cloudflare generation is not set up yet, so the free fallback is being used.';
+                } else if (data.error) {
+                    note = data.error + ' The free fallback is being used.';
+                }
+            } catch (err) {
+                console.error('Generation request failed:', err);
+                note = 'The image service did not answer, so the free fallback is being used.';
+            }
+
+            if (!url) {
+                // The free endpoint this studio used before: one image per 45s per IP.
+                url = `https://image.pollinations.ai/prompt/${encodeURIComponent(composedPrompt)}?width=800&height=1000&seed=${Date.now()}&model=sana&nologo=true&enhance=false&cache=false`;
+                sourceLabel = 'Free fallback';
+            }
+
+            if (sourceEl) sourceEl.textContent = sourceLabel;
+            if (note) showToast(note, 'info');
+            if (img) {
+                img.onload = () => onGenLoaded(0);
+                img.onerror = () => showGenError(0);
+                img.src = url;
+            }
+            if (lastGeneration) lastGeneration.url = url;
+        }
+
+        function openGenerationImage() {
+            if (lastGeneration && lastGeneration.url) window.open(lastGeneration.url);
+        }
+
+        async function publishDesign() {
             // The server reads the owner from the session cookie; the page only
             // checks that someone is probably signed in.
             if (!getCookie('lumina_session_hint')) {
@@ -558,8 +619,24 @@
                 return;
             }
 
+            const url = lastGeneration && lastGeneration.url;
+            const title = lastGeneration && lastGeneration.title;
+            if (!url || !title) {
+                showToast('Generate a design first.', 'error');
+                return;
+            }
+
             const description = document.getElementById('prompt-input').value.trim();
-            const price = (Math.random() * (500 - 100) + 100).toFixed(2); // Random price between 100 and 500
+
+            // The price is the designer's to set. It used to be a random number
+            // between 100 and 500, which published listings at prices nobody chose.
+            const entered = window.prompt('Price for this design in USD', '');
+            if (entered === null) return;
+            const price = Number(entered);
+            if (!Number.isFinite(price) || price <= 0) {
+                showToast('Enter a price greater than zero.', 'error');
+                return;
+            }
 
             try {
                 const response = await fetch(`${API_BASE}/ai/publish`, {
@@ -568,7 +645,7 @@
                     body: JSON.stringify({
                         name: title,
                         architect: 'LUMINA AI',
-                        price: price,
+                        price: price.toFixed(2),
                         img: url,
                         description: description
                     })
@@ -590,9 +667,13 @@
         let selectedAIImage = '';
         let selectedAITitle = '';
 
-        function openDesignerSelection(url, title) {
-            selectedAIImage = url;
-            selectedAITitle = title;
+        function openDesignerSelection() {
+            if (!lastGeneration || !lastGeneration.url) {
+                showToast('Generate a design first.', 'error');
+                return;
+            }
+            selectedAIImage = lastGeneration.url;
+            selectedAITitle = lastGeneration.title;
             document.getElementById('designer-modal').classList.remove('hidden');
             fetchDesignersForSelection();
         }
