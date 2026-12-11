@@ -324,7 +324,7 @@ function renderDesignerSpotlightGrid(grid, designers) {
             <div class="mt-10 pt-8 border-t border-white/5 flex justify-between w-full px-4 relative z-10">
                 <div class="text-center flex-1">
                     <span class="block text-2xl font-black text-white">${d.asset_count || 0}</span>
-                    <span class="text-[9px] text-gray-500 uppercase tracking-widest font-black">Pieces</span>
+                    <span class="text-[9px] text-gray-500 uppercase tracking-widest font-black">${Number(d.asset_count || 0) === 1 ? 'Piece' : 'Pieces'}</span>
                 </div>
                 ${d.rating ? `<div class="text-center flex-1 border-l border-white/5">
                     <span class="block text-2xl font-black text-white">${d.rating}</span>
@@ -2878,6 +2878,38 @@ async function deleteProduct(id) {
         }
     } catch (err) {
         console.error('Delete Error:', err);
+    }
+}
+
+// The home page used to print invented numbers (50K+ designers, 120K syntheses,
+// 98% precision). These are the counts the site actually has.
+document.addEventListener('DOMContentLoaded', function () { populateStoreStats(); });
+
+async function populateStoreStats() {
+    const designersEl = document.getElementById('stat-designers');
+    const piecesEl = document.getElementById('stat-pieces');
+    if (!designersEl && !piecesEl) return;
+    try {
+        const [designersRes, productsRes] = await Promise.all([
+            fetch(`${API_BASE}/designers`),
+            fetch(`${API_BASE}/products`)
+        ]);
+        const designers = designersRes.ok ? await designersRes.json() : [];
+        const products = productsRes.ok ? await productsRes.json() : [];
+        if (designersEl && Array.isArray(designers)) {
+            designersEl.textContent = String(designers.length);
+            const label = document.getElementById('stat-designers-label');
+            if (label) label.textContent = designers.length === 1 ? 'Designer' : 'Designers';
+        }
+        if (piecesEl && Array.isArray(products)) {
+            piecesEl.textContent = String(products.length);
+            const label = document.getElementById('stat-pieces-label');
+            if (label) label.textContent = products.length === 1 ? 'Piece' : 'Pieces';
+        }
+    } catch (err) {
+        console.error('Store stats error:', err);
+        if (designersEl) designersEl.textContent = '—';
+        if (piecesEl) piecesEl.textContent = '—';
     }
 }
 

@@ -164,7 +164,7 @@
                             <div class="flex justify-between w-full gap-4">
                                 <div class="flex flex-col items-center">
                                     <span id="designer-asset-count" class="text-xl font-black text-white">0</span>
-                                    <span class="text-[8px] font-black uppercase tracking-widest text-gray-500">Pieces</span>
+                                    <span id="designer-asset-label" class="text-[8px] font-black uppercase tracking-widest text-gray-500">Pieces</span>
                                 </div>
                                 <div id="designer-rating-col" class="hidden flex-col items-center">
                                     <span id="designer-avg-rating" class="text-xl font-black text-white"></span>
@@ -1025,6 +1025,8 @@
                                     
                                     if (nameEl) nameEl.textContent = designer.username || designer.name || product.architect;
                                     if (assetCountEl) assetCountEl.textContent = designer.asset_count || 0;
+                                    const assetLabelEl = document.getElementById('designer-asset-label');
+                                    if (assetLabelEl) assetLabelEl.textContent = Number(designer.asset_count || 0) === 1 ? 'Piece' : 'Pieces';
                                     
                                     // Fetch all products to get average rating for this designer's items
                                     const allProductsRes = await fetch(`${API_BASE}/products`);
