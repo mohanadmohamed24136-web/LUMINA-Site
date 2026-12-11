@@ -1778,6 +1778,51 @@ router.patch('/products/:id/sell', requireAuth, async (req, res) => {
     }
 });
 
+// Rename a listing. The title is the only field this touches, and the rule is the
+// one delete uses: the piece's designer, or an admin. Titles were once stored with
+// the designer's street address appended ("<design> @ <address>"), so this is also
+// how a title that already carries one gets corrected without touching SQL.
+router.put('/products/:id', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        const { id } = req.params;
+        // One line, trimmed, 1 to 120 characters. Control characters and newlines are
+        // folded to spaces rather than rejected, so a pasted title still saves, and
+        // an all-whitespace name is refused instead of blanking the listing.
+        const raw = typeof req.body.name === 'string' ? req.body.name : '';
+        const name = raw.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!name) {
+            return res.status(400).json({ error: 'A product name is required', code: 'name_required' });
+        }
+        if (name.length > 120) {
+            return res.status(400).json({ error: 'A product name cannot be longer than 120 characters', code: 'name_too_long' });
+        }
+
+        connection = await pool.getConnection();
+        const [products] = await connection.execute('SELECT designerEmail FROM products WHERE id = ?', [id]);
+        if (products.length === 0) return res.status(404).json({ error: 'Product not found' });
+
+        const isAdmin = req.user.role === 'admin';
+        if (!isAdmin && products[0].designerEmail !== req.user.email) {
+            return res.status(403).json({ error: 'Unauthorized: you can only rename your own assets.' });
+        }
+
+        await connection.execute('UPDATE products SET name = ? WHERE id = ?', [name, id]);
+        const [rows] = await connection.execute('SELECT * FROM products WHERE id = ?', [id]);
+        const updated = rows[0];
+        // Same rule as the public list: the owner's address and phone stay private.
+        delete updated.designerEmail;
+        delete updated.phone;
+        console.log(`Product ${id} renamed by ${req.user.email}`);
+        res.json(updated);
+    } catch (err) {
+        console.error('Rename Product Error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 router.delete('/products/:id', requireAuth, async (req, res) => {
     let connection;
     try {
