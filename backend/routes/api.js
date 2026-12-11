@@ -6,6 +6,7 @@ const multer = require('multer');
 const { CloudinaryStorage } = require('multer-storage-cloudinary');
 const cloudinary = require('cloudinary').v2;
 const path = require('path');
+const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
 const nodemailer = require('nodemailer');
 const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -286,6 +287,15 @@ cloudinary.config({
     api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
+// The local upload directory is created at boot. A fresh clone has none, so every
+// photo and product upload used to fail with ENOENT and a 500.
+const UPLOADS_DIR = path.join(__dirname, '..', 'uploads');
+try {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+} catch (dirErr) {
+    console.error('Could not create the uploads directory:', dirErr.message);
+}
+
 let storage;
 if (process.env.CLOUDINARY_CLOUD_NAME) {
     storage = new CloudinaryStorage({
@@ -300,7 +310,7 @@ if (process.env.CLOUDINARY_CLOUD_NAME) {
 } else {
     storage = multer.diskStorage({
         destination: (req, file, cb) => {
-            cb(null, path.join(__dirname, '..', 'uploads'));
+            cb(null, UPLOADS_DIR);
         },
         filename: (req, file, cb) => {
             const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
@@ -1468,8 +1478,9 @@ router.post('/products', requireAuth, uploadMiddleware, async (req, res) => {
         });
 
     } catch (err) {
+        // The detail, which can include a filesystem path, is logged and not returned.
         console.error('Product Upload Critical Error:', err);
-        res.status(500).json({ error: 'Internal Server Error: ' + err.message });
+        res.status(500).json({ error: 'The upload could not be completed. Please try again.' });
     } finally {
         if (connection) connection.release();
     }
