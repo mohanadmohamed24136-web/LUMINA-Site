@@ -389,6 +389,28 @@
             document.getElementById('prompt-input').value = text;
         }
 
+        // The free image endpoint allows one image per 45s per IP, so a second
+        // click inside that window can only fail. Track when the next one is due.
+        let nextGenAllowedAt = 0;
+
+        function onGenLoaded(i) {
+            const l = document.getElementById('loader-' + i);
+            if (l) l.style.display = 'none';
+            showToast(currentLang === 'ar' ? 'تم توليد التصميم' : 'Design generated');
+        }
+
+        function showGenError(i) {
+            const loader = document.getElementById('loader-' + i);
+            if (!loader) return;
+            const head = currentLang === 'ar' ? 'فشل التوليد' : 'Generation failed';
+            const why = currentLang === 'ar'
+                ? 'الخدمة المجانية: صورة واحدة كل 45 ثانية'
+                : 'Free tier: 1 image / 45s';
+            loader.style.display = 'flex';
+            loader.innerHTML = '<p class="text-[8px] font-black uppercase text-red-400 text-center px-6">'
+                + head + '<br><span class="text-gray-500">' + why + '</span></p>';
+        }
+
         function simulateGenerate() {
             const promptInput = document.getElementById('prompt-input');
             const prompt = promptInput ? promptInput.value.trim() : "";
@@ -397,6 +419,15 @@
                 showToast(currentLang === 'ar' ? 'يرجى كتابة وصف أولاً' : 'Please enter a description first', 'error');
                 return;
             }
+
+            if (Date.now() < nextGenAllowedAt) {
+                const wait = Math.ceil((nextGenAllowedAt - Date.now()) / 1000);
+                showToast(currentLang === 'ar'
+                    ? 'انتظر ' + wait + ' ثانية'
+                    : 'One design every 45 seconds. Wait ' + wait + 's', 'error');
+                return;
+            }
+            nextGenAllowedAt = Date.now() + 45000;
 
             const grid = document.getElementById('results-grid');
             const loading = document.getElementById('loading-state');
@@ -451,23 +482,22 @@
                 if (grid) grid.classList.remove('hidden');
                 if (btn) btn.disabled = false;
                 
-                showToast(currentLang === 'ar' ? 'تم توليد التصاميم بنجاح' : 'Designs synthesized successfully');
-
                 const displayTitle = prompt.toUpperCase();
                 
                 let imagesHtml = "";
-                const models = ['flux', 'flux-realism', 'flux-anime', 'flux-3d', 'sdxl'];
+                // 'sana' is the only model image.pollinations.ai still serves, and the
+                // free tier returns one image per 45s per IP. Asking for four variants
+                // at once made three of them fail on every click.
+                const VARIANTS = 1;
+                const MODEL = 'sana';
                 
-                for(let i=0; i<4; i++) {
+                for(let i=0; i<VARIANTS; i++) {
                     const randomSeed = Date.now() + Math.floor(Math.random() * 999999999) + i;
-                    const model = models[Math.floor(Math.random() * models.length)];
                     
-                    // ENHANCED PROMPT FOR BETTER AI GENERATION!
-                    const aiPrompt = `fashion photography, professional model wearing ${prompt}, high detail, 8k, ultra realistic, editorial, stylish, --ar 4:5 --v 6`;
+                    const aiPrompt = `fashion photography, professional model wearing ${prompt}, high detail, 8k, ultra realistic, editorial, stylish`;
                     const encodedPrompt = encodeURIComponent(aiPrompt);
                     
-                    // USE POLLINATIONS AI WITH CORRECT PARAMETERS!
-                    const url = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=800&height=1000&seed=${randomSeed}&model=${model}&nologo=true&enhance=true&cache=false`;
+                    const url = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=800&height=1000&seed=${randomSeed}&model=${MODEL}&nologo=true&enhance=true&cache=false`;
 
                     imagesHtml += `
                     <div class="group relative rounded-[2rem] md:rounded-[3rem] overflow-hidden glass border border-white/5 hover:border-primary-cyan/50 transition-all duration-700 animate-fade-in" style="animation-delay: ${i * 0.1}s">
@@ -477,15 +507,10 @@
                             </div>
                             
                             <img src="${url}" 
-                                 onload="const l = document.getElementById('loader-${i}'); if(l) l.style.display='none'"
-                                 onerror="
-                                     // FALLBACK TO UNSPLASH IF AI FAILS
-                                     const fallbackIds = ['1551028719-00167b16eac5','1539109136881-3be0616acf4b','1445209392935-d15d5634a302','1515371478788-c6c1f63e78d2'];
-                                     this.src='https://images.unsplash.com/photo-' + fallbackIds[${i}] + '?auto=format&fit=crop&q=80&w=800&h=1000'; 
-                                     const l = document.getElementById('loader-${i}'); if(l) l.style.display='none'"
+                                 onload="onGenLoaded(${i})"
+                                 onerror="showGenError(${i})"
                                  class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-1000"
                                  alt="${displayTitle} - Variant ${i+1}"
-                                 loading="lazy"
                                  decoding="async">
                             
                             <div class="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent opacity-60"></div>
@@ -493,7 +518,7 @@
                             <div class="absolute bottom-4 md:bottom-8 left-4 md:left-8 right-4 md:right-8 space-y-2 md:space-y-4 translate-y-4 group-hover:translate-y-0 transition-transform duration-500">
                                 <div class="flex items-center justify-between">
                                     <div>
-                                        <p class="text-[8px] md:text-[10px] font-black uppercase tracking-[0.2em] text-primary-cyan">Variant ${i + 1} | Model: ${model}</p>
+                                        <p class="text-[8px] md:text-[10px] font-black uppercase tracking-[0.2em] text-primary-cyan">Variant ${i + 1} | Model: ${MODEL}</p>
                                         <h3 class="text-sm md:text-xl font-black tracking-tighter uppercase truncate max-w-[120px] md:max-w-none">${displayTitle}</h3>
                                     </div>
                                     <button onclick="window.open('${url}')" class="w-8 h-8 md:w-12 md:h-12 glass rounded-full flex items-center justify-center hover:bg-primary-cyan hover:text-black transition-all">
