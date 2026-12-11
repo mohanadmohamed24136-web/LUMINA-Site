@@ -31,6 +31,12 @@ function getSecret() {
     return secret;
 }
 
+// Called once at boot so a missing secret fails the deployment, not the first
+// sign-in. Throws the same message getSecret would.
+function assertSecretConfigured() {
+    getSecret();
+}
+
 function b64url(input) {
     return Buffer.from(input).toString('base64')
         .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -131,7 +137,17 @@ async function attachSession(req, res, next) {
     const token = readCookie(req, COOKIE_NAME) || readBearer(req);
     if (!token) return next();
 
-    const body = verifySession(token);
+    let body = null;
+    try {
+        body = verifySession(token);
+    } catch (err) {
+        // A token that cannot be verified is a bad session, not a server fault.
+        // Answer as anonymous so the route returns 401, and never reject here:
+        // Express 4 does not catch a rejected promise from middleware.
+        console.error('Session verify failed:', err.message);
+        clearSessionCookie(res);
+        return next();
+    }
     if (!body) {
         clearSessionCookie(res);
         return next();
@@ -181,6 +197,7 @@ module.exports = {
     HINT_COOKIE,
     TTL_SECONDS,
     attachSession,
+    assertSecretConfigured,
     requireAuth,
     requireAdmin,
     requireDesigner,

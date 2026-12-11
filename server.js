@@ -4,7 +4,12 @@ const cors = require('cors');
 require('dotenv').config(); // Automatically looks for .env in root
 
 const apiRoutes = require('./backend/routes/api');
-const { attachSession } = require('./backend/middleware/auth');
+const { attachSession, assertSecretConfigured } = require('./backend/middleware/auth');
+
+// Fail at boot rather than at the first sign-in. A missing or short
+// SESSION_SECRET would otherwise show up as a 500 on login and as a session that
+// cannot be verified on every other request.
+assertSecretConfigured();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
