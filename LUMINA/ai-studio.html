@@ -698,16 +698,19 @@
                     return;
                 }
 
-                list.innerHTML = designers.map(d => {
-                    const photo = d.photo ? (d.photo.startsWith('http') ? d.photo : API_BASE.replace('/api', '') + d.photo) : `https://i.pravatar.cc/200?u=${d.email}`;
+                // The card passes an index, not the designer's own text: a name with
+                // an apostrophe in it used to break the inline onclick.
+                designersCache = designers;
+                list.innerHTML = designers.map((d, index) => {
+                    const photo = d.photo ? (d.photo.startsWith('http') ? d.photo : API_BASE.replace('/api', '') + d.photo) : `https://i.pravatar.cc/200?u=${encodeURIComponent(d.email || '')}`;
                     return `
-                    <div onclick="contactDesignerViaWhatsApp('${d.email}', '${d.phone}', '${d.username}')" class="glass p-6 rounded-3xl border-white/5 flex items-center gap-4 hover:border-primary-cyan/40 transition-all cursor-pointer group">
+                    <div onclick="contactDesignerViaWhatsApp(${index})" class="glass p-6 rounded-3xl border-white/5 flex items-center gap-4 hover:border-primary-cyan/40 transition-all cursor-pointer group">
                         <div class="w-14 h-14 rounded-full overflow-hidden border-2 border-primary-cyan/20 group-hover:border-primary-cyan transition-colors shrink-0">
                             <img src="${photo}" class="w-full h-full object-cover">
                         </div>
                         <div class="flex-1 min-w-0">
-                            <h4 class="text-sm font-black uppercase tracking-tighter text-white truncate">${d.username}</h4>
-                            <p class="text-[8px] font-black uppercase tracking-widest text-primary-gold truncate">${d.bio || 'Neural Architect'}</p>
+                            <h4 class="text-sm font-black uppercase tracking-tighter text-white truncate">${escapeHtml(d.username)}</h4>
+                            <p class="text-[8px] font-black uppercase tracking-widest text-primary-gold truncate">${escapeHtml(d.bio || 'Neural Architect')}</p>
                         </div>
                         <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500 group-hover:text-primary-cyan transition-colors"></i>
                     </div>`;
@@ -719,18 +722,30 @@
             }
         }
 
-        async function contactDesignerViaWhatsApp(designerEmail, designerPhone, designerName) {
-            const userName = getCookie('userName') || 'LUMINA Customer';
-            
+        let designersCache = [];
+
+        async function contactDesignerViaWhatsApp(index) {
+            const designer = designersCache[index];
+            if (!designer) return;
+            const designerEmail = designer.email;
+            const designerName = designer.username;
+
             if (!getCookie('lumina_session_hint')) {
                 showToast(currentLang === 'ar' ? 'يجب تسجيل الدخول أولاً' : 'Please login first', 'error');
                 return;
             }
 
             // Formatting the phone number: remove any non-digit characters
-            let cleanPhone = (designerPhone || '201040777944').replace(/\D/g, '');
-            
-            // If the phone doesn't start with a country code, you might want to add one (defaulting to Egypt +20)
+            let cleanPhone = (designer.phone || '').replace(/\D/g, '');
+
+            // Without a number there is nothing to open. The old fallback sent the
+            // inquiry to a hardcoded number that belongs to nobody in particular.
+            if (!cleanPhone) {
+                showToast('This designer has no contact number on file yet.', 'error');
+                return;
+            }
+
+            // A local Egyptian number in the 01xxxxxxxxx form needs the 20 prefix.
             if (cleanPhone.length === 11 && cleanPhone.startsWith('01')) {
                 cleanPhone = '2' + cleanPhone;
             }

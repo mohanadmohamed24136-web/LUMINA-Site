@@ -2471,13 +2471,15 @@ router.get('/designers', async (req, res) => {
     let connection;
     try {
         connection = await pool.getConnection();
+        // Every designer, not only the four with the most listings: the contact
+        // modal used to stop at LIMIT 4, so a designer outside that four could
+        // never be reached from the studio at all.
         const [designers] = await connection.execute(`
-            SELECT u.id, u.username, u.email, u.bio, u.photo, 
+            SELECT u.id, u.username, u.email, u.bio, u.photo, u.phone,
             (SELECT COUNT(*) FROM products p WHERE p.designerEmail = u.email AND p.status = 'approved') as asset_count
             FROM users u 
             WHERE u.role = 'designer' 
             ORDER BY asset_count DESC
-            LIMIT 4
         `);
         res.json(designers);
     } catch (err) {
