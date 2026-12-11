@@ -1949,11 +1949,6 @@ async function confirmUpgrade() {
     processPremiumPayment();
 }
 
-function closePaymentModal() {
-    const modal = document.getElementById('payment-modal');
-    if (modal) modal.classList.add('hidden');
-}
-
 async function deleteProduct(productId) {
     if (!confirm('Are you sure you want to purge this asset from the grid?')) return;
     if (!currentUser) return;
@@ -2816,26 +2811,4 @@ async function upgradeToPremium() {
     processPremiumPayment();
 }
 
-function closePaymentModal() {
-    const modal = document.getElementById('payment-modal');
-    if (modal) modal.classList.add('hidden');
-}
 
-// Deprecated in favor of Stripe
-async function processSecurePayment() {
-    processPremiumPayment();
-}
-
-// Card Number Formatting
-document.addEventListener('input', (e) => {
-    if (e.target.id === 'card-number') {
-        let value = e.target.value.replace(/\D/g, '');
-        value = value.match(/.{1,4}/g)?.join(' ') || value;
-        e.target.value = value;
-    }
-    if (e.target.id === 'card-expiry') {
-        let value = e.target.value.replace(/\D/g, '');
-        if (value.length > 2) value = value.substring(0, 2) + '/' + value.substring(2, 4);
-        e.target.value = value;
-    }
-});
