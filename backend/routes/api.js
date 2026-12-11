@@ -1628,7 +1628,17 @@ router.patch('/products/:id/sell', requireAuth, async (req, res) => {
         if (req.user.role !== 'admin' && rows[0].designerEmail !== req.user.email) {
             return res.status(403).json({ error: 'You can only change your own assets' });
         }
-        await connection.execute('UPDATE products SET isSold = 1 WHERE id = ?', [id]);
+        // Finalize Transaction sells one piece, not the whole listing. A designer
+        // with five of a jacket who sold one had the listing marked sold, and the
+        // other four could not be bought.
+        const [current] = await connection.execute('SELECT quantity, isSold FROM products WHERE id = ? FOR UPDATE', [id]);
+        if (current[0].isSold || current[0].quantity <= 0) {
+            return res.status(400).json({ error: 'This piece is already sold out' });
+        }
+        await connection.execute(
+            'UPDATE products SET quantity = GREATEST(0, quantity - 1), isSold = CASE WHEN quantity - 1 <= 0 THEN 1 ELSE 0 END WHERE id = ?',
+            [id]
+        );
         res.json({ success: true });
     } catch (err) {
         console.error('Sell Product Error:', err);
