@@ -473,26 +473,30 @@
                 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div class="space-y-1.5">
-                        <label class="text-[8px] font-black uppercase tracking-widest text-gray-500 ml-3">Product Name</label>
+                        <label class="text-[8px] font-black uppercase tracking-widest text-gray-500 ml-3">Product Name <span class="text-primary-cyan">*</span></label>
                         <input type="text" id="prod-name" placeholder="e.g. Cyber-Silk Gown" class="w-full bg-white/5 border border-white/5 rounded-xl py-3 px-5 text-xs font-bold text-white outline-none focus:border-primary-cyan/30 transition-all">
+                        <p class="asset-hint text-[8px] font-bold uppercase tracking-widest text-gray-500 ml-3">Required</p>
                     </div>
                     <div class="space-y-1.5">
-                        <label class="text-[8px] font-black uppercase tracking-widest text-gray-500 ml-3">Asset Value ($)</label>
+                        <label class="text-[8px] font-black uppercase tracking-widest text-gray-500 ml-3">Asset Value ($) <span class="text-primary-cyan">*</span></label>
                         <input type="number" id="prod-price" min="0" placeholder="1299" class="w-full bg-white/5 border border-white/5 rounded-xl py-3 px-5 text-xs font-bold text-white outline-none focus:border-primary-cyan/30 transition-all">
+                        <p class="asset-hint text-[8px] font-bold uppercase tracking-widest text-gray-500 ml-3">Required, above zero</p>
                     </div>
                     
                     <div class="md:col-span-2 space-y-1.5">
-                        <label class="text-[8px] font-black uppercase tracking-widest text-gray-500 ml-3">Design Assets (Max 5)</label>
+                        <label class="text-[8px] font-black uppercase tracking-widest text-gray-500 ml-3">Design Assets (Max 5) <span class="text-primary-cyan">*</span></label>
                         <input type="file" id="prod-image" class="hidden" accept="image/*" multiple onchange="handleMultipleImages(this)">
                         <div onclick="document.getElementById('prod-image').click()" class="w-full bg-white/5 border border-dashed border-white/10 rounded-xl py-4 px-5 text-[9px] font-black uppercase tracking-widest text-gray-500 hover:border-primary-cyan transition-all cursor-pointer flex flex-col items-center justify-center gap-2">
                             <i data-lucide="upload-cloud" class="w-6 h-6 text-primary-cyan"></i>
                             <span id="upload-status">Select images</span>
                         </div>
+                        <p class="asset-hint text-[8px] font-bold uppercase tracking-widest text-gray-500 ml-3">At least one image</p>
                         <div id="image-preview-container" class="grid grid-cols-5 gap-2 mt-2"></div>
                     </div>
 
                     <div class="md:col-span-2">
-                        <label class="text-[8px] font-black uppercase tracking-widest text-gray-500 ml-3 mb-2 block">Size Dimensions (cm)</label>
+                        <label class="text-[8px] font-black uppercase tracking-widest text-gray-500 ml-3 mb-2 block">Size Dimensions (cm) <span class="text-primary-cyan">*</span></label>
+                        <p class="asset-hint text-[8px] font-bold uppercase tracking-widest text-gray-500 ml-3" mb-2">Fill at least one size</p>
                         <div class="grid grid-cols-5 gap-2">
                             <div class="space-y-1">
                                 <span class="text-[9px] font-black text-primary-cyan">S</span>
@@ -529,14 +533,16 @@
                     </div>
 
                     <div class="md:col-span-2 space-y-1.5">
-                        <label class="text-[8px] font-black uppercase tracking-widest text-gray-500 ml-3">Description</label>
+                        <label class="text-[8px] font-black uppercase tracking-widest text-gray-500 ml-3">Description <span class="text-primary-cyan">*</span></label>
                         <textarea id="prod-description" rows="2" placeholder="Notes..." class="w-full bg-white/5 border border-white/5 rounded-xl py-3 px-5 text-xs font-bold text-white outline-none focus:border-primary-cyan/30 transition-all resize-none"></textarea>
+                        <p id="desc-hint" class="asset-hint text-[8px] font-bold uppercase tracking-widest text-gray-500 ml-3">At least 20 characters (0/20)</p>
                     </div>
                 </div>
 
                 <button id="initialize-asset-btn" onclick="initializeAsset()" class="w-full bg-white text-black py-4 rounded-xl font-black text-[10px] uppercase tracking-[0.2em] hover:bg-primary-cyan transition-all">
                     Publish Masterpiece
                 </button>
+                <p id="asset-gate-msg" class="mt-3 text-center text-[9px] font-black uppercase tracking-widest text-amber-200/80"></p>
             </div>
         </div>
     </div>

@@ -1460,7 +1460,10 @@ function showUploadModal() {
     }
 
     const modal = document.getElementById('upload-modal');
-    if (modal) modal.classList.remove('hidden');
+    if (modal) {
+        modal.classList.remove('hidden');
+        if (typeof refreshAssetGate === 'function') refreshAssetGate();
+    }
 }
 
 function hideUploadModal() {
@@ -1511,6 +1514,60 @@ function handleMultipleImages(input) {
     }
 }
 
+// The upload form used to accept anything and then answer with a toast naming
+// what was missing, after the designer had filled everything else. The rules now
+// sit next to each field, the button stays disabled, and the line under it says
+// what is still needed.
+function assetGateMissing() {
+    const value = (id) => (document.getElementById(id)?.value || '').trim();
+    const files = document.getElementById('prod-image')?.files;
+    const missing = [];
+    if (!value('prod-name')) missing.push('product name');
+    const price = parseFloat(value('prod-price'));
+    if (!Number.isFinite(price) || price <= 0) missing.push('a price above zero');
+    if (!files || files.length === 0) missing.push('at least one image');
+    const description = value('prod-description');
+    if (description.length < 20) missing.push(`a description of at least 20 characters (${description.length}/20)`);
+    const sizes = ['size-s', 'size-m', 'size-l', 'size-xl', 'size-xxl'].map(value);
+    if (!sizes.some(v => v && v.toLowerCase() !== '-' && v.toLowerCase() !== 'n/a')) missing.push('at least one size');
+    return missing;
+}
+
+function refreshAssetGate() {
+    const button = document.getElementById('initialize-asset-btn');
+    const message = document.getElementById('asset-gate-msg');
+    if (!button || !message) return;
+
+    const missing = assetGateMissing();
+    button.disabled = missing.length > 0;
+    button.classList.toggle('opacity-40', missing.length > 0);
+    button.classList.toggle('cursor-not-allowed', missing.length > 0);
+
+    if (missing.length === 0) {
+        message.textContent = currentLang === 'ar' ? 'جاهز للرفع' : 'Ready to upload';
+        message.className = 'mt-3 text-center text-[9px] font-black uppercase tracking-widest text-primary-cyan';
+    } else {
+        message.textContent = currentLang === 'ar'
+            ? `مطلوب: ${missing.join('، ')}`
+            : `Still needed: ${missing.join(', ')}`;
+        message.className = 'mt-3 text-center text-[9px] font-black uppercase tracking-widest text-amber-200/80';
+    }
+
+    const descriptionHint = document.getElementById('desc-hint');
+    if (descriptionHint) {
+        const typed = (document.getElementById('prod-description')?.value || '').trim().length;
+        descriptionHint.textContent = typed >= 20 ? `${typed} characters` : `At least 20 characters (${typed}/20)`;
+        descriptionHint.classList.toggle('text-primary-cyan', typed >= 20);
+    }
+}
+
+document.addEventListener('input', (event) => {
+    if (event.target && event.target.closest && event.target.closest('#upload-modal')) refreshAssetGate();
+});
+document.addEventListener('change', (event) => {
+    if (event.target && event.target.closest && event.target.closest('#upload-modal')) refreshAssetGate();
+});
+
 async function initializeAsset() {
     // Ensure app is initialized
     if (!currentUser) {
@@ -1545,6 +1602,15 @@ async function initializeAsset() {
             : `Please complete your profile before uploading. Missing: ${missingProfileFields.join(', ')}`;
         showToast(msg, 'error');
         if (user.role === 'designer') window.location.href = 'designer-portal.html?tab=profile';
+        return;
+    }
+
+    const gateMissing = typeof assetGateMissing === 'function' ? assetGateMissing() : [];
+    if (gateMissing.length > 0) {
+        showToast(currentLang === 'ar'
+            ? `البيانات ناقصة: ${gateMissing.join('، ')}`
+            : `Missing data: ${gateMissing.join(', ')}`, 'error');
+        refreshAssetGate();
         return;
     }
 
@@ -1649,16 +1715,18 @@ async function initializeAsset() {
             console.error('Upload Failed:', data);
             
             if (submitBtn) {
-                submitBtn.disabled = false;
                 submitBtn.innerHTML = originalBtnContent;
+                submitBtn.disabled = false;
+                refreshAssetGate();
             }
         }
     } catch (err) {
         console.error('Upload Error:', err);
         showToast(currentLang === 'ar' ? 'خطأ في الاتصال، يرجى المحاولة لاحقاً' : 'Connection Error, please try again later', 'error');
         if (submitBtn) {
-            submitBtn.disabled = false;
             submitBtn.innerHTML = originalBtnContent;
+            submitBtn.disabled = false;
+            refreshAssetGate();
         }
     }
 }

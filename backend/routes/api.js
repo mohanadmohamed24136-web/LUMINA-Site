@@ -1699,13 +1699,44 @@ router.post('/ai-image', requireAuth, (req, res, next) => {
 // which is roughly 58 images at 1024px. Without both env values the route says
 // so and the studio uses the explicit Pollinations fallback.
 // --- AI PRODUCT ROUTES ---
+// The studio generates its images in the browser as blob: URLs, which stop
+// working as soon as that tab is closed. A listing published straight from one
+// stored "blob:https://.../uuid" and the storefront card had nothing to show.
+// This stores the bytes first and returns a URL that survives the session.
+router.post('/ai/persist-image', requireAuth, (req, res, next) => {
+    upload.single('image')(req, res, (err) => {
+        if (err instanceof multer.MulterError) {
+            return res.status(400).json({ error: 'Upload error: ' + err.message });
+        }
+        if (err) {
+            return res.status(err.status || 500).json({ error: err.message });
+        }
+        next();
+    });
+}, (req, res) => {
+    if (!req.file) {
+        return res.status(400).json({ error: 'An image file is required' });
+    }
+    const url = req.file.path && req.file.path.startsWith('http')
+        ? req.file.path
+        : `/uploads/${req.file.filename}`;
+    res.status(201).json({ url });
+});
+
 router.post('/ai/publish', requireAuth, async (req, res) => {
     let connection;
     try {
         // The design belongs to the session user, not to the email in the body.
         const email = req.user.email;
         const { name, architect, price, img, description } = req.body;
-        
+
+        // A blob:/data: URL only lives inside the browser tab that made it. Stored
+        // as-is it gave the storefront an empty image frame, so ask the client to
+        // save the image first.
+        if (!img || /^(blob|data):/i.test(String(img))) {
+            return res.status(400).json({ error: 'The design image has to be saved before publishing. Please publish again.' });
+        }
+
         connection = await pool.getConnection();
 
         const newProduct = {
