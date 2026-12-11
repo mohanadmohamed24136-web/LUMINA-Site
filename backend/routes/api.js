@@ -2066,11 +2066,11 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
             `
         };
 
-        const transporter = nodemailer.createTransport({
-            service: 'gmail',
-            auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS }
-        });
-        
+        // The receipt and the designer alert go out on the transport the module
+        // already built and verified at boot. processOrder used to open a second
+        // Gmail transport for every order, which is a second SMTP connection and a
+        // second set of credentials handling the same mail, and it also skipped the
+        // app-password space stripping the shared transport does.
         // The order is already committed, so a failed receipt must not fail the
         // order. It is awaited and named, so the failure is recorded with the
         // order it belongs to instead of disappearing into a detached promise.
