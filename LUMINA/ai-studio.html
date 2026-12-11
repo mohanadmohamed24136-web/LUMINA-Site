@@ -405,7 +405,7 @@
             const loader = document.getElementById('loader-' + index);
             if (!loader) return;
             loader.className = 'absolute inset-0 flex items-center justify-center bg-black/70 p-4';
-            loader.innerHTML = `<p class="text-xs font-bold text-red-300 text-center">${escapeHtml(message || 'Image generation failed. Please try again later.')}</p>`;
+            loader.innerHTML = `<div class="text-center"><p class="text-xs font-bold text-red-300">${escapeHtml(message || 'Image generation failed. Please try again later.')}</p><button type="button" class="mt-3 underline text-xs text-white" onclick="retryGeneration(${index})">Retry</button></div>`;
         }
 
         function simulateGenerate() {
@@ -471,18 +471,37 @@
                     const loader = document.getElementById('loader-' + i);
                     if (loader) loader.innerHTML = '<div class="text-center"><div class="w-8 h-8 mx-auto border-2 border-primary-cyan border-t-transparent rounded-full animate-spin"></div><p class="mt-3 text-xs text-gray-300">Generating image ' + (i + 1) + ' of 4</p></div>';
                     const image = document.getElementById('gen-img-' + i);
-                    const url = window.LuminaImageGenerator.buildUrl(cleanPrompt, i);
-                    try {
-                        await window.LuminaImageGenerator.loadImage(url, image);
-                        if (image) image.classList.remove('hidden');
-                        if (loader) loader.style.display = 'none';
-                        const design = { title: prompt.toUpperCase(), prompt, url };
-                        generatedDesigns[i] = design;
-                        if (!lastGeneration) lastGeneration = design;
-                    } catch (error) {
-                        showGenError(i, 'Image generation failed. ' + (error && error.message ? error.message : 'Please try again later.'));
+                    let completed = false;
+                    while (!completed) {
+                        const url = window.LuminaImageGenerator.buildUrl(cleanPrompt, i);
+                        try {
+                            const result = await window.LuminaImageGenerator.requestImage(url);
+                            if (image) {
+                                image.src = result.objectUrl;
+                                image.dataset.generatedBytes = String(result.blobSize);
+                                image.dataset.generatedType = result.contentType;
+                                image.classList.remove('hidden');
+                            }
+                            if (loader) loader.style.display = 'none';
+                            const design = { title: prompt.toUpperCase(), prompt, url: result.objectUrl };
+                            generatedDesigns[i] = design;
+                            if (!lastGeneration) lastGeneration = design;
+                            completed = true;
+                        } catch (error) {
+                            if (error && error.rateLimited) {
+                                const waitSeconds = Math.max(45, error.retryAfterSeconds || 45);
+                                for (let left = waitSeconds; left > 0; left--) {
+                                    if (loader) loader.innerHTML = `<p class="text-xs text-amber-200 text-center">Provider limit reached. Retrying in ${left}s…</p>`;
+                                    if (progress) progress.textContent = `Image ${i + 1}: provider limit reached; retrying in ${left}s.`;
+                                    await new Promise(resolve => setTimeout(resolve, 1000));
+                                }
+                                continue;
+                            }
+                            showGenError(i, 'Image generation failed. ' + (error && error.message ? error.message : 'Please try again later.'));
+                            break;
+                        }
                     }
-                    if (i < 3) {
+                    if (i < 3 && completed) {
                         const waitUntil = Date.now() + gapMs;
                         while (Date.now() < waitUntil) {
                             const remaining = Math.ceil((waitUntil - Date.now()) / 1000);
@@ -495,6 +514,33 @@
                 if (loading) loading.classList.add('hidden');
                 if (button) button.disabled = false;
                 generationInProgress = false;
+            })();
+        }
+
+        function retryGeneration(index) {
+            if (generationInProgress || !lastGeneration) return;
+            generationInProgress = true;
+            const prompt = lastGeneration.prompt;
+            const image = document.getElementById('gen-img-' + index);
+            const loader = document.getElementById('loader-' + index);
+            if (loader) {
+                loader.style.display = 'flex';
+                loader.innerHTML = '<p class="text-xs text-gray-300">Retrying…</p>';
+            }
+            (async () => {
+                try {
+                    const result = await window.LuminaImageGenerator.requestImage(window.LuminaImageGenerator.buildUrl(prompt, index));
+                    if (image) { image.src = result.objectUrl; image.classList.remove('hidden'); }
+                    if (loader) loader.style.display = 'none';
+                    generatedDesigns[index] = { title: prompt.toUpperCase(), prompt, url: result.objectUrl };
+                    lastGeneration = generatedDesigns[index];
+                } catch (error) {
+                    showGenError(index, 'Image generation failed. ' + (error && error.message ? error.message : 'Please try again later.'));
+                } finally {
+                    generationInProgress = false;
+                    const button = document.getElementById('generate-btn');
+                    if (button) button.disabled = false;
+                }
             })();
         }
 
