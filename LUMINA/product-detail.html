@@ -580,10 +580,10 @@
             container.innerHTML = '<div class="col-span-full py-20 text-center"><div class="w-10 h-10 border-4 border-primary-cyan border-t-transparent rounded-full animate-spin mx-auto"></div></div>';
 
             try {
-                // First try to fetch products specifically for this designer if we have their email
+                // First try to fetch products specifically for this designer by id
                 let works = [];
-                if (currentDesignerData && currentDesignerData.email) {
-                    const response = await fetch(`${API_BASE}/products/designer/${currentDesignerData.email}`);
+                if (currentDesignerData && currentDesignerData.id) {
+                    const response = await fetch(`${API_BASE}/products/designer/${currentDesignerData.id}`);
                     if (response.ok) {
                         works = await response.json();
                     }

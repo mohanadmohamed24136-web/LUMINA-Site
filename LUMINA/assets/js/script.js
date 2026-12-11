@@ -1223,7 +1223,7 @@ async function renderDesignerInventory(query = "") {
     try {
         const t = translations[currentLang];
         // Fetch products specifically for this designer to be efficient
-        const response = await fetch(`${API_BASE}/products/designer/${user.email}`);
+        const response = await fetch(`${API_BASE}/products/designer/${user.id}`);
         let myProducts = [];
         
         if (response.ok) {

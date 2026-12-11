@@ -1623,20 +1623,34 @@ router.get('/ai/products', async (req, res) => {
     }
 });
 
-router.get('/products/designer/:email', async (req, res) => {
-    const { email } = req.params;
+// Keyed by the designer's id. It used to take the address, which put a designer's
+// email in a public URL as well as in the payload; the address is resolved here.
+router.get('/products/designer/:designerId', async (req, res) => {
     let connection;
     try {
+        const designerId = parseInt(req.params.designerId, 10);
+        if (!Number.isInteger(designerId)) {
+            return res.status(400).json({ error: 'A designer id is required' });
+        }
         connection = await pool.getConnection();
+        const [designers] = await connection.execute(
+            'SELECT id, email FROM users WHERE id = ? AND role = \'designer\'',
+            [designerId]
+        );
+        if (designers.length === 0) {
+            return res.status(404).json({ error: 'Designer not found' });
+        }
+        const designerEmail = designers[0].email;
         // The owner and an administrator see every status. Everyone else sees
         // only approved products, so pending uploads are not public.
-        const seesAll = req.user && (req.user.role === 'admin' || String(req.user.email).toLowerCase() === String(email).toLowerCase());
+        const seesAll = req.user && (req.user.role === 'admin' || Number(req.user.id) === designerId);
         const [products] = await connection.execute(
             seesAll
                 ? 'SELECT * FROM products WHERE designerEmail = ? ORDER BY id DESC'
                 : "SELECT * FROM products WHERE designerEmail = ? AND status = 'approved' ORDER BY id DESC",
-            [email]
+            [designerEmail]
         );
+        products.forEach(p => { delete p.designerEmail; });
         res.json(products);
     } catch (err) {
         console.error('Get Designer Products Error:', err);
