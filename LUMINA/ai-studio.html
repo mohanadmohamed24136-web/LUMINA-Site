@@ -34,7 +34,6 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://image.pollinations.ai" crossorigin>
-    <link rel="preconnect" href="https://images.unsplash.com" crossorigin>
     
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -149,14 +148,7 @@
                             </div>
                         </div>
 
-                        <div class="space-y-2 md:space-y-3">
-                            <p class="luxury-subtitle">How it is shown:</p>
-                            <select id="input-shot-type" class="premium-select w-full bg-white/5 border border-white/5 rounded-xl py-3 px-4 text-xs md:text-sm font-bold focus:bg-white/10 outline-none transition-all appearance-none cursor-pointer">
-                                <option value="flatlay" selected>Flat lay on a plain background</option>
-                                <option value="mannequin">On a mannequin</option>
-                                <option value="model">On a model</option>
-                            </select>
-                        </div>
+                        <p class="text-xs text-gray-500">Your prompt is sent as written. The studio queues four images one at a time; each can take about 45 seconds to start.</p>
 
                         <button onclick="simulateGenerate()" id="generate-btn" 
                             class="btn-premium w-full bg-primary-cyan text-black py-4 md:py-6 rounded-xl md:rounded-2xl font-black text-[10px] md:text-xs uppercase tracking-[0.2em] flex items-center justify-center space-x-3 active:scale-[0.98] transition-all shadow-[0_20px_40px_rgba(0,240,255,0.2)] hover:shadow-[0_25px_60px_rgba(0,240,255,0.4)] group/gen">
@@ -383,6 +375,7 @@
         </div>
     </div>
 
+    <script type="module" src="assets/js/ai-image-generator.js"></script>
     <script src="assets/js/script.js"></script>
     <script>
         // Emergency icon initialization
@@ -398,213 +391,157 @@
             document.getElementById('prompt-input').value = text;
         }
 
-        // The free image endpoint allows one image per 45s per IP, so a second
-        // click inside that window can only fail. Track when the next one is due.
-        let nextGenAllowedAt = 0;
-
-        // The result of the last generation, so the tile buttons need no values
-        // baked into their onclick strings (a quote in a description used to break
-        // them).
+        // Keep image generation single-file and sequential. Pollinations currently
+        // limits this public endpoint to roughly one request per 45 seconds/IP.
+        let generationInProgress = false;
         let lastGeneration = null;
+        let generatedDesigns = [];
 
-        // The description is the whole subject. The shot type only says how the
-        // garment is shown, and the quality words stay short and free of any
-        // category: no model, dress or occasion is assumed.
-        const SHOT_SUFFIX = {
-            flatlay: 'flat lay product photograph on a plain white background, even lighting, whole garment visible',
-            mannequin: 'shown on a mannequin against a plain background, even lighting, whole garment visible',
-            model: 'worn by a model against a plain background, even lighting, whole garment visible'
-        };
-
-        function buildStudioPrompt(description) {
-            const shotEl = document.getElementById('input-shot-type');
-            const shot = shotEl && SHOT_SUFFIX[shotEl.value] ? shotEl.value : 'flatlay';
-            return `${description}, ${SHOT_SUFFIX[shot]}`;
+        function selectGeneration(index) {
+            if (generatedDesigns[index]) lastGeneration = generatedDesigns[index];
         }
 
-        function onGenLoaded(i) {
-            const l = document.getElementById('loader-' + i);
-            if (l) l.style.display = 'none';
-            showToast(currentLang === 'ar' ? 'تم توليد التصميم' : 'Design generated');
-        }
-
-        function showGenError(i, message) {
-            const loader = document.getElementById('loader-' + i);
+        function showGenError(index, message) {
+            const loader = document.getElementById('loader-' + index);
             if (!loader) return;
-            const head = currentLang === 'ar' ? 'فشل التوليد' : 'Generation failed';
-            const why = message || (currentLang === 'ar'
-                ? 'الخدمة المجانية: صورة واحدة كل 45 ثانية'
-                : 'Free tier: 1 image / 45s');
-            loader.style.display = 'flex';
-            loader.innerHTML = '<p class="text-[8px] font-black uppercase text-red-400 text-center px-6">'
-                + head + '<br><span class="text-gray-500">' + why + '</span></p>';
+            loader.className = 'absolute inset-0 flex items-center justify-center bg-black/70 p-4';
+            loader.innerHTML = `<div class="text-center"><p class="text-xs font-bold text-red-300">${escapeHtml(message || 'Image generation failed. Please try again later.')}</p><button type="button" class="mt-3 underline text-xs text-white" onclick="retryGeneration(${index})">Retry</button></div>`;
         }
 
         function simulateGenerate() {
-            const promptInput = document.getElementById('prompt-input');
-            const prompt = promptInput ? promptInput.value.trim() : "";
-            
-            if(!prompt) {
+            const input = document.getElementById('prompt-input');
+            const prompt = input ? input.value.trim() : '';
+            if (!prompt) {
                 showToast(currentLang === 'ar' ? 'يرجى كتابة وصف أولاً' : 'Please enter a description first', 'error');
                 return;
             }
+            if (generationInProgress) return;
 
-            if (Date.now() < nextGenAllowedAt) {
-                const wait = Math.ceil((nextGenAllowedAt - Date.now()) / 1000);
-                showToast(currentLang === 'ar'
-                    ? 'انتظر ' + wait + ' ثانية'
-                    : 'One design every 45 seconds. Wait ' + wait + 's', 'error');
-                return;
-            }
-            nextGenAllowedAt = Date.now() + 45000;
-
-            const grid = document.getElementById('results-grid');
+            generationInProgress = true;
+            const button = document.getElementById('generate-btn');
             const loading = document.getElementById('loading-state');
-            const btn = document.getElementById('generate-btn');
-
-            if (btn) btn.disabled = true;
+            const grid = document.getElementById('results-grid');
+            if (button) button.disabled = true;
             if (loading) loading.classList.remove('hidden');
             if (grid) {
-                grid.classList.add('hidden');
-                grid.innerHTML = ""; // Clear old results
+                grid.innerHTML = '';
+                grid.classList.remove('hidden');
             }
-            
-            // Matrix effect loading
-            if (loading) {
-                loading.innerHTML = `
-                    <div class="flex flex-col items-center gap-6 py-20">
-                        <div class="relative">
-                            <div class="w-24 h-24 border-2 border-primary-cyan/20 rounded-full"></div>
-                            <div class="absolute inset-0 w-24 h-24 border-t-2 border-primary-cyan rounded-full animate-spin"></div>
-                            <div class="absolute inset-0 flex items-center justify-center">
-                                <i data-lucide="cpu" class="w-8 h-8 text-primary-cyan animate-pulse"></i>
-                            </div>
+            generatedDesigns = [];
+            lastGeneration = null;
+
+            const cleanPrompt = window.LuminaImageGenerator.sanitizePrompt(prompt);
+            const oldProgress = document.getElementById('generation-progress');
+            if (oldProgress) oldProgress.remove();
+            const progress = document.createElement('p');
+            progress.id = 'generation-progress';
+            progress.className = 'text-center text-xs font-bold text-primary-cyan';
+            progress.setAttribute('role', 'status');
+            progress.setAttribute('aria-live', 'polite');
+            progress.textContent = 'Preparing 4 images...';
+            grid.before(progress);
+
+            for (let i = 0; i < 4; i++) {
+                const card = document.createElement('article');
+                card.className = 'group relative rounded-[2rem] md:rounded-[3rem] overflow-hidden glass border border-white/5';
+                card.innerHTML = `
+                    <div class="aspect-[4/5] overflow-hidden relative bg-white/5">
+                        <div class="absolute inset-0 flex items-center justify-center" id="loader-${i}">
+                            <p class="text-xs text-gray-400">Queued</p>
                         </div>
-                        <div class="text-center space-y-2">
-                            <p class="text-xs font-black uppercase tracking-[0.4em] text-primary-cyan animate-pulse">Neural Synthesis Protocol: Active</p>
-                            <p id="loading-step" class="text-[8px] font-bold text-gray-500 uppercase tracking-widest">Initializing fabric patterns...</p>
-                        </div>
-                    </div>
-                `;
-                if (window.lucide) lucide.createIcons();
-            }
-
-            const steps = [
-                'Analyzing vision architecture...',
-                'Synthesizing neural fabrics...',
-                'Applying holographic textures...',
-                'Finalizing aesthetic parameters...'
-            ];
-            let stepIdx = 0;
-            const stepInterval = setInterval(() => {
-                const stepEl = document.getElementById('loading-step');
-                if (stepEl) stepEl.textContent = steps[stepIdx];
-                stepIdx = (stepIdx + 1) % steps.length;
-            }, 700);
-
-            // Scroll to results area so user sees the loading
-            document.getElementById('results-area').scrollIntoView({ behavior: 'smooth', block: 'start' });
-
-            setTimeout(async () => {
-                clearInterval(stepInterval);
-                if (loading) loading.classList.add('hidden');
-                if (grid) grid.classList.remove('hidden');
-                if (btn) btn.disabled = false;
-                
-                const displayTitle = prompt.toUpperCase();
-                lastGeneration = { title: displayTitle, prompt: prompt, url: null };
-
-                if (grid) {
-                    grid.innerHTML = `
-                    <div class="group relative rounded-[2rem] md:rounded-[3rem] overflow-hidden glass border border-white/5 hover:border-primary-cyan/50 transition-all duration-700 animate-fade-in">
-                        <div class="aspect-[4/5] overflow-hidden relative bg-white/5">
-                            <div class="absolute inset-0 flex items-center justify-center" id="loader-0">
-                                <div class="w-8 h-8 border-2 border-primary-cyan border-t-transparent rounded-full animate-spin"></div>
-                            </div>
-                            <img id="gen-img" alt="${escapeHtml(displayTitle)}"
-                                 class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-1000"
-                                 decoding="async">
-                            <div class="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent opacity-60"></div>
-                            <div class="absolute bottom-4 md:bottom-8 left-4 md:left-8 right-4 md:right-8 space-y-2 md:space-y-4 translate-y-4 group-hover:translate-y-0 transition-transform duration-500">
-                                <div class="flex items-center justify-between">
-                                    <div class="min-w-0">
-                                        <p class="text-[8px] md:text-[10px] font-black uppercase tracking-[0.2em] text-primary-cyan" id="gen-source">Generating</p>
-                                        <h3 class="text-sm md:text-xl font-black tracking-tighter uppercase truncate max-w-[120px] md:max-w-none">${escapeHtml(displayTitle)}</h3>
-                                    </div>
-                                    <button onclick="openGenerationImage()" class="w-8 h-8 md:w-12 md:h-12 glass rounded-full flex items-center justify-center hover:bg-primary-cyan hover:text-black transition-all">
-                                        <i data-lucide="download" class="w-4 h-4 md:w-5 md:h-5"></i>
-                                    </button>
-                                </div>
-                                <div class="flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-500">
-                                    <div class="flex gap-2">
-                                        <button onclick="publishDesign()" class="flex-1 bg-white text-black py-2 md:py-3 rounded-lg md:rounded-xl font-black text-[8px] md:text-[10px] uppercase tracking-widest hover:bg-primary-cyan transition-colors">Publish</button>
-                                        <button onclick="openDesignerSelection()" class="flex-1 glass text-white py-2 md:py-3 rounded-lg md:rounded-xl font-black text-[8px] md:text-[10px] uppercase tracking-widest hover:bg-primary-magenta transition-colors border-white/10">Contact Designer</button>
-                                    </div>
-                                    <button class="w-full glass py-2 rounded-lg flex items-center justify-center hover:bg-white/5 transition-all">
-                                        <i data-lucide="heart" class="w-4 h-4 text-white"></i>
-                                    </button>
-                                </div>
+                        <img id="gen-img-${i}" alt="Generated design ${i + 1}" class="hidden w-full h-full object-cover" decoding="async">
+                        <div class="absolute bottom-4 left-4 right-4 flex items-center justify-between bg-black/60 p-3 rounded-xl">
+                            <p class="text-[10px] font-bold text-white">Design ${i + 1}</p>
+                            <div class="flex gap-3">
+                                <button type="button" onclick="selectGeneration(${i}); openGenerationImage()" class="text-xs text-primary-cyan">Open image</button>
+                                <button type="button" onclick="selectGeneration(${i}); publishDesign()" class="text-xs text-white">Publish</button>
+                                <button type="button" onclick="selectGeneration(${i}); openDesignerSelection()" class="text-xs text-white">Contact</button>
                             </div>
                         </div>
                     </div>`;
-                    if (window.lucide) lucide.createIcons();
-                }
+                grid.appendChild(card);
+            }
+            if (window.lucide) lucide.createIcons();
+            document.getElementById('results-area').scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-                await loadGenerationImage(prompt);
-            }, 1200);
+            (async () => {
+                const gapMs = 46000;
+                for (let i = 0; i < 4; i++) {
+                    if (progress) progress.textContent = `Generating image ${i + 1} of 4...`;
+                    const loader = document.getElementById('loader-' + i);
+                    if (loader) loader.innerHTML = '<div class="text-center"><div class="w-8 h-8 mx-auto border-2 border-primary-cyan border-t-transparent rounded-full animate-spin"></div><p class="mt-3 text-xs text-gray-300">Generating image ' + (i + 1) + ' of 4</p></div>';
+                    const image = document.getElementById('gen-img-' + i);
+                    let completed = false;
+                    while (!completed) {
+                        const url = window.LuminaImageGenerator.buildUrl(cleanPrompt, i);
+                        try {
+                            const result = await window.LuminaImageGenerator.requestImage(url);
+                            if (image) {
+                                image.src = result.objectUrl;
+                                image.dataset.generatedBytes = String(result.blobSize);
+                                image.dataset.generatedType = result.contentType;
+                                image.classList.remove('hidden');
+                            }
+                            if (loader) loader.style.display = 'none';
+                            const design = { title: prompt.toUpperCase(), prompt, url: result.objectUrl };
+                            generatedDesigns[i] = design;
+                            if (!lastGeneration) lastGeneration = design;
+                            completed = true;
+                        } catch (error) {
+                            if (error && error.rateLimited) {
+                                const waitSeconds = Math.max(45, error.retryAfterSeconds || 45);
+                                for (let left = waitSeconds; left > 0; left--) {
+                                    if (loader) loader.innerHTML = `<p class="text-xs text-amber-200 text-center">Provider limit reached. Retrying in ${left}s…</p>`;
+                                    if (progress) progress.textContent = `Image ${i + 1}: provider limit reached; retrying in ${left}s.`;
+                                    await new Promise(resolve => setTimeout(resolve, 1000));
+                                }
+                                continue;
+                            }
+                            showGenError(i, 'Image generation failed. ' + (error && error.message ? error.message : 'Please try again later.'));
+                            break;
+                        }
+                    }
+                    if (i < 3 && completed) {
+                        const waitUntil = Date.now() + gapMs;
+                        while (Date.now() < waitUntil) {
+                            const remaining = Math.ceil((waitUntil - Date.now()) / 1000);
+                            if (progress) progress.textContent = `Image ${i + 1} complete. Next image starts in ${remaining}s.`;
+                            await new Promise(resolve => setTimeout(resolve, 1000));
+                        }
+                    }
+                }
+                if (progress) progress.textContent = 'Generation queue complete.';
+                if (loading) loading.classList.add('hidden');
+                if (button) button.disabled = false;
+                generationInProgress = false;
+            })();
         }
 
-        // Ask our own server for the image. It calls Cloudflare Workers AI with a
-        // token the browser never sees. Without the two env values it answers
-        // not_configured and the studio falls back to the free endpoint it used
-        // before, saying so in one line.
-        async function loadGenerationImage(prompt) {
-            const img = document.getElementById('gen-img');
-            const sourceEl = document.getElementById('gen-source');
-            const composedPrompt = buildStudioPrompt(prompt);
-            let url = null;
-            let sourceLabel = 'Cloudflare Workers AI';
-            let note = '';
-
-            try {
-                const response = await fetch(`${API_BASE}/ai/generate`, {
-                    method: 'POST',
-                    credentials: 'include',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ prompt: composedPrompt })
-                });
-                const data = await response.json().catch(() => ({}));
-
-                if (response.ok && data.image) {
-                    url = data.image;
-                } else if (data.code === 'daily_limit') {
-                    if (sourceEl) sourceEl.textContent = 'Daily limit reached';
-                    showGenError(0, 'The free daily image limit has been reached. It resets at midnight UTC.');
-                    return;
-                } else if (data.code === 'not_configured') {
-                    note = 'Cloudflare generation is not set up yet, so the free fallback is being used.';
-                } else if (data.error) {
-                    note = data.error + ' The free fallback is being used.';
+        function retryGeneration(index) {
+            if (generationInProgress || !lastGeneration) return;
+            generationInProgress = true;
+            const prompt = lastGeneration.prompt;
+            const image = document.getElementById('gen-img-' + index);
+            const loader = document.getElementById('loader-' + index);
+            if (loader) {
+                loader.style.display = 'flex';
+                loader.innerHTML = '<p class="text-xs text-gray-300">Retrying…</p>';
+            }
+            (async () => {
+                try {
+                    const result = await window.LuminaImageGenerator.requestImage(window.LuminaImageGenerator.buildUrl(prompt, index));
+                    if (image) { image.src = result.objectUrl; image.classList.remove('hidden'); }
+                    if (loader) loader.style.display = 'none';
+                    generatedDesigns[index] = { title: prompt.toUpperCase(), prompt, url: result.objectUrl };
+                    lastGeneration = generatedDesigns[index];
+                } catch (error) {
+                    showGenError(index, 'Image generation failed. ' + (error && error.message ? error.message : 'Please try again later.'));
+                } finally {
+                    generationInProgress = false;
+                    const button = document.getElementById('generate-btn');
+                    if (button) button.disabled = false;
                 }
-            } catch (err) {
-                console.error('Generation request failed:', err);
-                note = 'The image service did not answer, so the free fallback is being used.';
-            }
-
-            if (!url) {
-                // The free endpoint this studio used before: one image per 45s per IP.
-                url = `https://image.pollinations.ai/prompt/${encodeURIComponent(composedPrompt)}?width=800&height=1000&seed=${Date.now()}&model=sana&nologo=true&enhance=false&cache=false`;
-                sourceLabel = 'Free fallback';
-            }
-
-            if (sourceEl) sourceEl.textContent = sourceLabel;
-            if (note) showToast(note, 'info');
-            if (img) {
-                img.onload = () => onGenLoaded(0);
-                img.onerror = () => showGenError(0);
-                img.src = url;
-            }
-            if (lastGeneration) lastGeneration.url = url;
+            })();
         }
 
         function openGenerationImage() {
