@@ -304,7 +304,7 @@
                                 <i data-lucide="check-circle" class="w-5 h-5"></i>
                                 Place Order
                             </button>
-                            <p class="text-[9px] text-gray-500 font-bold uppercase tracking-widest leading-relaxed pt-2">
+                            <p id="checkout-payment-note" class="text-[9px] text-gray-500 font-bold uppercase tracking-widest leading-relaxed pt-2">
                                 Payment is not set up yet. Placing the order holds the piece for you and charges nothing. It shows as Pending in your dashboard.
                             </p>
                         </div>
@@ -319,12 +319,15 @@
         <div class="absolute inset-0 bg-dark-bg/90 backdrop-blur-md"></div>
         <div class="absolute inset-0 flex items-center justify-center p-4">
             <div class="glass p-12 rounded-[3rem] border-white/10 text-center space-y-8 animate-fade-in max-w-lg mx-auto">
+                <div id="test-payment-banner" class="hidden bg-primary-gold text-black px-6 py-4 rounded-2xl text-[11px] font-black uppercase tracking-widest">
+                    Test payment - no money was taken
+                </div>
                 <div class="w-24 h-24 bg-gradient-to-br from-primary-cyan to-primary-magenta rounded-full flex items-center justify-center mx-auto">
                     <i data-lucide="check" class="w-12 h-12 text-white"></i>
                 </div>
                 <div class="space-y-2">
-                    <h2 class="text-3xl font-black uppercase tracking-tighter">Order Placed!</h2>
-                    <p class="text-gray-500 text-xs font-bold uppercase tracking-widest">Your order has been successfully placed</p>
+                    <h2 id="order-success-title" class="text-3xl font-black uppercase tracking-tighter">Order Placed!</h2>
+                    <p id="order-success-subtitle" class="text-gray-500 text-xs font-bold uppercase tracking-widest">Your order has been successfully placed</p>
                 </div>
                 <div class="space-y-2">
                     <p class="text-gray-400 text-sm font-bold uppercase tracking-widest">Order ID</p>

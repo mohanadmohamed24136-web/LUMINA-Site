@@ -47,6 +47,17 @@ function stripPrivateProductFields(products) {
 const SHIPPING_FLAT = 50;
 const TAX_RATE = 0.10;
 
+// Simulated payment. Off unless the deployment turns it on, so a deployment with
+// real Stripe keys behaves exactly as before and this can never become the live
+// path by accident. When it is on, checkout runs the normal order pipeline with a
+// test payment: the order is stored, stock moves, the receipt and the designer
+// alert go out, and no money is taken because no payment provider is called.
+const SIMULATED_PAYMENT = /^(1|true|on|yes)$/i.test(String(process.env.SIMULATED_PAYMENT || '').trim());
+const SIMULATED_PAYMENT_METHOD = 'Simulated Test Payment';
+if (SIMULATED_PAYMENT) {
+    console.warn('SIMULATED_PAYMENT is ON: checkout completes orders as test payments. No money is taken and every simulated order is marked as such in the database, the mails and both portals. Turn it off before taking real payments.');
+}
+
 if (!stripe) {
     console.warn('STRIPE_SECRET_KEY is missing. Stripe features will be disabled.');
 }
@@ -127,6 +138,7 @@ async function initializeDatabase() {
                 shipping_name VARCHAR(255),
                 shipping_phone VARCHAR(50),
                 shipping_address TEXT,
+                payment_simulated TINYINT(1) DEFAULT 0,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )`,
             `CREATE TABLE IF NOT EXISTS order_items (
@@ -177,6 +189,7 @@ async function initializeDatabase() {
                 amount DECIMAL(10, 2),
                 payment_method VARCHAR(50),
                 transaction_type VARCHAR(50),
+                payment_simulated TINYINT(1) DEFAULT 0,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )`,
             `CREATE TABLE IF NOT EXISTS subscriptions (
@@ -254,6 +267,19 @@ async function initializeDatabase() {
             if (!orderColumnNames.includes('stripe_session_id')) {
                 console.log('Adding stripe_session_id column to orders...');
                 await connection.execute('ALTER TABLE orders ADD COLUMN stripe_session_id VARCHAR(255)');
+            }
+
+            // Whether an order was paid with a simulated test payment. Rows that
+            // already exist are real or unpaid orders, so the default 0 fits them.
+            if (!orderColumnNames.includes('payment_simulated')) {
+                console.log('Adding payment_simulated column to orders...');
+                await connection.execute('ALTER TABLE orders ADD COLUMN payment_simulated TINYINT(1) DEFAULT 0');
+            }
+
+            const [txColumns] = await connection.execute('SHOW COLUMNS FROM transactions');
+            if (!txColumns.map(c => c.Field).includes('payment_simulated')) {
+                console.log('Adding payment_simulated column to transactions...');
+                await connection.execute('ALTER TABLE transactions ADD COLUMN payment_simulated TINYINT(1) DEFAULT 0');
             }
 
             console.log('--- Schema Migration Completed ---');
@@ -398,16 +424,21 @@ router.get('/admin/stats', async (req, res) => {
     try {
         connection = await pool.getConnection();
         // Revenue is money taken. A pending order has been charged nothing, so it
-        // is not revenue; only the statuses a verified payment produces count.
+        // is not revenue; only the statuses a verified payment produces count. A
+        // simulated test payment is confirmed like a real one, so it is excluded by
+        // the marker and reported on its own instead of inflating the total.
         const PAID_ORDER_SQL = "status IN ('confirmed', 'shipped', 'delivered')";
-        const [[{ revenue }]] = await connection.execute(`SELECT IFNULL(SUM(total_amount), 0) as revenue FROM orders WHERE ${PAID_ORDER_SQL}`);
+        const REAL_PAID_SQL = `${PAID_ORDER_SQL} AND payment_simulated = 0`;
+        const [[{ revenue }]] = await connection.execute(`SELECT IFNULL(SUM(total_amount), 0) as revenue FROM orders WHERE ${REAL_PAID_SQL}`);
+        const [[{ simulatedRevenue }]] = await connection.execute(`SELECT IFNULL(SUM(total_amount), 0) as simulatedRevenue FROM orders WHERE ${PAID_ORDER_SQL} AND payment_simulated = 1`);
         const [[{ orders }]] = await connection.execute('SELECT COUNT(*) as orders FROM orders');
+        const [[{ simulatedOrders }]] = await connection.execute('SELECT COUNT(*) as simulatedOrders FROM orders WHERE payment_simulated = 1');
         const [[{ designers }]] = await connection.execute('SELECT COUNT(*) as designers FROM users WHERE role = "designer"');
         const [[{ pending }]] = await connection.execute('SELECT COUNT(*) as pending FROM products WHERE status = "pending"');
-        const [monthlyRev] = await connection.execute(`SELECT DATE_FORMAT(created_at, '%b') as month, SUM(total_amount) as total FROM orders WHERE ${PAID_ORDER_SQL} AND created_at >= DATE_SUB(NOW(), INTERVAL 6 MONTH) GROUP BY month ORDER BY MIN(created_at)`);
+        const [monthlyRev] = await connection.execute(`SELECT DATE_FORMAT(created_at, '%b') as month, SUM(total_amount) as total FROM orders WHERE ${REAL_PAID_SQL} AND created_at >= DATE_SUB(NOW(), INTERVAL 6 MONTH) GROUP BY month ORDER BY MIN(created_at)`);
         const [userDist] = await connection.execute(`SELECT role, COUNT(*) as count FROM users GROUP BY role`);
         const [orderDist] = await connection.execute(`SELECT status, COUNT(*) as count FROM orders GROUP BY status`);
-        res.json({ revenue, orders, designers, pending, charts: { monthlyRevenue: monthlyRev, userDistribution: userDist, orderDistribution: orderDist } });
+        res.json({ revenue, simulatedRevenue, orders, simulatedOrders, designers, pending, charts: { monthlyRevenue: monthlyRev, userDistribution: userDist, orderDistribution: orderDist } });
     } catch (err) {
         console.error('Admin Stats Error:', err);
         res.status(500).json({ error: err.message });
@@ -630,7 +661,15 @@ router.get('/admin/finance', async (req, res) => {
     try {
         connection = await pool.getConnection();
         const [transactions] = await connection.execute('SELECT * FROM transactions ORDER BY id DESC LIMIT 100');
-        const [[stats]] = await connection.execute('SELECT IFNULL(SUM(amount), 0) as total_revenue, COUNT(*) as total_transactions FROM transactions');
+        // A simulated test payment is stored so the flow can be walked, but it is
+        // not money: the totals count only real transactions, and the simulated
+        // amount is reported on its own so it is visible without being revenue.
+        const [[stats]] = await connection.execute(`SELECT
+            IFNULL(SUM(CASE WHEN payment_simulated = 1 THEN 0 ELSE amount END), 0) as total_revenue,
+            IFNULL(SUM(CASE WHEN payment_simulated = 1 THEN 0 ELSE 1 END), 0) as total_transactions,
+            IFNULL(SUM(CASE WHEN payment_simulated = 1 THEN amount ELSE 0 END), 0) as simulated_total,
+            IFNULL(SUM(CASE WHEN payment_simulated = 1 THEN 1 ELSE 0 END), 0) as simulated_transactions
+            FROM transactions`);
         res.json({ transactions, stats });
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -1860,17 +1899,22 @@ router.post('/auth/upgrade', requireAdmin, async (req, res) => {
 });
 
 // Helper to process orders (Shared between direct API and Webhook)
-async function processOrder(orderData, stripeSessionId = null, { paid = false } = {}) {
+async function processOrder(orderData, stripeSessionId = null, { paid = false, simulated = false } = {}) {
     const { order_id, user_email, shipping, items } = orderData;
     // One id for the dedup check, the row and the mail. It has to exist before the
     // dedup query binds it: an undefined order_id made mysql2 throw "Bind parameters
     // must not contain undefined", which is what turned every direct order into a 500.
     const finalOrderId = order_id || `LUM-STR-${Date.now().toString(36).toUpperCase()}`;
     // Whether money was taken is decided by the caller that verified it, never by
-    // the order payload. Only the Stripe webhook passes paid: true, after checking
-    // the signature of a completed checkout session.
-    const orderStatus = paid ? 'confirmed' : 'pending';
-    const paymentMethod = paid ? (orderData.payment_method || 'Stripe Card') : 'Not collected';
+    // the order payload. The Stripe webhook passes paid: true after checking the
+    // signature of a completed checkout session. The simulate-payment route passes
+    // simulated: true, and only while SIMULATED_PAYMENT is on. A simulated order is
+    // confirmed so the rest of the site behaves as it would after a real payment,
+    // but it carries the marker everywhere so it can never read as money.
+    const orderStatus = (paid || simulated) ? 'confirmed' : 'pending';
+    const paymentMethod = simulated
+        ? SIMULATED_PAYMENT_METHOD
+        : (paid ? (orderData.payment_method || 'Stripe Card') : 'Not collected');
     let connection;
     try {
         connection = await pool.getConnection();
@@ -1940,8 +1984,8 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
 
         // 1. Insert into orders table
         const [orderResult] = await connection.execute(
-            'INSERT INTO orders (order_id, user_email, total_amount, payment_method, shipping_name, shipping_phone, shipping_address, stripe_session_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [finalOrderId, user_email, total_amount, paymentMethod, shipping.name, shipping.phone, shipping.address, stripeSessionId, orderStatus]
+            'INSERT INTO orders (order_id, user_email, total_amount, payment_method, shipping_name, shipping_phone, shipping_address, stripe_session_id, status, payment_simulated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [finalOrderId, user_email, total_amount, paymentMethod, shipping.name, shipping.phone, shipping.address, stripeSessionId, orderStatus, simulated ? 1 : 0]
         );
 
         const internalOrderId = orderResult.insertId;
@@ -1995,10 +2039,10 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
 
         // 3. Log Financial Transaction. An unpaid order is not revenue, so it is
         // not written here and does not show up in the finance totals.
-        if (paid) {
+        if (paid || simulated) {
             await connection.execute(
-                'INSERT INTO transactions (user_email, amount, payment_method, transaction_type) VALUES (?, ?, ?, ?)',
-                [user_email, total_amount, paymentMethod, 'order']
+                'INSERT INTO transactions (user_email, amount, payment_method, transaction_type, payment_simulated) VALUES (?, ?, ?, ?, ?)',
+                [user_email, total_amount, paymentMethod, 'order', simulated ? 1 : 0]
             );
         }
 
@@ -2009,8 +2053,8 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
 
         // 4. An unpaid order stops here. Nothing is confirmed, no "order confirmed"
         // mail goes to the customer, and no "ship it" mail goes to the designer.
-        if (!paid) {
-            return { success: true, id: internalOrderId, status: orderStatus, payment_pending: true };
+        if (!paid && !simulated) {
+            return { success: true, id: internalOrderId, order_id: finalOrderId, status: orderStatus, payment_pending: true };
         }
 
         // 5. Send Confirmation Email to User
@@ -2020,9 +2064,10 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
         const userMailOptions = {
             from: `"LUMINA PROTOCOL" <${process.env.EMAIL_USER}>`,
             to: user_email,
-            subject: `Neural Manifest: Order ${generatedOrderId} Confirmed`,
+            subject: `${simulated ? '[TEST PAYMENT] ' : ''}Neural Manifest: Order ${generatedOrderId} Confirmed`,
             html: `
                 <div style="background: #050505; color: white; padding: 40px; font-family: 'Inter', sans-serif; text-align: center; border: 1px solid #1a1a1a;">
+                    ${simulated ? '<div style="background: #FFD700; color: #000; padding: 16px; font-weight: 900; letter-spacing: 2px; font-size: 13px; margin-bottom: 24px; text-transform: uppercase;">Test payment - no money was taken</div>' : ''}
                     <div style="margin-bottom: 30px;">
                         <h1 style="color: #00F0FF; font-size: 42px; font-weight: 900; letter-spacing: -2px; margin: 0; text-transform: uppercase;">LUMINA</h1>
                         <p style="text-transform: uppercase; letter-spacing: 5px; font-size: 10px; color: #444; margin-top: 5px;">Future of Fashion Architecture</p>
@@ -2093,9 +2138,10 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
             const designerMailOptions = {
                 from: `"LUMINA LOGISTICS" <${process.env.EMAIL_USER}>`,
                 to: dEmail,
-                subject: `Neural Alert: Your Asset has been Acquired`,
+                subject: `${simulated ? '[TEST PAYMENT] ' : ''}Neural Alert: Your Asset has been Acquired`,
                 html: `
                     <div style="background: #050505; color: white; padding: 40px; font-family: 'Inter', sans-serif; text-align: center;">
+                        ${simulated ? '<div style="background: #FFD700; color: #000; padding: 14px; font-weight: 900; letter-spacing: 1px; font-size: 12px; margin-bottom: 20px; text-transform: uppercase;">Test payment - this order is a test. Do not ship anything and do not expect a payout.</div>' : ''}
                         <div style="margin-bottom: 30px;">
                             <h1 style="color: #FFD700; font-size: 32px; font-weight: 900; margin: 0; text-transform: uppercase;">LUMINA</h1>
                             <p style="text-transform: uppercase; letter-spacing: 5px; font-size: 10px; color: #444;">Sales Protocol Active</p>
@@ -2131,7 +2177,7 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
             }
         }
 
-        return { success: true, id: internalOrderId };
+        return { success: true, id: internalOrderId, order_id: finalOrderId, status: orderStatus, simulated };
     } catch (err) {
         if (connection) await connection.rollback();
         console.error('Process Order Error:', err);
@@ -2229,7 +2275,7 @@ router.post('/stripe/create-order-session', requireAuth, async (req, res) => {
 
 // What the cart has to show. Public, because the cart needs it before anyone pays.
 router.get('/order-config', (req, res) => {
-    res.json({ shipping: SHIPPING_FLAT, taxRate: TAX_RATE });
+    res.json({ shipping: SHIPPING_FLAT, taxRate: TAX_RATE, simulatedPayment: SIMULATED_PAYMENT });
 });
 
 // --- ORDER ROUTES ---
@@ -2250,6 +2296,26 @@ router.post('/orders', async (req, res) => {
             shipping: req.body.shipping,
             items: req.body.items
         });
+        res.status(201).json(result);
+    } catch (err) {
+        res.status(err.status || 500).json({ error: err.message });
+    }
+});
+
+// Test payment. Only while SIMULATED_PAYMENT is on: it runs the same pipeline a
+// paid order runs, so the whole customer flow can be walked end to end, and the
+// stored order is marked as simulated in the row, the transaction, both mails and
+// both portals. With the switch off it refuses instead of quietly succeeding.
+router.post('/orders/simulate-payment', async (req, res) => {
+    if (!SIMULATED_PAYMENT) {
+        return res.status(503).json({ error: 'Simulated payment is not enabled on this deployment' });
+    }
+    try {
+        const result = await processOrder({
+            user_email: req.user.email,
+            shipping: req.body.shipping,
+            items: req.body.items
+        }, null, { paid: true, simulated: true });
         res.status(201).json(result);
     } catch (err) {
         res.status(err.status || 500).json({ error: err.message });

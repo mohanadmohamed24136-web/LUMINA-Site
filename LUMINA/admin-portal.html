@@ -147,6 +147,7 @@
                             </div>
                             <div class="relative z-10 space-y-1 md:space-y-2">
                                 <h3 id="admin-stat-revenue" class="text-4xl md:text-7xl font-black tracking-tighter uppercase leading-none text-white">$0</h3>
+                                <p id="admin-stat-revenue-note" class="hidden text-[9px] font-black uppercase tracking-widest text-amber-400 mt-3"></p>
                                 <p class="text-[10px] md:text-[12px] font-black uppercase tracking-[0.3em] md:tracking-[0.5em] text-gray-500 group-hover:text-primary-cyan transition-colors">Total Net Revenue</p>
                             </div>
                         </div>
@@ -406,6 +407,18 @@
                 const res = await fetch(`${API_BASE}/admin/stats`);
                 const stats = await res.json();
                 document.getElementById('admin-stat-revenue').textContent = `$${parseFloat(stats.revenue || 0).toLocaleString()}`;
+                // Test payments are not revenue. Say so where the number is, so a
+                // walkthrough order never looks like money the business took.
+                const revenueNote = document.getElementById('admin-stat-revenue-note');
+                const simulatedTotal = parseFloat(stats.simulatedRevenue || 0);
+                if (revenueNote) {
+                    if (simulatedTotal > 0) {
+                        revenueNote.textContent = `Excludes $${simulatedTotal.toLocaleString()} in test payments`;
+                        revenueNote.classList.remove('hidden');
+                    } else {
+                        revenueNote.classList.add('hidden');
+                    }
+                }
                 document.getElementById('admin-stat-orders').textContent = stats.orders || 0;
                 document.getElementById('admin-stat-designers').textContent = stats.designers || 0;
                 document.getElementById('admin-stat-pending').textContent = stats.pending || 0;
@@ -702,6 +715,7 @@
                         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-8 pb-8 border-b border-white/5 relative z-10">
                             <div class="space-y-3">
                                 <h3 class="text-4xl font-black text-white tracking-tighter">#${o.order_id}</h3>
+                                ${Number(o.payment_simulated) === 1 ? '<span class="inline-block mt-2 px-3 py-1 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[9px] font-black uppercase tracking-widest">Test payment - no money taken</span>' : ''}
                                 <p class="text-[11px] font-black text-gray-500 uppercase tracking-widest flex items-center gap-2">
                                     <i data-lucide="mail" class="w-3.5 h-3.5"></i>
                                     ${o.user_email}
