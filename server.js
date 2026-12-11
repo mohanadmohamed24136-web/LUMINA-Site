@@ -37,6 +37,14 @@ app.use(express.urlencoded({ extended: true }));
 // not block anything by itself; each route decides who may call it.
 app.use(attachSession);
 
+// Reached only when the request actually arrived: reports the path the host gave
+// the app, which is how a rewrite that mangles the URL shows up. Registered on
+// both forms because a host may pass the destination path rather than the
+// original one.
+app.get(['/health', '/api/health'], (req, res) => {
+    res.json({ ok: true, path: req.url });
+});
+
 // Serve static files from the frontend directory
 app.use(express.static(path.join(__dirname, 'LUMINA')));
 
