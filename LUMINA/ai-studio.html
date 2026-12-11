@@ -631,15 +631,45 @@
                 return;
             }
 
+            // A generated image is a blob: URL that dies with this tab, so it is
+            // stored on the server first and the listing points at the saved copy.
+            let imageUrl = url;
+            if (/^(blob|data):/i.test(url)) {
+                try {
+                    const blob = await (await fetch(url)).blob();
+                    const ext = blob.type === 'image/png' ? 'png'
+                        : blob.type === 'image/webp' ? 'webp'
+                        : blob.type === 'image/gif' ? 'gif' : 'jpg';
+                    const form = new FormData();
+                    form.append('image', new File([blob], `ai-design.${ext}`, { type: blob.type || 'image/jpeg' }));
+                    const saved = await fetch(`${API_BASE}/ai/persist-image`, {
+                        method: 'POST',
+                        credentials: 'include',
+                        body: form
+                    });
+                    const savedData = await saved.json().catch(() => ({}));
+                    if (!saved.ok || !savedData.url) {
+                        showToast(savedData.error || 'Could not save the design image, please try again', 'error');
+                        return;
+                    }
+                    imageUrl = savedData.url;
+                } catch (err) {
+                    console.error('Image save error:', err);
+                    showToast('Could not save the design image, please try again', 'error');
+                    return;
+                }
+            }
+
             try {
                 const response = await fetch(`${API_BASE}/ai/publish`, {
                     method: 'POST',
+                    credentials: 'include',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         name: title,
                         architect: 'LUMINA AI',
                         price: price.toFixed(2),
-                        img: url,
+                        img: imageUrl,
                         description: description
                     })
                 });
