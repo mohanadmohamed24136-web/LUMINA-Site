@@ -1771,6 +1771,10 @@ router.post('/auth/upgrade', requireAdmin, async (req, res) => {
 // Helper to process orders (Shared between direct API and Webhook)
 async function processOrder(orderData, stripeSessionId = null, { paid = false } = {}) {
     const { order_id, user_email, shipping, items } = orderData;
+    // One id for the dedup check, the row and the mail. It has to exist before the
+    // dedup query binds it: an undefined order_id made mysql2 throw "Bind parameters
+    // must not contain undefined", which is what turned every direct order into a 500.
+    const finalOrderId = order_id || `LUM-STR-${Date.now().toString(36).toUpperCase()}`;
     // Whether money was taken is decided by the caller that verified it, never by
     // the order payload. Only the Stripe webhook passes paid: true, after checking
     // the signature of a completed checkout session.
@@ -1781,7 +1785,7 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
         connection = await pool.getConnection();
 
         // Check if order already exists (Deduplication)
-        const [existingOrders] = await connection.execute('SELECT id FROM orders WHERE order_id = ? OR (stripe_session_id = ? AND stripe_session_id IS NOT NULL)', [order_id, stripeSessionId]);
+        const [existingOrders] = await connection.execute('SELECT id FROM orders WHERE order_id = ? OR (stripe_session_id = ? AND stripe_session_id IS NOT NULL)', [finalOrderId, stripeSessionId || null]);
         if (existingOrders.length > 0) {
             console.log(`Duplicate Order ignored: ${order_id || stripeSessionId}`);
             return { success: true, message: 'Order already processed', id: existingOrders[0].id };
@@ -1839,7 +1843,7 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
         // 1. Insert into orders table
         const [orderResult] = await connection.execute(
             'INSERT INTO orders (order_id, user_email, total_amount, payment_method, shipping_name, shipping_phone, shipping_address, stripe_session_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [order_id || `LUM-STR-${Date.now().toString(36).toUpperCase()}`, user_email, total_amount, paymentMethod, shipping.name, shipping.phone, shipping.address, stripeSessionId, orderStatus]
+            [finalOrderId, user_email, total_amount, paymentMethod, shipping.name, shipping.phone, shipping.address, stripeSessionId, orderStatus]
         );
 
         const internalOrderId = orderResult.insertId;
@@ -1907,7 +1911,8 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false } 
         }
 
         // 5. Send Confirmation Email to User
-        const generatedOrderId = order_id || `LUM-STR-${Date.now().toString(36).toUpperCase()}`;
+        // The same id the row was stored with, not a second one from a second clock read.
+        const generatedOrderId = finalOrderId;
         
         const userMailOptions = {
             from: `"LUMINA PROTOCOL" <${process.env.EMAIL_USER}>`,
