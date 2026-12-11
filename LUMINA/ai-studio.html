@@ -702,7 +702,7 @@
                 // an apostrophe in it used to break the inline onclick.
                 designersCache = designers;
                 list.innerHTML = designers.map((d, index) => {
-                    const photo = d.photo ? (d.photo.startsWith('http') ? d.photo : API_BASE.replace('/api', '') + d.photo) : `https://i.pravatar.cc/200?u=${encodeURIComponent(d.email || '')}`;
+                    const photo = d.photo ? (d.photo.startsWith('http') ? d.photo : API_BASE.replace('/api', '') + d.photo) : `https://i.pravatar.cc/200?u=${encodeURIComponent(d.username || d.id || '')}`;
                     return `
                     <div onclick="contactDesignerViaWhatsApp(${index})" class="glass p-6 rounded-3xl border-white/5 flex items-center gap-4 hover:border-primary-cyan/40 transition-all cursor-pointer group">
                         <div class="w-14 h-14 rounded-full overflow-hidden border-2 border-primary-cyan/20 group-hover:border-primary-cyan transition-colors shrink-0">
@@ -727,7 +727,6 @@
         async function contactDesignerViaWhatsApp(index) {
             const designer = designersCache[index];
             if (!designer) return;
-            const designerEmail = designer.email;
             const designerName = designer.username;
 
             if (!getCookie('lumina_session_hint')) {
@@ -751,7 +750,7 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        designer_email: designerEmail,
+                        designer_id: designer.id,
                         product_img: selectedAIImage,
                         product_name: selectedAITitle,
                         message: message

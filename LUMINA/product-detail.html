@@ -511,19 +511,14 @@
                         // Search in all designers first
                         const designersRes = await fetch(`${API_BASE}/designers`);
                         const designers = await designersRes.json();
+                        // Matched on the designer id the product carries. The email
+                        // fallback is gone: designers' addresses are not public, and
+                        // the profile call it made answered 403 for anyone but an admin.
                         currentDesignerData = designers.find(d => 
                             d.username === product.architect || 
                             d.name === product.architect || 
-                            d.email === product.designerEmail
+                            String(d.id) === String(product.designer_id)
                         );
-
-                        // If still not found, try profile fetch
-                        if (!currentDesignerData && product.designerEmail) {
-                            const profileRes = await fetch(`${API_BASE}/auth/profile?email=${product.designerEmail}`);
-                            if (profileRes.ok) {
-                                currentDesignerData = await profileRes.json();
-                            }
-                        }
                     }
                 } catch (e) {
                     console.error('Designer Retrieval Failure:', e);
@@ -543,7 +538,7 @@
             
             const photoSrc = currentDesignerData.photo ? 
                 (currentDesignerData.photo.startsWith('http') ? currentDesignerData.photo : baseUrl + currentDesignerData.photo) : 
-                `https://i.pravatar.cc/400?u=${currentDesignerData.email || currentDesignerData.username}`;
+                `https://i.pravatar.cc/400?u=${encodeURIComponent(currentDesignerData.username || currentDesignerData.id || '')}`;
             
             document.getElementById('modal-designer-photo').src = photoSrc;
             
@@ -561,14 +556,10 @@
                 waLink.classList.add('hidden');
             }
             
+            // No mail link: a designer's address is not public, so there is none to
+            // show here. Contacting them goes through the WhatsApp button above.
             const mailLink = document.getElementById('modal-designer-mail');
-            if (currentDesignerData.email) {
-                mailLink.href = `mailto:${currentDesignerData.email}`;
-                mailLink.querySelector('span').textContent = currentDesignerData.email;
-                mailLink.classList.remove('hidden');
-            } else {
-                mailLink.classList.add('hidden');
-            }
+            if (mailLink) mailLink.classList.add('hidden');
 
             // Load Works
             loadDesignerWorks(currentDesignerData.username || currentDesignerData.name);
@@ -602,7 +593,7 @@
                 if (works.length === 0) {
                     const response = await fetch(`${API_BASE}/products`);
                     const allProducts = await response.json();
-                    works = allProducts.filter(p => p.architect === designerName || (currentDesignerData && p.designerEmail === currentDesignerData.email));
+                    works = allProducts.filter(p => p.architect === designerName || (currentDesignerData && String(p.designer_id) === String(currentDesignerData.id)));
                 }
 
                 const approvedWorks = works.filter(p => p.status === 'approved').slice(0, 6);
@@ -958,7 +949,7 @@
                             const designer = designers.find(d => 
                                 d.username === product.architect || 
                                 d.name === product.architect || 
-                                d.email === product.designerEmail
+                                String(d.id) === String(product.designer_id)
                             );
                             
                             if (designer) {
@@ -972,7 +963,7 @@
                                 
                                 if (card && photoEl) {
                                     const baseUrl = API_BASE.replace('/api', '');
-                                    photoEl.src = designer.photo ? (designer.photo.startsWith('http') ? designer.photo : baseUrl + designer.photo) : `https://i.pravatar.cc/200?u=${designer.email || designer.username}`;
+                                    photoEl.src = designer.photo ? (designer.photo.startsWith('http') ? designer.photo : baseUrl + designer.photo) : `https://i.pravatar.cc/200?u=${encodeURIComponent(designer.username || designer.id || '')}`;
                                     
                                     if (nameEl) nameEl.textContent = designer.username || designer.name || product.architect;
                                     if (assetCountEl) assetCountEl.textContent = designer.asset_count || 0;
@@ -981,7 +972,7 @@
                                     const allProductsRes = await fetch(`${API_BASE}/products`);
                                     if (allProductsRes.ok) {
                                         const allProducts = await allProductsRes.json();
-                                        const designerProducts = allProducts.filter(p => p.architect === designer.username || p.architect === designer.name || p.designerEmail === designer.email);
+                                        const designerProducts = allProducts.filter(p => p.architect === designer.username || p.architect === designer.name || String(p.designer_id) === String(designer.id));
                                         const totalRating = designerProducts.reduce((acc, p) => acc + (parseFloat(p.avg_rating) || 5.0), 0);
                                         const avgRating = designerProducts.length > 0 ? (totalRating / designerProducts.length).toFixed(1) : '5.0';
                                         if (ratingEl) ratingEl.textContent = avgRating;
@@ -999,18 +990,9 @@
                                     card.classList.remove('hidden');
                                     card.classList.add('flex');
                                     
-                                    // Try to fetch this specific designer by email if possible
-                                    if (product.designerEmail) {
-                                        const profileRes = await fetch(`${API_BASE}/auth/profile?email=${product.designerEmail}`);
-                                        if (profileRes.ok) {
-                                            currentDesignerData = await profileRes.json();
-                                            const photoEl = document.getElementById('designer-photo');
-                                            if (photoEl && currentDesignerData.photo) {
-                                                const baseUrl = API_BASE.replace('/api', '');
-                                                photoEl.src = currentDesignerData.photo.startsWith('http') ? currentDesignerData.photo : baseUrl + currentDesignerData.photo;
-                                            }
-                                        }
-                                    }
+                                    // No profile lookup by email: the designer list now
+                                    // covers every designer, so a miss here means the
+                                    // listing has no designer on record.
                                 }
                             }
                         }

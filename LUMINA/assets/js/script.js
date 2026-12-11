@@ -290,7 +290,7 @@ async function renderDesignerSpotlightFallback(grid) {
                     username: p.architect,
                     asset_count: products.filter(pr => pr.architect === p.architect).length,
                     bio: info ? info.bio : 'Neural Architect',
-                    email: info ? info.email : (p.designerEmail || ''),
+                    id: info ? info.id : (p.designer_id || null),
                     photo: info ? info.photo : null,
                     rating: info ? info.rating : '5.0'
                 });
@@ -311,13 +311,13 @@ function renderDesignerSpotlightGrid(grid, designers) {
 
     grid.innerHTML = designers.map((d, i) => {
         const color = colors[i % colors.length];
-        const photo = d.photo ? (d.photo.startsWith('http') ? d.photo : baseUrl + d.photo + '?t=' + Date.now()) : `https://i.pravatar.cc/200?u=${d.email || d.username}`;
+        const photo = d.photo ? (d.photo.startsWith('http') ? d.photo : baseUrl + d.photo + '?t=' + Date.now()) : `https://i.pravatar.cc/200?u=${encodeURIComponent(d.username || d.id || '')}`;
         
         return `
-        <div onclick="openDesignerProfileFromHome('${d.email || ''}', '${d.username || ''}')" class="glass p-10 rounded-[3rem] border-white/5 text-center group hover:border-${color}/40 transition-all duration-700 hover:-translate-y-4 relative overflow-hidden cursor-pointer">
+        <div onclick="openDesignerProfileFromHome('${d.id || ''}', '${d.username || ''}')" class="glass p-10 rounded-[3rem] border-white/5 text-center group hover:border-${color}/40 transition-all duration-700 hover:-translate-y-4 relative overflow-hidden cursor-pointer">
             <div class="absolute inset-0 bg-${color}/0 group-hover:bg-${color}/5 transition-colors"></div>
             <div class="w-32 h-32 md:w-40 md:h-40 rounded-full mx-auto mb-8 p-1 bg-gradient-to-br from-${color} to-transparent shadow-lg shadow-${color}/20 overflow-hidden">
-                <img src="${photo}" class="w-full h-full rounded-full object-cover group-hover:scale-110 transition-all duration-1000 border-4 border-dark-bg" onerror="this.src='https://i.pravatar.cc/200?u=${d.email || d.username}'">
+                <img src="${photo}" class="w-full h-full rounded-full object-cover group-hover:scale-110 transition-all duration-1000 border-4 border-dark-bg" onerror="this.src='https://i.pravatar.cc/200?u=${encodeURIComponent(d.username || d.id || '')}'">
             </div>
             <h4 class="text-2xl font-black uppercase tracking-tighter text-white group-hover:text-${color} transition-colors">${d.username}</h4>
             <p class="text-[9px] text-${color} font-black uppercase tracking-[0.3em] mt-3">${d.bio || 'Neural Architect'}</p>
@@ -338,13 +338,13 @@ function renderDesignerSpotlightGrid(grid, designers) {
 }
 
 // Logic to handle clicking on designer card from home page
-async function openDesignerProfileFromHome(email, username) {
+async function openDesignerProfileFromHome(designerId, username) {
     // Redirect to a product page for this designer, but with a flag to open their profile
     // Or we could implement a global designer modal, but for now, we'll try to find one of their products
     try {
         const res = await fetch(`${API_BASE}/products`);
         const products = await res.json();
-        const firstProduct = products.find(p => p.designerEmail === email || p.architect === username);
+        const firstProduct = products.find(p => String(p.designer_id) === String(designerId) || p.architect === username);
         
         if (firstProduct) {
             window.location.href = `product-detail.html?id=${firstProduct.id}&openProfile=true`;
@@ -1233,7 +1233,7 @@ async function renderDesignerInventory(query = "") {
             const allRes = await fetch(`${API_BASE}/products`);
             if (allRes.ok) {
                 const all = await allRes.json();
-                myProducts = all.filter(p => p.designerEmail === user.email);
+                myProducts = all.filter(p => String(p.designer_id) === String(user.id));
             }
         }
 
@@ -1790,7 +1790,7 @@ async function initAnalytics() {
         fetch(`${API_BASE}/orders/designer`, { credentials: 'include' })
     ]);
 
-    const myProducts = products.filter(p => p.designerEmail === currentUser.email);
+    const myProducts = products.filter(p => String(p.designer_id) === String(currentUser.id));
     const myOrders = await ordersResponse.json();
 
     const mySalesItems = [];

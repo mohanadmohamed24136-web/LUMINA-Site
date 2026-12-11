@@ -1331,6 +1331,9 @@ router.get('/products', async (req, res) => {
             WHERE p.status = 'approved'
             ORDER BY p.id DESC
         `);
+        // The designer's address is not public. Pages match listings to a designer
+        // on designer_id instead.
+        products.forEach(p => { delete p.designerEmail; });
         res.json(products);
     } catch (err) {
         console.error('Get Products Error:', err);
@@ -1591,6 +1594,8 @@ router.get('/ai/products', async (req, res) => {
     try {
         connection = await pool.getConnection();
         const [products] = await connection.execute('SELECT * FROM products WHERE isAI = 1');
+        // Same rule as the main product list: no designer email in a public payload.
+        products.forEach(p => { delete p.designerEmail; });
         res.json(products);
     } catch (err) {
         console.error('Get AI Products Error:', err);
@@ -1688,8 +1693,19 @@ router.post('/notifications/ai-contact', requireAuth, async (req, res) => {
     let connection;
     try {
         const user_email = req.user.email;
-        const { designer_email, product_img, product_name, message } = req.body;
+        const { designer_id, product_img, product_name, message } = req.body;
         connection = await pool.getConnection();
+
+        // The designer is identified by id and the address is looked up here, so no
+        // page has to hold a designer's email.
+        if (!designer_id) {
+            return res.status(400).json({ error: 'A designer is required' });
+        }
+        const [designerRows] = await connection.execute('SELECT email FROM users WHERE id = ? AND role = \'designer\'', [designer_id]);
+        if (designerRows.length === 0) {
+            return res.status(404).json({ error: 'Designer not found' });
+        }
+        const designer_email = designerRows[0].email;
 
         // Create table if not exists (using TEXT for URLs to prevent "Data too long" errors)
         await connection.execute(`
@@ -2577,7 +2593,7 @@ router.get('/designers', async (req, res) => {
         // never be reached from the studio at all. No phone number is returned
         // here; the contact route below uses it server-side.
         const [designers] = await connection.execute(`
-            SELECT u.id, u.username, u.email, u.bio, u.photo,
+            SELECT u.id, u.username, u.bio, u.photo,
             (SELECT COUNT(*) FROM products p WHERE p.designerEmail = u.email AND p.status = 'approved') as asset_count
             FROM users u 
             WHERE u.role = 'designer' 
