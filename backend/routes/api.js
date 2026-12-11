@@ -2291,9 +2291,11 @@ router.post('/cart', async (req, res) => {
         const { product_id, name, price, img, architect, quantity, selected_size, selected_color } = req.body;
         connection = await pool.getConnection();
 
-        // Check if item already in cart with same size and color
+        // Check if item already in cart with same size and color. <=> compares
+        // NULLs as equal: with = , a piece with no size or colour never matched its
+        // own row, so every add inserted another copy of it.
         const [existing] = await connection.execute(
-            'SELECT id, quantity FROM cart_items WHERE user_email = ? AND product_id = ? AND selected_size = ? AND selected_color = ?',
+            'SELECT id, quantity FROM cart_items WHERE user_email = ? AND product_id = ? AND selected_size <=> ? AND selected_color <=> ?',
             [user_email, product_id, selected_size || null, selected_color || null]
         );
 
@@ -2326,8 +2328,18 @@ router.delete('/cart/:email/:productId', async (req, res) => {
     try {
         const { productId } = req.params;
         const email = ownerEmail(req);
+        // size and color narrow the delete to one line of the cart. Without them
+        // every copy of the product goes, which is what the old callers expected.
+        const { size, color } = req.query;
         connection = await pool.getConnection();
-        await connection.execute('DELETE FROM cart_items WHERE user_email = ? AND product_id = ?', [email, productId]);
+        if (size !== undefined || color !== undefined) {
+            await connection.execute(
+                'DELETE FROM cart_items WHERE user_email = ? AND product_id = ? AND selected_size <=> ? AND selected_color <=> ?',
+                [email, productId, size === undefined ? null : size, color === undefined ? null : color]
+            );
+        } else {
+            await connection.execute('DELETE FROM cart_items WHERE user_email = ? AND product_id = ?', [email, productId]);
+        }
         const [updatedCart] = await connection.execute('SELECT * FROM cart_items WHERE user_email = ?', [email]);
         res.json(updatedCart);
     } catch (err) {

@@ -2151,10 +2151,16 @@ async function addToCart(id, name, price, img, architect, quantity = 1, size = n
     }
 }
 
-async function removeFromCart(productId) {
+async function removeFromCart(productId, size, color) {
     if (!currentUser) return;
     try {
-        const response = await fetch(`${API_BASE}/cart/${currentUser.email}/${productId}`, {
+        // size and color identify the one cart line. Without them the server
+        // deletes every copy of the product from the cart.
+        const query = new URLSearchParams();
+        if (size !== undefined && size !== null) query.set('size', size);
+        if (color !== undefined && color !== null) query.set('color', color);
+        const suffix = query.toString() ? `?${query.toString()}` : '';
+        const response = await fetch(`${API_BASE}/cart/${currentUser.email}/${productId}${suffix}`, {
             method: 'DELETE'
         });
         if (response.ok) {
@@ -2199,7 +2205,7 @@ async function updateCartUI() {
                             <h4 class="text-xs md:text-lg font-black text-white uppercase tracking-tighter truncate">${item.name}</h4>
                             <p class="text-[8px] md:text-[10px] font-black text-primary-cyan uppercase tracking-widest">${item.architect}</p>
                         </div>
-                        <button onclick="removeFromCart('${item.product_id}')" class="text-gray-500 hover:text-red-500 transition-colors">
+                        <button onclick="removeFromCart('${item.product_id}', '${item.selected_size || ''}', '${item.selected_color || ''}')" class="text-gray-500 hover:text-red-500 transition-colors">
                             <i data-lucide="trash-2" class="w-4 h-4 md:w-5 md:h-5"></i>
                         </button>
                     </div>
