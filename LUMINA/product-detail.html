@@ -125,9 +125,9 @@
                     </div>
                     
                     <!-- Floating Badge -->
-                    <div id="product-origin-badge" class="absolute bottom-4 md:bottom-8 left-4 md:left-8 glass px-4 md:px-6 py-2 md:py-3 rounded-xl md:rounded-2xl border-white/10 flex items-center space-x-2 md:space-x-3">
+                    <div id="product-origin-badge" style="display:none" class="absolute bottom-4 md:bottom-8 left-4 md:left-8 glass px-4 md:px-6 py-2 md:py-3 rounded-xl md:rounded-2xl border-white/10 items-center space-x-2 md:space-x-3">
                         <div class="w-1.5 h-1.5 md:w-2 md:h-2 bg-primary-cyan rounded-full animate-ping"></div>
-                        <span id="origin-text" class="text-[8px] md:text-[10px] font-black uppercase tracking-widest">Handcrafted in Paris</span>
+                        <span id="origin-text" class="text-[8px] md:text-[10px] font-black uppercase tracking-widest"></span>
                     </div>
 
                     <!-- Image Indicators -->
@@ -143,10 +143,10 @@
             <section class="space-y-10 md:space-y-14 py-4 md:py-6 animate-fade-in" style="animation-delay: 0.2s">
                 <div class="space-y-6">
                     <div class="flex flex-wrap items-center gap-4">
-                        <span class="luxury-subtitle px-5 py-2 bg-primary-cyan/10 text-primary-cyan rounded-full border border-primary-cyan/20">Lumina Elite</span>
-                        <div class="flex items-center gap-1.5 text-primary-gold glass px-4 py-2 rounded-full border-white/5">
+                        <span class="luxury-subtitle px-5 py-2 bg-primary-cyan/10 text-primary-cyan rounded-full border border-primary-cyan/20">Designer piece</span>
+                        <div id="header-rating" style="display:none" class="items-center gap-1.5 text-primary-gold glass px-4 py-2 rounded-full border-white/5">
                             <i data-lucide="star" class="fill-current w-4 h-4"></i>
-                            <span class="luxury-subtitle text-primary-gold">4.9 Ranking</span>
+                            <span id="header-rating-text" class="luxury-subtitle text-primary-gold"></span>
                         </div>
                     </div>
                     <h1 id="product-name" class="luxury-title text-5xl md:text-8xl text-white">Loading...</h1>
@@ -167,7 +167,7 @@
                                     <span class="text-[8px] font-black uppercase tracking-widest text-gray-500">Assets</span>
                                 </div>
                                 <div class="flex flex-col items-center">
-                                    <span id="designer-avg-rating" class="text-xl font-black text-white">5.0</span>
+                                    <span id="designer-avg-rating" class="text-xl font-black text-white">—</span>
                                     <span class="text-[8px] font-black uppercase tracking-widest text-gray-500">Rating</span>
                                 </div>
                             </div>
@@ -284,7 +284,7 @@
                         <h3 class="text-2xl font-black uppercase tracking-tighter">Designer Feedbacks</h3>
                         <div class="flex items-center gap-2">
                             <i data-lucide="star" class="w-5 h-5 text-primary-gold fill-primary-gold"></i>
-                            <span id="avg-rating-text" class="text-lg font-black">5.0</span>
+                            <span id="avg-rating-text" class="text-lg font-black">—</span>
                         </div>
                     </div>
 
@@ -802,9 +802,20 @@
                 `).join('');
                 
                 const avgText = document.getElementById('avg-rating-text');
-                if (avgText) {
+                const headerBadge = document.getElementById('header-rating');
+                const headerText = document.getElementById('header-rating-text');
+                if (feedbacks.length === 0) {
+                    // No reviews means no rating. The page used to print 5.0 and
+                    // "4.9 Ranking" whatever the data said.
+                    if (avgText) avgText.textContent = 'No reviews yet';
+                    if (headerBadge) headerBadge.style.display = 'none';
+                } else {
                     const avg = feedbacks.reduce((a, b) => a + b.rating, 0) / feedbacks.length;
-                    avgText.textContent = avg.toFixed(1);
+                    if (avgText) avgText.textContent = avg.toFixed(1);
+                    if (headerBadge && headerText) {
+                        headerText.textContent = avg.toFixed(1) + ' · ' + feedbacks.length + (feedbacks.length === 1 ? ' review' : ' reviews');
+                        headerBadge.style.display = 'flex';
+                    }
                 }
 
                 if (window.lucide) lucide.createIcons();
@@ -1015,7 +1026,8 @@
                                     if (allProductsRes.ok) {
                                         const allProducts = await allProductsRes.json();
                                         const designerProducts = allProducts.filter(p => p.architect === designer.username || p.architect === designer.name || String(p.designer_id) === String(designer.id));
-                                        const totalRating = designerProducts.reduce((acc, p) => acc + (parseFloat(p.avg_rating) || 5.0), 0);
+                                        const rated = designerProducts.filter(function (p) { return p.avg_rating !== null && p.avg_rating !== undefined && p.avg_rating !== ''; });
+                                        const totalRating = rated.reduce(function (acc, p) { return acc + parseFloat(p.avg_rating); }, 0);
                                         const avgRating = designerProducts.length > 0 ? (totalRating / designerProducts.length).toFixed(1) : '5.0';
                                         if (ratingEl) ratingEl.textContent = avgRating;
                                     }
@@ -1045,9 +1057,12 @@
                     // Check if AI product
                     if (product.isAI) {
                         const originText = document.getElementById('origin-text');
-                        if (originText) originText.textContent = 'Neural Synthetic Pattern';
+                        if (originText) originText.textContent = 'AI-generated design';
                         const badge = document.getElementById('product-origin-badge');
-                        if (badge) badge.classList.add('border-primary-cyan/30', 'bg-primary-cyan/5');
+                        if (badge) {
+                            badge.style.display = 'flex';
+                            badge.classList.add('border-primary-cyan/30', 'bg-primary-cyan/5');
+                        }
                         
                         // Update ranking badge text
                         const rankLabel = document.querySelector('span.bg-primary-cyan\\/10');

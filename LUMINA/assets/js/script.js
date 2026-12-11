@@ -292,7 +292,7 @@ async function renderDesignerSpotlightFallback(grid) {
                     bio: info ? info.bio : 'Designer',
                     id: info ? info.id : (p.designer_id || null),
                     photo: info ? info.photo : null,
-                    rating: info ? info.rating : '5.0'
+                    rating: info && info.rating ? info.rating : '—'
                 });
             }
         });
@@ -327,7 +327,7 @@ function renderDesignerSpotlightGrid(grid, designers) {
                     <span class="text-[9px] text-gray-500 uppercase tracking-widest font-black">Pieces</span>
                 </div>
                 <div class="text-center flex-1 border-l border-white/5">
-                    <span class="block text-2xl font-black text-white">${d.rating || '5.0'}</span>
+                    <span class="block text-2xl font-black text-white">${d.rating || '—'}</span>
                     <span class="text-[9px] text-gray-500 uppercase tracking-widest font-black">Rating</span>
                 </div>
             </div>
@@ -1232,10 +1232,10 @@ async function renderHomeProducts(filterQuery = "") {
                             </div>
                             <p class="text-[8px] md:text-[10px] font-black text-gray-500 uppercase tracking-widest truncate">${p.architect}</p>
                         </div>
-                        <div class="flex items-center gap-1 glass px-2 py-0.5 rounded-full border-white/5">
+                        ${p.avg_rating ? `<div class="flex items-center gap-1 glass px-2 py-0.5 rounded-full border-white/5">
                             <i data-lucide="star" class="w-2.5 h-2.5 text-primary-gold fill-primary-gold"></i>
-                            <span class="text-[8px] font-black text-white/50">${p.avg_rating ? parseFloat(p.avg_rating).toFixed(1) : '5.0'}</span>
-                        </div>
+                            <span class="text-[8px] font-black text-white/50">${parseFloat(p.avg_rating).toFixed(1)}</span>
+                        </div>` : ''}
                     </div>
                 </div>
             </a>
