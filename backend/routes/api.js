@@ -2489,7 +2489,9 @@ router.post('/orders', async (req, res) => {
         const result = await processOrder({
             user_email: req.user.email,
             shipping: req.body.shipping,
-            items: req.body.items
+            items: req.body.items,
+            // Optional, and the only free text a customer can attach to an order.
+            customer_note: req.body.customer_note
         });
         res.status(201).json(result);
     } catch (err) {
@@ -2509,7 +2511,10 @@ router.post('/orders/simulate-payment', async (req, res) => {
         const result = await processOrder({
             user_email: req.user.email,
             shipping: req.body.shipping,
-            items: req.body.items
+            items: req.body.items,
+            // Every order this site takes comes through here while simulated payment
+            // is on, so the note has to travel on this path too.
+            customer_note: req.body.customer_note
         }, null, { paid: true, simulated: true });
         res.status(201).json(result);
     } catch (err) {
