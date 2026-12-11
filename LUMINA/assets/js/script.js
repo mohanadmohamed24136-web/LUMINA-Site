@@ -1720,27 +1720,29 @@ let activityChart = null;
 async function initAnalytics() {
     if (!currentUser) return;
 
-    // Fetch products and orders
+    // Fetch products and this designer's sales. /orders/designer returns only the
+    // orders that contain this designer's pieces, with only those items, so a
+    // designer's own purchases can no longer be counted as their revenue.
     const [products, ordersResponse] = await Promise.all([
         fetchProducts(),
-        fetch(`${API_BASE}/orders/${currentUser.email}`)
+        fetch(`${API_BASE}/orders/designer`, { credentials: 'include' })
     ]);
-    
+
     const myProducts = products.filter(p => p.designerEmail === currentUser.email);
     const myOrders = await ordersResponse.json();
-    
-    // Filter orders to only include items from this designer
+
     const mySalesItems = [];
-    myOrders.forEach(order => {
+    // Only paid orders are sales. A pending order (nothing was charged) and a
+    // cancelled one are not revenue.
+    const PAID_STATUSES = ['confirmed', 'shipped', 'delivered'];
+    (Array.isArray(myOrders) ? myOrders : []).forEach(order => {
+        if (!PAID_STATUSES.includes(order.status)) return;
         if (order.items && Array.isArray(order.items)) {
             order.items.forEach(item => {
-                // Check if this item belongs to the current designer
-                if (item.designerEmail === currentUser.email || item.architect === currentUser.username || item.architect === currentUser.name) {
-                    mySalesItems.push({
-                        ...item,
-                        date: order.created_at || order.date
-                    });
-                }
+                mySalesItems.push({
+                    ...item,
+                    date: order.created_at || order.date
+                });
             });
         }
     });
