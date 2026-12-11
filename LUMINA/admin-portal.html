@@ -714,6 +714,8 @@
                                 </div>
                                 <select onchange="updateOrderStatus('${o.id}', this.value)" 
                                     class="premium-select bg-white/5 border border-white/10 rounded-2xl py-4 px-8 text-[11px] font-black uppercase tracking-widest text-white outline-none focus:border-primary-gold/40 transition-all cursor-pointer min-w-[200px]">
+                                    <option value="pending" ${o.status === 'pending' ? 'selected' : ''}>PENDING PAYMENT</option>
+                                    <option value="confirmed" ${o.status === 'confirmed' ? 'selected' : ''}>CONFIRMED</option>
                                     <option value="processing" ${o.status === 'processing' ? 'selected' : ''}>PROCESSING</option>
                                     <option value="shipped" ${o.status === 'shipped' ? 'selected' : ''}>SHIPPED</option>
                                     <option value="delivered" ${o.status === 'delivered' ? 'selected' : ''}>DELIVERED</option>
