@@ -1303,11 +1303,18 @@ async function renderDesignerInventory(query = "") {
                     <div class="space-y-4">
                         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                             <div class="space-y-1">
-                                <h3 class="text-3xl font-black tracking-tighter uppercase text-white group-hover:text-primary-magenta transition-colors">${p.name}</h3>
+                                <h3 id="product-title-${p.id}" class="text-3xl font-black tracking-tighter uppercase text-white group-hover:text-primary-magenta transition-colors">${p.name}</h3>
                                 <p class="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em]">${p.date || (currentLang === 'ar' ? 'تاريخ غير معروف' : 'Neural Date Unknown')}</p>
                             </div>
                             <span class="text-3xl font-black text-primary-cyan tracking-tighter group-hover:scale-110 transition-transform">$${parseFloat(p.price).toLocaleString()}</span>
                         </div>
+
+                        <div id="rename-row-${p.id}" class="hidden items-center gap-3">
+                            <input id="rename-input-${p.id}" type="text" maxlength="120" class="flex-1 bg-white/5 border border-white/10 rounded-2xl py-3 px-5 text-sm font-bold text-white outline-none focus:border-primary-cyan/40 transition-all" placeholder="${currentLang === 'ar' ? 'اسم التصميم الجديد' : 'New product name'}">
+                            <button onclick="saveProductName('${p.id}')" class="px-6 py-3 bg-primary-cyan text-black rounded-2xl font-black text-[10px] uppercase tracking-widest hover:scale-105 transition-all">${currentLang === 'ar' ? 'حفظ' : 'Save'}</button>
+                            <button onclick="cancelProductRename('${p.id}')" class="px-6 py-3 bg-white/5 text-gray-400 border border-white/10 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-white/10 transition-all">${currentLang === 'ar' ? 'إلغاء' : 'Cancel'}</button>
+                        </div>
+                        <p id="rename-error-${p.id}" class="hidden text-[10px] font-black uppercase tracking-widest text-red-400"></p>
 
                         <div class="flex flex-wrap items-center gap-3">
                             <span class="px-4 py-1.5 rounded-full border text-[9px] font-black uppercase tracking-widest ${statusColors[p.status || 'approved']}">
@@ -1349,6 +1356,10 @@ async function renderDesignerInventory(query = "") {
                     </div>
 
                     <div class="flex flex-wrap gap-4 pt-4">
+                        <button onclick="editProduct('${p.id}')" class="flex-1 lg:flex-none px-10 py-4 bg-white/5 text-white border border-white/10 rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] hover:bg-white/10 transition-all flex items-center justify-center gap-3">
+                            <i data-lucide="pencil" class="w-4 h-4"></i>
+                            ${currentLang === 'ar' ? 'تعديل الاسم' : 'Rename'}
+                        </button>
                         ${!p.isSold && p.status === 'approved' ? `
                             <button onclick="markAsSold('${p.id}')" class="flex-1 lg:flex-none px-10 py-4 bg-green-500 text-black rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] hover:scale-105 active:scale-95 transition-all shadow-[0_15px_30px_rgba(34,197,94,0.2)] flex items-center justify-center gap-3">
                                 <i data-lucide="check-circle" class="w-4 h-4"></i>
@@ -2010,8 +2021,58 @@ async function deleteProduct(productId) {
     }
 }
 
+// Rename in place. A designer can fix their own listing's title, which is also how
+// a title that still carries a street address gets corrected.
 function editProduct(productId) {
-    showToast(currentLang === 'ar' ? 'خاصية التعديل قادمة قريباً' : 'Edit protocol coming soon to this node', 'info');
+    startProductRename(productId);
+}
+
+function startProductRename(id) {
+    const row = document.getElementById('rename-row-' + id);
+    const input = document.getElementById('rename-input-' + id);
+    const title = document.getElementById('product-title-' + id);
+    const error = document.getElementById('rename-error-' + id);
+    if (!row || !input) return;
+    input.value = title ? title.textContent.trim() : '';
+    if (error) error.classList.add('hidden');
+    row.classList.remove('hidden');
+    row.classList.add('flex');
+    input.focus();
+    // Select the whole name but keep the start of it in view: a long title that
+    // carries a street address would otherwise open scrolled to its end.
+    input.setSelectionRange(0, input.value.length);
+    input.scrollLeft = 0;
+}
+
+function cancelProductRename(id) {
+    const row = document.getElementById('rename-row-' + id);
+    const error = document.getElementById('rename-error-' + id);
+    if (row) { row.classList.add('hidden'); row.classList.remove('flex'); }
+    if (error) error.classList.add('hidden');
+}
+
+async function saveProductName(id) {
+    const input = document.getElementById('rename-input-' + id);
+    const error = document.getElementById('rename-error-' + id);
+    const showError = (msg) => { if (error) { error.textContent = msg; error.classList.remove('hidden'); } };
+    const name = input ? input.value.trim() : '';
+    if (!name) return showError(currentLang === 'ar' ? 'اسم التصميم مطلوب' : 'A product name is required');
+    try {
+        const res = await fetch(`${API_BASE}/products/${id}`, {
+            method: 'PUT',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return showError(data.error || (currentLang === 'ar' ? 'فشل تعديل الاسم' : 'Rename failed'));
+        const title = document.getElementById('product-title-' + id);
+        if (title) title.textContent = data.name;
+        cancelProductRename(id);
+        showToast(currentLang === 'ar' ? 'تم تعديل اسم التصميم' : 'Product renamed', 'success');
+    } catch (err) {
+        showError(currentLang === 'ar' ? 'فشل الاتصال' : 'Rename failed: network error');
+    }
 }
 document.addEventListener('DOMContentLoaded', async () => {
     if (window.lucide) lucide.createIcons();
