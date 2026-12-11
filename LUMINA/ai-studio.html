@@ -375,7 +375,7 @@
         </div>
     </div>
 
-    <script type="module" src="assets/js/ai-image-generator.js"></script>
+    <script src="assets/js/ai-image-generator.js" defer></script>
     <script src="assets/js/script.js"></script>
     <script>
         // Emergency icon initialization
@@ -394,6 +394,7 @@
         // Keep image generation single-file and sequential. Pollinations currently
         // limits this public endpoint to roughly one request per 45 seconds/IP.
         let generationInProgress = false;
+        let currentGenerationPrompt = '';
         let lastGeneration = null;
         let generatedDesigns = [];
 
@@ -429,6 +430,7 @@
             }
             generatedDesigns = [];
             lastGeneration = null;
+            currentGenerationPrompt = prompt;
 
             const cleanPrompt = window.LuminaImageGenerator.sanitizePrompt(prompt);
             const oldProgress = document.getElementById('generation-progress');
@@ -465,62 +467,76 @@
             document.getElementById('results-area').scrollIntoView({ behavior: 'smooth', block: 'start' });
 
             (async () => {
-                const gapMs = 46000;
-                for (let i = 0; i < 4; i++) {
-                    if (progress) progress.textContent = `Generating image ${i + 1} of 4...`;
-                    const loader = document.getElementById('loader-' + i);
-                    if (loader) loader.innerHTML = '<div class="text-center"><div class="w-8 h-8 mx-auto border-2 border-primary-cyan border-t-transparent rounded-full animate-spin"></div><p class="mt-3 text-xs text-gray-300">Generating image ' + (i + 1) + ' of 4</p></div>';
-                    const image = document.getElementById('gen-img-' + i);
-                    let completed = false;
-                    while (!completed) {
-                        const url = window.LuminaImageGenerator.buildUrl(cleanPrompt, i);
-                        try {
-                            const result = await window.LuminaImageGenerator.requestImage(url);
-                            if (image) {
-                                image.src = result.objectUrl;
-                                image.dataset.generatedBytes = String(result.blobSize);
-                                image.dataset.generatedType = result.contentType;
-                                image.classList.remove('hidden');
-                            }
-                            if (loader) loader.style.display = 'none';
-                            const design = { title: prompt.toUpperCase(), prompt, url: result.objectUrl };
-                            generatedDesigns[i] = design;
-                            if (!lastGeneration) lastGeneration = design;
-                            completed = true;
-                        } catch (error) {
-                            if (error && error.rateLimited) {
-                                const waitSeconds = Math.max(45, error.retryAfterSeconds || 45);
-                                for (let left = waitSeconds; left > 0; left--) {
-                                    if (loader) loader.innerHTML = `<p class="text-xs text-amber-200 text-center">Provider limit reached. Retrying in ${left}s…</p>`;
-                                    if (progress) progress.textContent = `Image ${i + 1}: provider limit reached; retrying in ${left}s.`;
-                                    await new Promise(resolve => setTimeout(resolve, 1000));
+                try {
+                    const gapMs = 46000;
+                    for (let i = 0; i < 4; i++) {
+                        if (progress) progress.textContent = `Generating image ${i + 1} of 4...`;
+                        const loader = document.getElementById('loader-' + i);
+                        if (loader) loader.innerHTML = '<div class="text-center"><div class="w-8 h-8 mx-auto border-2 border-primary-cyan border-t-transparent rounded-full animate-spin"></div><p class="mt-3 text-xs text-gray-300">Generating image ' + (i + 1) + ' of 4</p></div>';
+                        const image = document.getElementById('gen-img-' + i);
+                        let completed = false;
+                        let rateLimitRetries = 0;
+                        while (!completed) {
+                            const requestPrompt = prompt;
+                            const url = window.LuminaImageGenerator.buildUrl(requestPrompt, i);
+                            try {
+                                const result = await window.LuminaImageGenerator.requestImage(url);
+                                if (image) {
+                                    image.src = result.objectUrl;
+                                    image.dataset.generatedBytes = String(result.blobSize);
+                                    image.dataset.generatedType = result.contentType;
+                                    image.classList.remove('hidden');
                                 }
-                                continue;
+                                if (loader) loader.style.display = 'none';
+                                const design = { title: prompt.toUpperCase(), prompt, url: result.objectUrl };
+                                generatedDesigns[i] = design;
+                                if (!lastGeneration) lastGeneration = design;
+                                completed = true;
+                            } catch (error) {
+                                if (error && error.rateLimited) {
+                                    if (rateLimitRetries >= 2) {
+                                        showGenError(i, 'Image generation failed after repeated provider rate limits. Please retry later.');
+                                        break;
+                                    }
+                                    rateLimitRetries++;
+                                    const waitSeconds = Math.max(45, error.retryAfterSeconds || 45);
+                                    for (let left = waitSeconds; left > 0; left--) {
+                                        if (loader) loader.innerHTML = `<p class="text-xs text-amber-200 text-center">Provider limit reached. Retrying in ${left}s…</p>`;
+                                        if (progress) progress.textContent = `Image ${i + 1}: provider limit reached; retrying in ${left}s.`;
+                                        await new Promise(resolve => setTimeout(resolve, 1000));
+                                    }
+                                    continue;
+                                }
+                                showGenError(i, 'Image generation failed. ' + (error && error.message ? error.message : 'Please try again later.'));
+                                break;
                             }
-                            showGenError(i, 'Image generation failed. ' + (error && error.message ? error.message : 'Please try again later.'));
-                            break;
+                        }
+                        if (i < 3) {
+                            const waitUntil = Date.now() + gapMs;
+                            while (Date.now() < waitUntil) {
+                                const remaining = Math.ceil((waitUntil - Date.now()) / 1000);
+                                if (progress) progress.textContent = `Image ${i + 1} complete. Next image starts in ${remaining}s.`;
+                                await new Promise(resolve => setTimeout(resolve, 1000));
+                            }
                         }
                     }
-                    if (i < 3 && completed) {
-                        const waitUntil = Date.now() + gapMs;
-                        while (Date.now() < waitUntil) {
-                            const remaining = Math.ceil((waitUntil - Date.now()) / 1000);
-                            if (progress) progress.textContent = `Image ${i + 1} complete. Next image starts in ${remaining}s.`;
-                            await new Promise(resolve => setTimeout(resolve, 1000));
-                        }
-                    }
+                    if (progress) progress.textContent = 'Generation queue complete.';
+                } catch (error) {
+                    console.error('Image generation queue failed:', error);
+                    if (progress) progress.textContent = 'Generation stopped. Please retry.';
+                } finally {
+                    if (loading) loading.classList.add('hidden');
+                    if (button) button.disabled = false;
+                    generationInProgress = false;
                 }
-                if (progress) progress.textContent = 'Generation queue complete.';
-                if (loading) loading.classList.add('hidden');
-                if (button) button.disabled = false;
-                generationInProgress = false;
             })();
         }
 
+
         function retryGeneration(index) {
-            if (generationInProgress || !lastGeneration) return;
+            if (generationInProgress || !currentGenerationPrompt) return;
             generationInProgress = true;
-            const prompt = lastGeneration.prompt;
+            const prompt = currentGenerationPrompt;
             const image = document.getElementById('gen-img-' + index);
             const loader = document.getElementById('loader-' + index);
             if (loader) {
