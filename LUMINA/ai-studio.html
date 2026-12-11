@@ -475,7 +475,8 @@
                         if (loader) loader.innerHTML = '<div class="text-center"><div class="w-8 h-8 mx-auto border-2 border-primary-cyan border-t-transparent rounded-full animate-spin"></div><p class="mt-3 text-xs text-gray-300">Generating image ' + (i + 1) + ' of 4</p></div>';
                         const image = document.getElementById('gen-img-' + i);
                         let completed = false;
-                        let rateLimitRetries = 0;
+                        let retryAttempt = 0;
+                        const retryDelays = [10, 30, 60];
                         while (!completed) {
                             const requestPrompt = prompt;
                             const url = window.LuminaImageGenerator.buildUrl(requestPrompt, i);
@@ -493,21 +494,22 @@
                                 if (!lastGeneration) lastGeneration = design;
                                 completed = true;
                             } catch (error) {
-                                if (error && error.rateLimited) {
-                                    if (rateLimitRetries >= 2) {
-                                        showGenError(i, 'Image generation failed after repeated provider rate limits. Please retry later.');
-                                        break;
-                                    }
-                                    rateLimitRetries++;
-                                    const waitSeconds = Math.max(45, error.retryAfterSeconds || 45);
-                                    for (let left = waitSeconds; left > 0; left--) {
-                                        if (loader) loader.innerHTML = `<p class="text-xs text-amber-200 text-center">Provider limit reached. Retrying in ${left}s…</p>`;
-                                        if (progress) progress.textContent = `Image ${i + 1}: provider limit reached; retrying in ${left}s.`;
+                                const canRetry = error && (error.rateLimited || error.retryable);
+                                if (canRetry && retryAttempt < retryDelays.length) {
+                                    const delaySeconds = error.rateLimited
+                                        ? Math.max(45, error.retryAfterSeconds || 45)
+                                        : retryDelays[retryAttempt];
+                                    retryAttempt++;
+                                    for (let left = delaySeconds; left > 0; left--) {
+                                        const reason = error.rateLimited ? 'Provider limit reached' : 'Temporary image-service error';
+                                        if (loader) loader.innerHTML = `<p class="text-xs text-amber-200 text-center">${reason}. Retrying in ${left}s…</p>`;
+                                        if (progress) progress.textContent = `Image ${i + 1}: ${reason.toLowerCase()}; retry ${retryAttempt} of ${retryDelays.length} in ${left}s.`;
                                         await new Promise(resolve => setTimeout(resolve, 1000));
                                     }
                                     continue;
                                 }
-                                showGenError(i, 'Image generation failed. ' + (error && error.message ? error.message : 'Please try again later.'));
+                                const reason = error && error.message ? error.message : 'Please try again later.';
+                                showGenError(i, 'Image generation failed after ' + (canRetry ? '3 attempts. ' : '') + reason);
                                 break;
                             }
                         }

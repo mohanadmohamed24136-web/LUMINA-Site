@@ -74,7 +74,13 @@
 
     async function requestPollinations(url, options = {}) {
         return withTimeout(async (signal, setObjectUrl) => {
-            const response = await (options.fetchImpl || fetch)(url, { method: 'GET', cache: 'no-store', signal });
+            let response;
+            try {
+                response = await (options.fetchImpl || fetch)(url, { method: 'GET', cache: 'no-store', signal });
+            } catch (error) {
+                if (error.name !== 'AbortError') error.retryable = true;
+                throw error;
+            }
             if (signal.aborted) throw new Error('Image request timed out after 60 seconds. Please retry.');
             const remaining = response.headers.get('ratelimit-remaining') || response.headers.get('x-ratelimit-remaining');
             if (response.status === 429 || (remaining !== null && Number(remaining) <= 0)) {
@@ -83,7 +89,11 @@
                 error.retryAfterSeconds = retryAfterSeconds(response);
                 throw error;
             }
-            if (!response.ok) throw new Error(`The image provider returned HTTP ${response.status}.`);
+            if (!response.ok) {
+                const error = new Error(`The image provider returned HTTP ${response.status}.`);
+                error.retryable = response.status >= 500;
+                throw error;
+            }
             const contentType = response.headers.get('content-type') || '';
             if (!contentType.toLowerCase().startsWith('image/')) throw new Error('The provider response was not an image.');
             const blob = await response.blob();
