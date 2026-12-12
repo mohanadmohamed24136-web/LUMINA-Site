@@ -94,7 +94,7 @@ const translations = {
         ai_masterpieces_desc: "صُممت بالذكاء الاصطناعي وجاهزة للاقتناء",
         show_more: "عرض المزيد من الروائع",
         hero_title: "حيث يلتقي <span class='bg-gradient-to-r from-primary-cyan via-primary-magenta to-primary-gold bg-clip-text text-transparent'>المصممون المحليون</span> بموضة المستقبل",
-        hero_subtitle: "توليد بالذكاء الاصطناعي • أزياء مخصصة • تعاون مباشر",
+        hero_subtitle: "مقاس حسب الطلب • من مصممين مستقلين • حتى بابك",
         hero_cta: "دخول استوديو الذكاء الاصطناعي",
         browse_designers: "تصفح المصممين",
         search: "ابحث عن تصاميم الموضة...",
