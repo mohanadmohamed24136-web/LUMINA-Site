@@ -3316,6 +3316,25 @@ router.post('/chat/conversations', requireAuth, async (req, res) => {
     }
 });
 
+// Removing a thread is the admin's call: a test conversation, or one that should not
+// stay. The messages go with it through the foreign key.
+router.delete('/admin/chat/conversations/:id', async (req, res) => {
+    let connection;
+    try {
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isInteger(id)) return res.status(400).json({ error: 'A conversation id is required' });
+        connection = await pool.getConnection();
+        const [result] = await connection.execute('DELETE FROM conversations WHERE id = ?', [id]);
+        if (result.affectedRows === 0) return res.status(404).json({ error: 'Conversation not found' });
+        res.json({ success: true });
+    } catch (err) {
+        console.error('Chat delete error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 router.get('/chat/conversations/:id/messages', requireAuth, async (req, res) => {
     let connection;
     try {

@@ -1419,7 +1419,8 @@
                         '<td class="adm-cell-sub">' + (c.kind === 'admin_designer' ? 'Direct' : 'Customer') + '</td>' +
                         '<td><div class="adm-cell-sub" style="max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(c.last_message || 'No messages yet') + '</div></td>' +
                         '<td class="adm-num">' + (c.unread ? num(c.unread) : '—') + '</td>' +
-                        '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm" data-chat="' + c.id + '">' + icon('eye') + 'Open</button></div></td>' +
+                        '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm" data-chat="' + c.id + '">' + icon('eye') + 'Open</button>' +
+                            '<button class="adm-btn adm-btn--sm adm-btn--danger" data-chat-delete="' + c.id + '">' + icon('x') + 'Delete</button></div></td>' +
                         '</tr>';
                 }).join(''),
                 emptyState('No conversations yet', 'A thread opens the moment a customer contacts a designer.'));
@@ -1513,6 +1514,23 @@
             if (target) openConversation(target.getAttribute('data-chat'));
         });
         document.addEventListener('click', function (event) {
+            var del = event.target.closest ? event.target.closest('[data-chat-delete]') : null;
+            if (del) {
+                var id = del.getAttribute('data-chat-delete');
+                confirmDialog({
+                    title: 'Delete this conversation?',
+                    body: '<p>The whole thread and its messages are removed for everyone in it.</p>',
+                    confirmLabel: 'Delete conversation',
+                    danger: true,
+                    onConfirm: function () {
+                        return request('/admin/chat/conversations/' + id, { method: 'DELETE' }).then(function () {
+                            toast('Conversation deleted');
+                            renderConversations();
+                        });
+                    }
+                });
+                return;
+            }
             var target = event.target.closest ? event.target.closest('[data-message-designer]') : null;
             if (target) openDesignerThread(target.getAttribute('data-message-designer'), target.getAttribute('data-name'));
         });
