@@ -3287,10 +3287,10 @@ async function openCutSheet(itemId) {
         return;
     }
 
-    const rows = Object.keys(data.numbers || {}).map(function (key) {
+    const rows = (data.rows || []).map(function (row) {
         return '<div class="flex justify-between py-2 border-b border-white/5">'
-            + '<span class="text-[10px] font-black uppercase tracking-widest text-gray-500">' + escapeHtml(key) + '</span>'
-            + '<span class="text-sm font-black text-white">' + escapeHtml(String(data.numbers[key])) + ' cm</span></div>';
+            + '<span class="text-[10px] font-black uppercase tracking-widest text-gray-500">' + escapeHtml(row.label) + '</span>'
+            + '<span class="text-sm font-black text-white">' + escapeHtml(String(row.value)) + ' cm</span></div>';
     }).join('');
 
     const overlay = document.createElement('div');

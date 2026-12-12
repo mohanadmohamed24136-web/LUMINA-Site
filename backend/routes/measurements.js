@@ -357,12 +357,26 @@ router.get('/designer/order-items/:id/cutsheet', requireAuth, async (req, res) =
             return res.status(404).json({ error: 'This piece has no measurement sheet: it is a stock item' });
         }
         const values = typeof row.values_json === 'string' ? JSON.parse(row.values_json) : row.values_json;
+        // The workshop reads names, not storage keys: "Upper arm", not "bicep". The
+        // order follows the garment's own field list so it reads the same way every
+        // time, and anything stored that the list does not know is still shown at
+        // the end rather than dropped.
+        const garment = garmentOrNull(row.garment_type);
+        const cutRows = (garment ? garment.fields : []).map((field) => ({
+            key: field.key,
+            label: field.label_en,
+            value: values[field.key]
+        }));
+        Object.keys(values).forEach((key) => {
+            if (!cutRows.some((r) => r.key === key)) cutRows.push({ key, label: key, value: values[key] });
+        });
         res.json({
             order_id: row.order_id,
             product_name: row.product_name,
             quantity: row.quantity,
             garment_type: row.garment_type,
             numbers: values,
+            rows: cutRows,
             fit: row.fit_preference,
             fit_options: row.fit_options,
             lead_time_days: row.lead_time_days,
