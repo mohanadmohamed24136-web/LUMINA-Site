@@ -362,7 +362,11 @@
 
             if (state && state.active && state.role === role) {
                 var step = TOURS[role][state.i];
-                if (step && step.page === pageName()) { draw(state, role); addHelp(role); return; }
+                if (step && step.page === pageName()) {
+                    // The crossing is spent once the tour is on its own step again.
+                    if (state.advancing) { state.advancing = false; save(state); }
+                    draw(state, role); addHelp(role); return;
+                }
                 // Only a press of Next carries the tour to another page. A page load on
                 // its own never moves a customer off the page they asked for: an
                 // unfinished tour used to send every product page back to the home page.
