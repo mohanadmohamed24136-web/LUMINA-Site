@@ -198,17 +198,54 @@ const TABLES = [
     )`
 ];
 
+// The last run's report. A failed ALTER used to disappear into the boot log,
+// which nobody reads on a serverless host, so the outcome is kept where an
+// administrator can ask for it and summarised on /api/health.
+let lastSchemaReport = null;
+
 async function ensureMeasurementSchema(connection) {
+    const report = { checkedAt: new Date().toISOString(), applied: [], present: [], failed: [] };
     for (const [table, columns] of COLUMN_GROUPS) {
-        const [rows] = await connection.execute('SHOW COLUMNS FROM `' + table + '`');
-        const present = rows.map((row) => row.Field);
+        let present = [];
+        try {
+            const [rows] = await connection.execute('SHOW COLUMNS FROM `' + table + '`');
+            present = rows.map((row) => row.Field);
+        } catch (err) {
+            report.failed.push({ target: table, error: err.message });
+            console.error('measurements: cannot read ' + table + ': ' + err.message);
+            continue;
+        }
         for (const [name, definition] of columns) {
-            if (present.includes(name)) continue;
-            await connection.execute('ALTER TABLE `' + table + '` ADD COLUMN `' + name + '` ' + definition);
-            console.log('measurements: added ' + table + '.' + name);
+            if (present.includes(name)) {
+                report.present.push(table + '.' + name);
+                continue;
+            }
+            try {
+                await connection.execute('ALTER TABLE `' + table + '` ADD COLUMN `' + name + '` ' + definition);
+                report.applied.push(table + '.' + name);
+                console.log('measurements: added ' + table + '.' + name);
+            } catch (err) {
+                report.failed.push({ target: table + '.' + name, error: err.message });
+                console.error('measurements: could not add ' + table + '.' + name + ': ' + err.message);
+            }
         }
     }
-    for (const ddl of TABLES) await connection.execute(ddl);
+    for (const ddl of TABLES) {
+        const name = (ddl.match(/CREATE TABLE IF NOT EXISTS\s+(\w+)/) || [])[1] || 'table';
+        try {
+            await connection.execute(ddl);
+            report.present.push(name);
+        } catch (err) {
+            report.failed.push({ target: name, error: err.message });
+            console.error('measurements: could not create ' + name + ': ' + err.message);
+        }
+    }
+    lastSchemaReport = report;
+    return report;
+}
+
+function schemaReport() {
+    return lastSchemaReport;
 }
 
 // --- the rule -----------------------------------------------------------
@@ -238,9 +275,18 @@ async function measurementReady(connection, userEmail, profileId, garmentType) {
     return { ok: true, sheet };
 }
 
+// Admin only: what the boot check found, so a failed migration is visible
+// instead of buried in a log line on a host that keeps no log.
+router.get('/admin/measurements/schema', requireAdmin, (req, res) => {
+    const report = schemaReport();
+    if (!report) return res.status(503).json({ error: 'The schema check has not run yet' });
+    res.json(report);
+});
+
 module.exports = {
     router,
     ensureMeasurementSchema,
+    schemaReport,
     measurementReady,
     garmentOrNull,
     GARMENTS

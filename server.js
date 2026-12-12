@@ -51,7 +51,15 @@ app.use(attachSession);
 // both forms because a host may pass the destination path rather than the
 // original one.
 app.get(['/health', '/api/health'], (req, res) => {
-    res.json({ ok: true, path: req.url });
+    // Counts only, no messages: enough to tell whether the measurement schema
+    // landed on this deployment, without putting database internals on a public
+    // endpoint. The detail is behind the admin route.
+    const report = measurementRoutes.schemaReport();
+    res.json({
+        ok: true,
+        path: req.url,
+        measurements: report ? { applied: report.applied.length, failed: report.failed.length } : null
+    });
 });
 
 // Serve static files from the frontend directory
