@@ -334,6 +334,310 @@ router.get('/admin/measurements/schema', requireAdmin, (req, res) => {
     res.json(report);
 });
 
+
+// --- the sheet ----------------------------------------------------------
+// A sheet is a draft the customer fills, then submits. Submitting is what puts it
+// in front of the reviewer; it never blocks the order (the order path only needs
+// a submitted sheet, and the cutting table waits for the review).
+
+const MAX_CM = 300;
+const FLAG_GAP_CM = 5;
+
+function parseValues(raw) {
+    if (!raw) return {};
+    if (typeof raw === 'object') return raw;
+    try {
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (err) {
+        return {};
+    }
+}
+
+// Every field is checked against the range the field list publishes, so a 61 cm
+// chest is caught here rather than in the review queue.
+function checkValues(garment, raw) {
+    const values = {};
+    const missing = [];
+    const outOfRange = [];
+    for (const field of garment.fields) {
+        const value = raw ? raw[field.key] : undefined;
+        if (value === undefined || value === null || value === '') {
+            if (field.required) missing.push(field.key);
+            continue;
+        }
+        const number = Number(value);
+        if (!Number.isFinite(number) || number <= 0 || number > MAX_CM) {
+            outOfRange.push(field.key);
+            continue;
+        }
+        if (number < field.min || number > field.max) {
+            outOfRange.push(field.key);
+            continue;
+        }
+        values[field.key] = Math.round(number * 10) / 10;
+    }
+    return { values, missing, outOfRange };
+}
+
+function publicProfile(row) {
+    return {
+        id: row.id,
+        garment_type: row.garment_type,
+        method: row.method,
+        unit: row.unit,
+        values: parseValues(row.values_json),
+        estimates: row.ai_json ? (typeof row.ai_json === 'string' ? JSON.parse(row.ai_json) : row.ai_json) : null,
+        flags: row.flags_json ? (typeof row.flags_json === 'string' ? JSON.parse(row.flags_json) : row.flags_json) : null,
+        fit_preference: row.fit_preference,
+        height_cm: row.height_cm,
+        status: row.status,
+        review_note: row.review_note,
+        reviewed_at: row.reviewed_at,
+        version: row.version,
+        created_at: row.created_at,
+        updated_at: row.updated_at
+    };
+}
+
+async function ownSheet(connection, id, userEmail, statuses) {
+    const sheetId = parseInt(id, 10);
+    if (!Number.isInteger(sheetId)) return { error: 'Unknown sheet' };
+    const [rows] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [sheetId]);
+    if (rows.length === 0) return { error: 'Sheet not found' };
+    const sheet = rows[0];
+    if (String(sheet.user_email).toLowerCase() !== String(userEmail || '').toLowerCase()) {
+        return { error: 'Sheet not found' };
+    }
+    if (statuses && !statuses.includes(sheet.status)) {
+        return { error: 'This sheet has already been submitted.' };
+    }
+    return { sheet };
+}
+
+router.post('/measurements', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        const garment = garmentOrNull(req.body.garment_type);
+        if (!garment) return res.status(400).json({ error: 'Unknown garment type' });
+        const method = String(req.body.method || 'tape');
+        if (!METHODS.includes(method)) return res.status(400).json({ error: 'Unknown measuring method' });
+        const fit = req.body.fit_preference ? String(req.body.fit_preference) : 'regular';
+        if (!FIT_OPTIONS.includes(fit)) return res.status(400).json({ error: 'Unknown fit preference' });
+        const height = req.body.height_cm === undefined || req.body.height_cm === null || req.body.height_cm === ''
+            ? null : parseInt(req.body.height_cm, 10);
+        if (height !== null && (!Number.isInteger(height) || height < 120 || height > 220)) {
+            return res.status(400).json({ error: 'Height must be between 120 and 220 cm' });
+        }
+
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const [result] = await connection.execute(
+            'INSERT INTO measurement_profiles (user_email, garment_type, method, unit, values_json, fit_preference, height_cm, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [req.user.email, garment.key, method, UNIT, JSON.stringify({}), fit, height, 'draft']
+        );
+        res.status(201).json({ id: result.insertId, status: 'draft', version: 1 });
+    } catch (err) {
+        console.error('Create sheet error:', err.message);
+        res.status(500).json({ error: 'Could not start the measurement sheet' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+router.put('/measurements/:id', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const found = await ownSheet(connection, req.params.id, req.user.email, ['draft', 're_measure']);
+        if (found.error) return res.status(404).json({ error: found.error });
+        const sheet = found.sheet;
+        const garment = garmentOrNull(sheet.garment_type);
+        if (!garment) return res.status(400).json({ error: 'Unknown garment type' });
+
+        const checked = checkValues(garment, req.body.values || {});
+        const fit = req.body.fit_preference ? String(req.body.fit_preference) : sheet.fit_preference;
+        if (!FIT_OPTIONS.includes(fit)) return res.status(400).json({ error: 'Unknown fit preference' });
+
+        await connection.execute(
+            'UPDATE measurement_profiles SET values_json = ?, fit_preference = ?, updated_at = NOW() WHERE id = ?',
+            [JSON.stringify(checked.values), fit, sheet.id]
+        );
+        res.json({ id: sheet.id, status: sheet.status, values: checked.values, missing: checked.missing, outOfRange: checked.outOfRange });
+    } catch (err) {
+        console.error('Update sheet error:', err.message);
+        res.status(500).json({ error: 'Could not save the sheet' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// The estimator is the browser's: pose landmarks and silhouette widths on the
+// device, then the numbers land here. This route does the part a device cannot:
+// compare them with what the customer entered, decide what to ask, and keep the
+// record with its model version.
+router.post('/measurements/:id/analyse', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const found = await ownSheet(connection, req.params.id, req.user.email, ['draft', 're_measure']);
+        if (found.error) return res.status(404).json({ error: found.error });
+        const sheet = found.sheet;
+        const garment = garmentOrNull(sheet.garment_type);
+        const entered = parseValues(sheet.values_json);
+        const rawEstimates = req.body.estimates && typeof req.body.estimates === 'object' ? req.body.estimates : {};
+        const model = String(req.body.model || 'unknown').slice(0, 48);
+
+        const dimensions = {};
+        const questions = [];
+        for (const field of garment.fields) {
+            const estimate = Number(rawEstimates[field.key]);
+            if (!Number.isFinite(estimate) || estimate <= 0 || estimate > MAX_CM) continue;
+            const rounded = Math.round(estimate * 10) / 10;
+            const value = entered[field.key];
+            const gap = value === undefined ? null : Math.round((rounded - Number(value)) * 10) / 10;
+            dimensions[field.key] = { estimate: rounded, entered: value === undefined ? null : Number(value), gap: gap };
+            if (gap !== null && Math.abs(gap) > FLAG_GAP_CM) {
+                questions.push({ field: field.key, estimate: rounded, entered: Number(value), gap: gap });
+            }
+        }
+
+        const ai = { model: model, at: new Date().toISOString(), dimensions: dimensions };
+        const flags = { questions: questions, gapLimitCm: FLAG_GAP_CM, contested: [] };
+        await connection.execute(
+            'UPDATE measurement_profiles SET ai_json = ?, flags_json = ?, updated_at = NOW() WHERE id = ?',
+            [JSON.stringify(ai), JSON.stringify(flags), sheet.id]
+        );
+
+        const confidence = questions.length === 0 && Object.keys(dimensions).length > 0 ? 'high' : (Object.keys(dimensions).length === 0 ? 'none' : 'check');
+        res.json({ confidence: confidence, dimensions: dimensions, questions: questions });
+    } catch (err) {
+        console.error('Analyse error:', err.message);
+        res.status(500).json({ error: 'Could not analyse the sheet' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// One answer about one number: a new value, or "I am sure", which keeps the
+// customer's number and marks the dimension for a reviewer.
+router.post('/measurements/:id/answer', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const found = await ownSheet(connection, req.params.id, req.user.email, ['draft', 're_measure']);
+        if (found.error) return res.status(404).json({ error: found.error });
+        const sheet = found.sheet;
+        const garment = garmentOrNull(sheet.garment_type);
+        const field = garment.fields.find((f) => f.key === String(req.body.field || ''));
+        if (!field) return res.status(400).json({ error: 'Unknown measurement' });
+
+        const values = parseValues(sheet.values_json);
+        const flags = sheet.flags_json
+            ? (typeof sheet.flags_json === 'string' ? JSON.parse(sheet.flags_json) : sheet.flags_json)
+            : { questions: [], contested: [] };
+        flags.contested = Array.isArray(flags.contested) ? flags.contested : [];
+
+        if (req.body.confirm === true) {
+            if (!flags.contested.includes(field.key)) flags.contested.push(field.key);
+        } else {
+            const number = Number(req.body.value);
+            if (!Number.isFinite(number) || number < field.min || number > field.max) {
+                return res.status(400).json({ error: 'That number is outside the range for ' + field.label_en });
+            }
+            values[field.key] = Math.round(number * 10) / 10;
+            flags.contested = flags.contested.filter((key) => key !== field.key);
+        }
+
+        await connection.execute(
+            'UPDATE measurement_profiles SET values_json = ?, flags_json = ?, updated_at = NOW() WHERE id = ?',
+            [JSON.stringify(values), JSON.stringify(flags), sheet.id]
+        );
+        res.json({ values: values, contested: flags.contested });
+    } catch (err) {
+        console.error('Answer error:', err.message);
+        res.status(500).json({ error: 'Could not save the answer' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+router.post('/measurements/:id/submit', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const found = await ownSheet(connection, req.params.id, req.user.email, ['draft', 're_measure']);
+        if (found.error) return res.status(404).json({ error: found.error });
+        const sheet = found.sheet;
+        const garment = garmentOrNull(sheet.garment_type);
+        const checked = checkValues(garment, parseValues(sheet.values_json));
+        if (checked.missing.length > 0 || checked.outOfRange.length > 0) {
+            return res.status(400).json({
+                error: 'Some measurements are missing or out of range',
+                missing: checked.missing,
+                outOfRange: checked.outOfRange
+            });
+        }
+        await connection.execute(
+            "UPDATE measurement_profiles SET status = 'submitted', values_json = ?, updated_at = NOW() WHERE id = ?",
+            [JSON.stringify(checked.values), sheet.id]
+        );
+        res.json({ id: sheet.id, status: 'submitted' });
+    } catch (err) {
+        console.error('Submit sheet error:', err.message);
+        res.status(500).json({ error: 'Could not submit the sheet' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+router.get('/measurements/me', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const [rows] = await connection.execute(
+            'SELECT * FROM measurement_profiles WHERE user_email = ? ORDER BY id DESC',
+            [req.user.email]
+        );
+        const latest = {};
+        for (const row of rows) {
+            if (!latest[row.garment_type]) latest[row.garment_type] = publicProfile(row);
+        }
+        res.json({ sheets: Object.values(latest) });
+    } catch (err) {
+        console.error('Read sheets error:', err.message);
+        res.status(500).json({ error: 'Could not read the sheets' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+router.get('/measurements/:id', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const sheetId = parseInt(req.params.id, 10);
+        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found' });
+        const [rows] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [sheetId]);
+        if (rows.length === 0) return res.status(404).json({ error: 'Sheet not found' });
+        const row = rows[0];
+        const isOwner = String(row.user_email).toLowerCase() === String(req.user.email).toLowerCase();
+        if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Sheet not found' });
+        res.json(publicProfile(row));
+    } catch (err) {
+        console.error('Read sheet error:', err.message);
+        res.status(500).json({ error: 'Could not read the sheet' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 module.exports = {
     router,
     ensureMeasurementSchema,
