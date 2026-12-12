@@ -14,7 +14,7 @@ const stripe = (stripeKey && stripeKey.trim() !== '') ? require('stripe')(stripe
 const { requireAuth, requireAdmin, requireDesigner, setSessionCookie, clearSessionCookie, isSecretConfigured } = require('../middleware/auth');
 // Measurement sheets: the schema, the field list and the rule that a
 // made-to-measure piece needs a sheet before it can be ordered.
-const { ensureMeasurementSchema, measurementReady, noteSchemaFailure } = require('./measurements');
+const { ensureSchemaOnce, measurementReady, noteSchemaFailure } = require('./measurements');
 const crypto = require('crypto');
 
 // The owner of a user-scoped path is the session user. An administrator may act
@@ -364,9 +364,11 @@ async function initializeDatabase() {
                 await connection.execute('ALTER TABLE transactions ADD COLUMN payment_simulated TINYINT(1) DEFAULT 0');
             }
 
-            // Measurement sheets. Idempotent like everything above: the columns
-            // are read first, so a second boot changes nothing.
-            await ensureMeasurementSchema(connection);
+            // Measurement sheets. Kicked off here, but not awaited: on a serverless
+            // host an instance is frozen as soon as it answers, so a migration that
+            // blocks the boot may never finish. The measurement routes await the
+            // same memoised run themselves.
+            ensureSchemaOnce().catch((err) => noteSchemaFailure(err));
 
             console.log('--- Schema Migration Completed ---');
         } catch (migrationErr) {

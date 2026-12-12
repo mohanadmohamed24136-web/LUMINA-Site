@@ -9,6 +9,7 @@
 
 const express = require('express');
 const router = express.Router();
+const pool = require('../config/db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 
 const UNIT = 'cm';
@@ -256,6 +257,30 @@ async function ensureMeasurementSchema(connection) {
     return report;
 }
 
+// Serverless hosts freeze an instance as soon as it answers, so a migration
+// started at boot can be suspended half way and never finish. This runs the same
+// check once per process, awaited by whoever needs the tables, and remembers the
+// outcome: after the first success it costs nothing.
+let schemaPromise = null;
+
+async function ensureSchemaOnce() {
+    if (!schemaPromise) {
+        schemaPromise = (async () => {
+            let connection;
+            try {
+                connection = await pool.getConnection();
+                return await ensureMeasurementSchema(connection);
+            } catch (err) {
+                noteSchemaFailure(err);
+                return lastSchemaReport;
+            } finally {
+                if (connection) connection.release();
+            }
+        })();
+    }
+    return schemaPromise;
+}
+
 function schemaReport() {
     return lastSchemaReport;
 }
@@ -287,6 +312,20 @@ async function measurementReady(connection, userEmail, profileId, garmentType) {
     return { ok: true, sheet };
 }
 
+// Readiness probe for the measurement schema: runs the check if this process has
+// not run it yet and reports the outcome. Idempotent, and after the first success
+// it answers from memory without touching the database.
+router.get('/measurements/ready', async (req, res) => {
+    const report = await ensureSchemaOnce();
+    res.status(report.state === 'done' ? 200 : 503).json({
+        ready: report.state === 'done',
+        state: report.state,
+        applied: report.applied.length,
+        failed: report.failed.length,
+        errorCode: report.errorCode || null
+    });
+});
+
 // Admin only: what the boot check found, so a failed migration is visible
 // instead of buried in a log line on a host that keeps no log.
 router.get('/admin/measurements/schema', requireAdmin, (req, res) => {
@@ -298,6 +337,7 @@ router.get('/admin/measurements/schema', requireAdmin, (req, res) => {
 module.exports = {
     router,
     ensureMeasurementSchema,
+    ensureSchemaOnce,
     schemaReport,
     noteSchemaFailure,
     measurementReady,
