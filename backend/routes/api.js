@@ -685,6 +685,28 @@ router.put('/admin/orders/:id/status', async (req, res) => {
     }
 });
 
+// A made-to-measure piece does not reach the cutting table until its sheet is
+// cleared and the deposit is paid. Both stage routes ask this before they move a
+// piece into production; a stock piece has nothing to gate.
+async function cutBlockedReason(connection, itemId) {
+    const [rows] = await connection.execute(
+        `SELECT i.measurement_profile_id, i.sheet_status, o.deposit_paid
+         FROM order_items i JOIN orders o ON o.id = i.order_id
+         WHERE i.id = ?`,
+        [itemId]
+    );
+    if (rows.length === 0) return null;
+    const row = rows[0];
+    if (row.measurement_profile_id === null || row.measurement_profile_id === undefined) return null;
+    if (row.sheet_status !== 'cleared') {
+        return 'This piece cannot go into production until its measurement sheet is cleared.';
+    }
+    if (!Number(row.deposit_paid)) {
+        return 'This piece cannot go into production until the deposit is paid.';
+    }
+    return null;
+}
+
 // The admin keeps oversight of the production stages and can set any of them,
 // forwards or back, or clear one. The designer's own route stays forward-only.
 router.put('/admin/order-items/:id/stage', async (req, res) => {
@@ -699,6 +721,10 @@ router.put('/admin/order-items/:id/stage', async (req, res) => {
             return res.status(400).json({ error: 'Unknown production stage' });
         }
         connection = await pool.getConnection();
+        if (stage === 'in_production') {
+            const blocked = await cutBlockedReason(connection, itemId);
+            if (blocked) return res.status(409).json({ error: blocked });
+        }
         const [result] = await connection.execute(
             'UPDATE order_items SET production_stage = ?, stage_updated_at = NOW() WHERE id = ?',
             [stage, itemId]
@@ -2298,17 +2324,42 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
                 // the row lock.
                 quantityBefore: availableQuantity,
                 selected_size: item.selected_size || null,
-                selected_color: item.selected_color || null
+                selected_color: item.selected_color || null,
+                // Whether this piece is cut from a sheet, decided by the listing and
+                // not by the request.
+                product_type: product.product_type || 'stock',
+                measurement_profile_id: item.measurement_profile_id || null
             });
         }
 
         const subtotal = resolvedItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
         const total_amount = Math.round((subtotal + SHIPPING_FLAT + (subtotal * TAX_RATE)) * 100) / 100;
 
+        // A made-to-measure piece cannot be ordered from a sheet that is missing,
+        // belongs to somebody else, is for another garment, or was never submitted.
+        // The sheet is held under the same transaction as the order, so the numbers
+        // that get cut are the ones that were checked here.
+        const sheetsByItem = {};
+        for (const item of resolvedItems) {
+            if (item.product_type !== 'made_to_measure') continue;
+            const ready = await measurementReady(connection, user_email, item.measurement_profile_id, 'tshirt');
+            if (!ready.ok) throw badRequest(ready.error);
+            sheetsByItem[item.id] = ready.sheet;
+        }
+
+        // Half now, half before the balance is due. Recorded as money owed, not
+        // money taken: deposit_paid stays 0 until a payment sets it, and the cutting
+        // table will not open before it does.
+        const mtmSubtotal = resolvedItems
+            .filter((item) => item.product_type === 'made_to_measure')
+            .reduce((sum, item) => sum + (item.price * item.quantity), 0);
+        const deposit_amount = Math.round(mtmSubtotal * 0.5 * 100) / 100;
+        const balance_amount = Math.round((total_amount - deposit_amount) * 100) / 100;
+
         // 1. Insert into orders table
         const [orderResult] = await connection.execute(
-            'INSERT INTO orders (order_id, user_email, total_amount, payment_method, shipping_name, shipping_phone, shipping_address, stripe_session_id, status, payment_simulated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [finalOrderId, user_email, total_amount, paymentMethod, shipping.name, shipping.phone, shipping.address, stripeSessionId, orderStatus, simulated ? 1 : 0]
+            'INSERT INTO orders (order_id, user_email, total_amount, payment_method, shipping_name, shipping_phone, shipping_address, stripe_session_id, status, payment_simulated, deposit_amount, balance_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [finalOrderId, user_email, total_amount, paymentMethod, shipping.name, shipping.phone, shipping.address, stripeSessionId, orderStatus, simulated ? 1 : 0, deposit_amount, balance_amount]
         );
 
         const internalOrderId = orderResult.insertId;
@@ -2333,10 +2384,22 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
                 designerItems[designerEmail].push({ ...item, architect });
             }
 
-            await connection.execute(
-                'INSERT INTO order_items (order_id, product_id, product_name, price, quantity, architect, designerEmail, selected_size, selected_color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [internalOrderId, item.id, item.name, item.price, item.quantity, architect, designerEmail, item.selected_size, item.selected_color]
+            const [itemResult] = await connection.execute(
+                'INSERT INTO order_items (order_id, product_id, product_name, price, quantity, architect, designerEmail, selected_size, selected_color, measurement_profile_id, sheet_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [internalOrderId, item.id, item.name, item.price, item.quantity, architect, designerEmail, item.selected_size, item.selected_color,
+                    item.measurement_profile_id || null,
+                    item.product_type === 'made_to_measure' ? 'pending' : 'cleared']
             );
+
+            // The frozen sheet: the numbers the customer confirmed, copied so a later
+            // edit to the profile cannot change what the workshop was told to cut.
+            if (item.product_type === 'made_to_measure') {
+                const sheet = sheetsByItem[item.id];
+                await connection.execute(
+                    'INSERT INTO measurement_snapshots (order_item_id, profile_id, user_email, garment_type, values_json, fit_preference, approved_at) VALUES (?, ?, ?, ?, ?, ?, NOW())',
+                    [itemResult.insertId, sheet.id, user_email, sheet.garment_type, JSON.stringify(sheet.values_json), sheet.fit_preference || null]
+                );
+            }
             
             itemsHtml += `
                 <div style="padding: 15px; border-bottom: 1px solid #1a1a1a; display: flex; align-items: center; gap: 15px;">
@@ -2749,6 +2812,13 @@ router.put('/designer/order-items/:id/stage', requireAuth, async (req, res) => {
         if (nextIndex !== currentIndex + 1) {
             await connection.rollback();
             return res.status(409).json({ error: 'A piece moves one stage at a time, forward only' });
+        }
+        if (stage === 'in_production') {
+            const blocked = await cutBlockedReason(connection, itemId);
+            if (blocked) {
+                await connection.rollback();
+                return res.status(409).json({ error: blocked });
+            }
         }
 
         await connection.execute(
