@@ -2965,7 +2965,7 @@ async function deleteProduct(id) {
 // --- CHAT ---
 // One panel for the customer and the designer. What each may see is decided by the
 // server; this only draws the list and the thread it is given.
-let chatState = { open: false, conversationId: null, conversations: [] };
+let chatState = { open: false, conversationId: null, conversations: [], pollTimer: null, lastAlertedMessageId: 0 };
 
 function chatEl(tag, className, text) {
     const el = document.createElement(tag);
@@ -3015,7 +3015,13 @@ function toggleChatPanel(force) {
     const next = typeof force === 'boolean' ? force : panel.style.display === 'none';
     panel.style.display = next ? 'flex' : 'none';
     chatState.open = next;
-    if (next) renderChatList();
+    if (next) {
+        askNotificationPermissionOnce();
+        renderChatList();
+    } else {
+        stopChatPolling();
+        chatState.conversationId = null;
+    }
 }
 
 async function refreshChatUnread() {
@@ -3024,10 +3030,42 @@ async function refreshChatUnread() {
         if (!res.ok) return;
         const data = await res.json();
         const badge = document.getElementById('lumina-chat-badge');
-        if (!badge) return;
-        badge.textContent = data.unread > 99 ? '99+' : String(data.unread);
-        badge.style.display = data.unread > 0 ? 'flex' : 'none';
+        if (badge) {
+            badge.textContent = data.unread > 99 ? '99+' : String(data.unread);
+            badge.style.display = data.unread > 0 ? 'flex' : 'none';
+        }
+        // A message that arrived while the page was open: say who wrote, quietly.
+        const latest = data.latest;
+        const seen = chatState.lastAlertedMessageId || 0;
+        if (latest && latest.id > seen) {
+            const firstLook = seen === 0;
+            chatState.lastAlertedMessageId = latest.id;
+            if (!firstLook) {
+                const who = latest.sender_name || 'Someone';
+                showToast('New message from ' + who, 'info');
+                showBrowserNotification('New message from ' + who, latest.body);
+            }
+        }
     } catch (err) { /* a quiet badge is not worth an error */ }
+}
+
+/* ---------- notifications ---------- */
+
+// Asked once, on the first message someone sends, and never again if they say no.
+function askNotificationPermissionOnce() {
+    try {
+        if (!('Notification' in window) || Notification.permission !== 'default') return;
+        if (localStorage.getItem('lumina_notify_asked')) return;
+        localStorage.setItem('lumina_notify_asked', '1');
+        Notification.requestPermission().catch(function () {});
+    } catch (err) { /* the site works without it */ }
+}
+
+function showBrowserNotification(title, body) {
+    try {
+        if (!('Notification' in window) || Notification.permission !== 'granted') return;
+        new Notification(title, { body: String(body || '').slice(0, 140), tag: 'lumina-chat' });
+    } catch (err) { /* a blocked notification is not an error worth showing */ }
 }
 
 async function renderChatList() {
@@ -3060,39 +3098,121 @@ async function renderChatList() {
     }
 }
 
-async function openChatThread(conversationId) {
+/* ---------- chat: the thread itself ---------- */
+
+function chatTimeLabel(value) {
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function chatDayLabel(value) {
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return '';
+    const today = new Date();
+    const yesterday = new Date(today.getTime() - 86400000);
+    const sameDay = function (a, b) {
+        return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    };
+    if (sameDay(d, today)) return 'Today';
+    if (sameDay(d, yesterday)) return 'Yesterday';
+    return d.toLocaleDateString([], { day: 'numeric', month: 'long' });
+}
+
+// Polling runs only while a thread is open on screen.
+function stopChatPolling() {
+    if (chatState.pollTimer) {
+        clearInterval(chatState.pollTimer);
+        chatState.pollTimer = null;
+    }
+}
+
+function chatOtherName(conversation) {
+    if (!conversation) return 'Conversation';
+    const mine = currentUser ? String(currentUser.email || '').toLowerCase() : '';
+    if (conversation.kind === 'admin_designer') return conversation.designer_name || 'Designer';
+    return String(conversation.customer_email || '').toLowerCase() === mine
+        ? (conversation.designer_name || 'Designer')
+        : (conversation.customer_name || 'Customer');
+}
+
+function renderThreadMessages(data) {
+    const body = document.getElementById('lumina-chat-body');
+    if (!body) return;
+    const wasAtBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
+    body.innerHTML = '';
+
+    const back = chatEl('button', 'text-[9px] font-black uppercase tracking-widest text-gray-400 mb-2', '← All messages');
+    back.onclick = function () { stopChatPolling(); renderChatList(); };
+    body.appendChild(back);
+
+    const title = chatEl('p', 'text-[11px] font-black uppercase tracking-widest text-white mb-3', escapeHtml(chatOtherName(data.conversation)));
+    body.appendChild(title);
+
+    if (!data.messages.length) {
+        body.appendChild(chatEl('p', 'text-[10px] font-black uppercase tracking-widest text-gray-500', 'No messages yet. Say hello.'));
+    }
+
+    let lastDay = null;
+    data.messages.forEach(function (m) {
+        const day = chatDayLabel(m.created_at);
+        if (day && day !== lastDay) {
+            lastDay = day;
+            const sep = chatEl('div', 'flex items-center gap-3 my-3');
+            sep.innerHTML = '<span class="h-px flex-1 bg-white/10"></span>' +
+                '<span class="text-[8px] font-black uppercase tracking-widest text-gray-500">' + escapeHtml(day) + '</span>' +
+                '<span class="h-px flex-1 bg-white/10"></span>';
+            body.appendChild(sep);
+        }
+        const mine = currentUser && String(m.sender_email || '').toLowerCase() === String(currentUser.email || '').toLowerCase();
+        const who = m.sender_role === 'admin' ? 'LUMINA' : (m.sender_name || m.sender_email || '');
+        const wrap = chatEl('div', 'flex flex-col mb-2 ' + (mine ? 'items-end' : 'items-start'));
+        const bubble = chatEl('div', 'max-w-[80%] rounded-2xl px-3 py-2 text-[12px] leading-relaxed ' + (mine ? 'bg-primary-cyan text-black' : 'bg-white/10 text-white'));
+        // The sender's name and time, and on your own message whether it has been read.
+        bubble.innerHTML = (mine ? '' : '<div class="text-[8px] font-black uppercase tracking-widest opacity-70 mb-1">' + escapeHtml(who) + '</div>') +
+            '<div class="whitespace-pre-wrap">' + escapeHtml(m.body) + '</div>' +
+            '<div class="text-[8px] opacity-60 mt-1">' + escapeHtml(chatTimeLabel(m.created_at)) +
+            (mine ? ' · ' + (m.read_at ? 'Read' : 'Sent') : '') + '</div>';
+        wrap.appendChild(bubble);
+        body.appendChild(wrap);
+    });
+
+    if (wasAtBottom) body.scrollTop = body.scrollHeight;
+}
+
+async function loadChatThread(conversationId) {
     const body = document.getElementById('lumina-chat-body');
     const compose = document.getElementById('lumina-chat-compose');
-    chatState.conversationId = conversationId;
-    body.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-gray-500">Loading…</p>';
-    try {
-        const res = await fetch(`${API_BASE}/chat/conversations/${conversationId}/messages`, { credentials: 'include' });
-        if (!res.ok) { body.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-red-400">This conversation is not yours</p>'; return; }
-        const data = await res.json();
-        body.innerHTML = '';
-        const back = chatEl('button', 'text-[9px] font-black uppercase tracking-widest text-gray-400 mb-2', '← All messages');
-        back.onclick = function () { renderChatList(); };
-        body.appendChild(back);
-        if (!data.messages.length) {
-            body.appendChild(chatEl('p', 'text-[10px] font-black uppercase tracking-widest text-gray-500', 'No messages yet. Say hello.'));
-        }
-        data.messages.forEach(function (m) {
-            const mine = currentUser && String(m.sender_email).toLowerCase() === String(currentUser.email).toLowerCase();
-            const wrap = chatEl('div', 'flex ' + (mine ? 'justify-end' : 'justify-start'));
-            const bubble = chatEl('div', 'max-w-[80%] rounded-2xl px-3 py-2 text-[12px] leading-relaxed ' + (mine ? 'bg-primary-cyan text-black' : 'bg-white/10 text-white'));
-            const who = m.sender_role === 'admin' ? 'LUMINA' : (m.sender_name || (mine ? 'You' : ''));
-            bubble.innerHTML = (mine ? '' : '<div class="text-[8px] font-black uppercase tracking-widest opacity-70 mb-1">' + escapeHtml(who) + '</div>') +
-                '<div>' + escapeHtml(m.body) + '</div>' +
-                '<div class="text-[8px] opacity-60 mt-1">' + new Date(m.created_at).toLocaleString() + '</div>';
-            wrap.appendChild(bubble);
-            body.appendChild(wrap);
-        });
-        compose.style.display = 'block';
-        body.scrollTop = body.scrollHeight;
-        refreshChatUnread();
-    } catch (err) {
-        body.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-red-400">Could not load this conversation</p>';
+    const res = await fetch(`${API_BASE}/chat/conversations/${conversationId}/messages`, { credentials: 'include' });
+    if (!res.ok) {
+        if (body) body.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-red-400">This conversation is not yours</p>';
+        return false;
     }
+    const data = await res.json();
+    renderThreadMessages(data);
+    if (compose) compose.style.display = 'block';
+    refreshChatUnread();
+    return true;
+}
+
+async function openChatThread(conversationId) {
+    const body = document.getElementById('lumina-chat-body');
+    chatState.conversationId = conversationId;
+    stopChatPolling();
+    if (body) body.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-gray-500">Loading…</p>';
+    try {
+        const ok = await loadChatThread(conversationId);
+        if (!ok) return;
+    } catch (err) {
+        if (body) body.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-red-400">Could not load this conversation</p>';
+        return;
+    }
+    // New messages arrive without a refresh while the thread is open, and polling
+    // stops as soon as the panel or the thread closes.
+    chatState.pollTimer = setInterval(function () {
+        if (!chatState.open || !chatState.conversationId) { stopChatPolling(); return; }
+        loadChatThread(chatState.conversationId).catch(function () {});
+    }, 4000);
 }
 
 async function sendChatMessage() {
@@ -3100,6 +3220,7 @@ async function sendChatMessage() {
     const text = (input.value || '').trim();
     if (!text || !chatState.conversationId) return;
     input.value = '';
+    askNotificationPermissionOnce();
     try {
         const res = await fetch(`${API_BASE}/chat/conversations/${chatState.conversationId}/messages`, {
             method: 'POST',
@@ -3108,7 +3229,7 @@ async function sendChatMessage() {
             body: JSON.stringify({ body: text })
         });
         if (!res.ok) { showToast('Message not sent', 'error'); return; }
-        await openChatThread(chatState.conversationId);
+        await loadChatThread(chatState.conversationId);
     } catch (err) {
         showToast('Message not sent', 'error');
     }
@@ -3145,7 +3266,7 @@ async function initChat() {
     const launcher = document.getElementById('lumina-chat-launcher');
     if (launcher) launcher.style.display = 'flex';
     await refreshChatUnread();
-    setInterval(refreshChatUnread, 30000);
+    setInterval(refreshChatUnread, 15000);
 }
 
 document.addEventListener('DOMContentLoaded', function () { populateStoreStats(); });

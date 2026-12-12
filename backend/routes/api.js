@@ -142,6 +142,14 @@ async function initializeDatabase() {
                 status VARCHAR(50) DEFAULT 'unread', 
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )`,
+            `CREATE TABLE IF NOT EXISTS chat_message_alerts (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                conversation_id INT,
+                message_id INT,
+                recipient_email VARCHAR(255),
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                seen_at DATETIME NULL
+            )`,
             `CREATE TABLE IF NOT EXISTS orders (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 order_id VARCHAR(255) UNIQUE,
@@ -552,6 +560,7 @@ router.get('/admin/notifications', async (req, res) => {
     let connection;
     try {
         connection = await pool.getConnection();
+        try { await connection.execute('ALTER TABLE users ADD COLUMN last_active_at DATETIME NULL'); } catch (e) {}
         await connection.execute(`CREATE TABLE IF NOT EXISTS notifications (id INT AUTO_INCREMENT PRIMARY KEY, user_email VARCHAR(255), designer_email VARCHAR(255), product_img TEXT, product_name TEXT, message TEXT, status VARCHAR(50) DEFAULT 'unread', created_at DATETIME DEFAULT CURRENT_TIMESTAMP)`);
         
         // Ensure columns are updated for existing tables
@@ -3427,6 +3436,81 @@ async function conversationSummary(connection, conversation, viewerEmail) {
     };
 }
 
+// Who belongs to this conversation: the two people named on it, plus the
+// administrators, who are party to every thread so they can answer either side.
+async function chatParticipants(connection, conversation) {
+    const [admins] = await connection.execute("SELECT email FROM users WHERE role = 'admin'");
+    const people = [];
+    const push = function (email) {
+        const value = String(email || '').trim();
+        if (value && !people.some(function (p) { return p.toLowerCase() === value.toLowerCase(); })) people.push(value);
+    };
+    push(conversation.customer_email);
+    push(conversation.designer_email);
+    admins.forEach(function (a) { push(a.email); });
+    return people;
+}
+
+// "Not active" means nobody has had the site open on that account for five minutes.
+// The badge, the toast and the browser notification cover someone who is looking.
+const CHAT_ACTIVE_WINDOW_MINUTES = 5;
+
+async function touchChatActivity(connection, email) {
+    try {
+        await connection.execute('UPDATE users SET last_active_at = NOW() WHERE email = ?', [email]);
+    } catch (err) {
+        // A missing column must never stop a message from being delivered.
+    }
+}
+
+// The mail says what was said and who said it, and nothing else about the thread.
+function chatAlertMail(senderName, body) {
+    const text = String(body || '');
+    const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return {
+        subject: 'New message from ' + senderName + ' on LUMINA',
+        text: senderName + ' sent you a message on LUMINA:\n\n' + text + '\n\nOpen LUMINA to reply.',
+        html: '<p><strong>' + senderName + '</strong> sent you a message on LUMINA:</p>' +
+            '<blockquote style="margin:12px 0;padding:8px 12px;border-left:3px solid #C9B79C">' + safe.replace(/\n/g, '<br>') + '</blockquote>' +
+            '<p>Open LUMINA to reply.</p>'
+    };
+}
+
+// Everyone in the conversation except the sender hears about it; nobody outside it does.
+async function notifyChatRecipients(connection, conversation, message, sender) {
+    const participants = await chatParticipants(connection, conversation);
+    const senderEmail = String(sender.email || '').toLowerCase();
+    const recipients = participants.filter(function (email) { return email.toLowerCase() !== senderEmail; });
+    const senderName = sender.role === 'admin' ? 'LUMINA' : (sender.username || sender.email);
+    const mail = chatAlertMail(senderName, message.body);
+    for (const email of recipients) {
+        try {
+            await connection.execute(
+                'INSERT INTO chat_message_alerts (conversation_id, message_id, recipient_email) VALUES (?, ?, ?)',
+                [conversation.id, message.id, email]
+            );
+        } catch (err) {
+            console.error('Chat alert insert failed:', err.message);
+        }
+        try {
+            const [rows] = await connection.execute('SELECT last_active_at FROM users WHERE email = ?', [email]);
+            const last = rows[0] && rows[0].last_active_at ? new Date(rows[0].last_active_at).getTime() : 0;
+            const idleMinutes = last ? (Date.now() - last) / 60000 : Infinity;
+            if (idleMinutes < CHAT_ACTIVE_WINDOW_MINUTES) continue;
+            await transporter.sendMail({
+                from: '"LUMINA" <' + process.env.EMAIL_USER + '>',
+                to: email,
+                subject: mail.subject,
+                text: mail.text,
+                html: mail.html
+            });
+        } catch (err) {
+            console.error('Chat alert mail failed:', err.message);
+        }
+    }
+    return recipients;
+}
+
 router.get('/chat/conversations', requireAuth, async (req, res) => {
     let connection;
     try {
@@ -3469,7 +3553,18 @@ router.get('/chat/unread', requireAuth, async (req, res) => {
              WHERE ${where} AND m.read_at IS NULL AND m.sender_email <> ?`,
             params
         );
-        res.json({ unread: unread });
+        // The newest unread message, so the page can say who wrote and show it in a toast.
+        const [latest] = await connection.execute(
+            `SELECT m.id, m.conversation_id, m.body, m.created_at, m.sender_email, u.username as sender_name
+             FROM chat_messages m JOIN conversations c ON c.id = m.conversation_id
+             LEFT JOIN users u ON u.email = m.sender_email
+             WHERE ${where} AND m.read_at IS NULL AND m.sender_email <> ?
+             ORDER BY m.id DESC LIMIT 1`,
+            params
+        );
+        // Polling this endpoint is how the page says it is open, so it counts as activity.
+        await touchChatActivity(connection, req.user.email);
+        res.json({ unread: unread, latest: latest[0] || null });
     } catch (err) {
         console.error('Chat unread error:', err);
         res.status(500).json({ error: err.message });
@@ -3556,6 +3651,7 @@ router.get('/chat/conversations/:id/messages', requireAuth, async (req, res) => 
         if (!canAccessConversation(req.user, conversation)) {
             return res.status(403).json({ error: 'This conversation is not yours' });
         }
+        await touchChatActivity(connection, req.user.email);
         const [messages] = await connection.execute(
             `SELECT m.id, m.sender_email, m.sender_role, m.body, m.created_at, m.read_at, u.username as sender_name
              FROM chat_messages m LEFT JOIN users u ON u.email = m.sender_email
@@ -3593,7 +3689,10 @@ router.post('/chat/conversations/:id/messages', requireAuth, async (req, res) =>
         );
         await connection.execute('UPDATE conversations SET last_message_at = NOW() WHERE id = ?', [conversation.id]);
         const [rows] = await connection.execute('SELECT * FROM chat_messages WHERE id = ?', [result.insertId]);
-        res.status(201).json(rows[0]);
+        await touchChatActivity(connection, req.user.email);
+        // The other people in this conversation hear about it; nobody else does.
+        const notified = await notifyChatRecipients(connection, conversation, rows[0], req.user);
+        res.status(201).json(Object.assign({}, rows[0], { notified: notified.length }));
     } catch (err) {
         console.error('Chat send error:', err);
         res.status(500).json({ error: err.message });
