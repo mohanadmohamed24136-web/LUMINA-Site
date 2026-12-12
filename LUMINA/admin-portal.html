@@ -59,6 +59,7 @@
         <button class="adm-nav-item" data-view="overview"><svg><use href="#i-grid"/></svg>Overview</button>
         <button class="adm-nav-item" data-view="orders"><svg><use href="#i-cart"/></svg>Orders<span class="adm-nav-count" data-count="orders" hidden></span></button>
         <button class="adm-nav-item" data-view="products"><svg><use href="#i-box"/></svg>Products<span class="adm-nav-count" data-count="products" hidden></span></button>
+        <button class="adm-nav-item" data-view="measurements"><svg><use href="#i-pencil"/></svg>Measurements<span class="adm-nav-count" data-count="measurements" hidden></span></button>
         <button class="adm-nav-item" data-view="moderation"><svg><use href="#i-shield"/></svg>Moderation<span class="adm-nav-count" data-count="pending" hidden></span></button>
       </div>
       <div class="adm-nav-group">
@@ -144,6 +145,16 @@
           </div>
         </div>
         <div id="designers-body"></div>
+      </section>
+
+      <section class="adm-view" data-view-panel="measurements">
+        <div class="adm-page-head">
+          <div>
+            <h1 class="adm-page-title">Measurements</h1>
+            <p class="adm-page-sub">Sheets waiting for a decision. Flagged first, then the ones with no photos, then the rest. Clearing a sheet is what lets its pieces into production.</p>
+          </div>
+        </div>
+        <div id="measurements-body"></div>
       </section>
 
       <section class="adm-view" data-view-panel="customers">

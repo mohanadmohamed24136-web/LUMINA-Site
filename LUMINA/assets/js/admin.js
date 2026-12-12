@@ -12,7 +12,7 @@
         ? 'http://localhost:3000/api'
         : window.location.origin + '/api';
 
-    var VIEWS = ['overview', 'orders', 'products', 'moderation', 'designers', 'customers', 'conversations', 'feedback', 'money'];
+    var VIEWS = ['overview', 'orders', 'products', 'measurements', 'moderation', 'designers', 'customers', 'conversations', 'feedback', 'money'];
     // The sidebar calls the last screen "Revenue", so that is the name people put
     // in the URL. The view is keyed "money" internally: accept either name, and
     // keep the address bar on the one people expect.
@@ -187,6 +187,7 @@
         stats: '/admin/stats',
         orders: '/admin/orders',
         products: '/admin/products',
+        measurements: '/admin/measurements',
         designers: '/admin/designers',
         users: '/admin/users',
         feedbacks: '/admin/feedbacks',
@@ -1139,6 +1140,57 @@
         });
     }
 
+    /* ---------- measurements ---------- */
+
+    // Sheets waiting for a decision. Clearing one is what lets its pieces into
+    // production, so it is the only action with no note attached.
+    function reviewSheet(id, decision, note) {
+        return request('/admin/measurements/' + id + '/review', { method: 'PUT', body: { decision: decision, note: note || '' } })
+            .then(function () {
+                toast(decision === 'clear' ? 'Sheet cleared, its pieces can be cut' : 'Sheet marked ' + decision);
+                return load('measurements', true);
+            })
+            .then(function () { render(currentView()); })
+            .catch(function (err) { toast(err.message || 'Could not save the review', 'error'); });
+    }
+
+    function renderMeasurements() {
+        var host = $('#measurements-body');
+        if (!state.data.measurements) { host.innerHTML = loadingOrError(['measurements'], 3); return; }
+        var sheets = state.data.measurements.sheets || [];
+        var html = '<div class="adm-card">';
+        if (sheets.length === 0) {
+            html += '<div class="adm-empty">No sheets waiting. A sheet appears here as soon as a customer submits one.</div>';
+        } else {
+            html += table('<th>Customer</th><th>Garment</th><th>Method</th><th>Waiting</th><th>Estimator</th><th class="adm-num">Actions</th>',
+                sheets.map(function (sheet) {
+                    var values = sheet.values || {};
+                    var numbers = Object.keys(values).map(function (k) { return k + ' ' + values[k]; }).join(' · ');
+                    var riskPill = sheet.risk === 'flagged' ? pill('pending', 'check ' + (sheet.questions || []).length)
+                        : (sheet.risk === 'no-photos' ? pill('neutral', 'no photos') : pill('approved', 'quiet'));
+                    var questions = (sheet.questions || []).map(function (q) {
+                        return '<div class="adm-cell-sub">' + esc(q.field) + ': read ' + esc(String(q.estimate)) + ', entered ' + esc(String(q.entered)) + '</div>';
+                    }).join('');
+                    var contested = (sheet.contested || []).length ? '<div class="adm-cell-sub">Customer is sure about: ' + esc((sheet.contested || []).join(', ')) + '</div>' : '';
+                    return '<tr>' +
+                        '<td><div class="adm-cell-main">' + esc(sheet.username || sheet.user_email) + '</div><div class="adm-cell-sub">' + esc(sheet.user_email) + '</div></td>' +
+                        '<td>' + esc(sheet.garment_type) + '<div class="adm-cell-sub">' + esc(numbers) + '</div></td>' +
+                        '<td class="adm-hint">' + esc(sheet.method) + '</td>' +
+                        '<td class="adm-hint">' + num(sheet.waiting_minutes) + ' min</td>' +
+                        '<td>' + riskPill + questions + contested + '</td>' +
+                        '<td><div class="adm-actions">' +
+                        '<button class="adm-btn adm-btn--primary" data-sheet-clear="' + sheet.id + '">Clear</button>' +
+                        '<button class="adm-btn" data-sheet-flag="' + sheet.id + '">Flag</button>' +
+                        '<button class="adm-btn" data-sheet-hold="' + sheet.id + '">Hold</button>' +
+                        '<button class="adm-btn adm-btn--danger" data-sheet-delete="' + sheet.id + '">Delete</button>' +
+                        '</div></td>' +
+                        '</tr>';
+                }).join(''));
+        }
+        html += '</div>';
+        host.innerHTML = html;
+    }
+
     /* ---------- customers ---------- */
 
     function renderCustomers() {
@@ -1382,6 +1434,7 @@
     }
 
     var RENDERERS = {
+        measurements: renderMeasurements,
         overview: renderOverview,
         orders: renderOrders,
         products: renderProducts,
@@ -1539,6 +1592,17 @@
             if (!target) return;
 
             if (target.hasAttribute('data-view')) { navigate(target.getAttribute('data-view')); return; }
+            if (target.hasAttribute('data-sheet-clear')) { reviewSheet(target.getAttribute('data-sheet-clear'), 'clear'); return; }
+            if (target.hasAttribute('data-sheet-flag')) { reviewSheet(target.getAttribute('data-sheet-flag'), 'flag', 'Please check this number again.'); return; }
+            if (target.hasAttribute('data-sheet-hold')) { reviewSheet(target.getAttribute('data-sheet-hold'), 'hold', 'Held for a second look before cutting.'); return; }
+            if (target.hasAttribute('data-sheet-delete')) {
+                var sheetId = target.getAttribute('data-sheet-delete');
+                request('/admin/measurements/' + sheetId, { method: 'DELETE' })
+                    .then(function () { toast('Sheet deleted'); return load('measurements', true); })
+                    .then(function () { render(currentView()); })
+                    .catch(function (err) { toast(err.message || 'Could not delete the sheet', 'error'); });
+                return;
+            }
             if (target.hasAttribute('data-goto')) { navigate(target.getAttribute('data-goto')); return; }
             if (target.hasAttribute('data-retry')) { refreshData().then(function () { render(state.view); }); return; }
 
