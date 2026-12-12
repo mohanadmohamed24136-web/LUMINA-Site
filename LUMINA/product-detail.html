@@ -8,7 +8,7 @@
     <meta name="title" content="Luxury AI Fashion Design | LUMINA Product Detail">
     <meta name="description" content="Explore exclusive AI-designed luxury fashion from LUMINA's global network of designers. Discover unique, made-to-measure clothing and one-off pieces.">
     <meta name="keywords" content="luxury fashion, AI design, digital clothing, fashion product, LUMINA design, premium fashion, designer clothing">
-    <meta name="author" content="LUMINA Protocol">
+    <meta name="author" content="LUMINA">
     <meta name="robots" content="index, follow">
     
     <!-- Open Graph / Facebook -->
@@ -342,7 +342,7 @@
                 <div class="space-y-8 text-left">
                     <a href="index.html" class="text-3xl font-black bg-gradient-to-r from-primary-cyan via-primary-magenta to-primary-gold bg-clip-text text-transparent tracking-tighter uppercase">LUMINA</a>
                     <p class="text-gray-500 text-sm font-medium leading-relaxed">
-                        Redefining fashion through neural networks and master craftsmanship. Join the community of designers and collectors.
+                        Clothing designed and made by independent designers. LUMINA is where the two of you meet.
                     </p>
                 </div>
 
@@ -523,7 +523,7 @@
         }
 
         async function openDesignerProfile() {
-            console.log('--- Designer Profile Protocol Initiated ---');
+            console.log('Designer profile');
             const modal = document.getElementById('designer-modal');
             if (!modal) {
                 console.error('Critical Error: Designer Modal not found in DOM');
@@ -563,7 +563,7 @@
             }
 
             if (!currentDesignerData) {
-                showToast(currentLang === 'ar' ? 'بيانات المصمم غير متوفرة حالياً' : 'Designer protocol unavailable', 'error');
+                showToast(currentLang === 'ar' ? 'بيانات المصمم غير متوفرة حالياً' : 'Designer details unavailable', 'error');
                 return;
             }
             
@@ -734,7 +734,7 @@
             const productId = params.get('id');
 
             if (!productId || isNaN(parseInt(productId))) {
-                showToast(currentLang === 'ar' ? 'خطأ في التعرف على المنتج' : 'Invalid Product Protocol', 'error');
+                showToast(currentLang === 'ar' ? 'خطأ في التعرف على المنتج' : 'We could not find that piece', 'error');
                 return;
             }
 

@@ -64,7 +64,7 @@
                         <label class="luxury-subtitle ml-3 md:ml-4 group-focus-within/input:text-primary-cyan transition-colors">Password</label>
                         <input type="password" id="password" placeholder="Enter your password" required 
                             class="w-full bg-white/5 border border-white/5 rounded-xl md:rounded-2xl py-3.5 md:py-4 px-5 md:px-6 focus:bg-white/10 focus:border-primary-cyan/30 transition-all outline-none text-xs md:text-sm font-bold placeholder:text-white/20">
-                        <p id="pass-hint" hidden class="text-[7px] md:text-[8px] font-bold text-red-500 ml-3 md:ml-4 uppercase tracking-widest transition-all">Identity key too short</p>
+                        <p id="pass-hint" hidden class="text-[7px] md:text-[8px] font-bold text-red-500 ml-3 md:ml-4 uppercase tracking-widest transition-all">Password is too short</p>
                     </div>
                 </div>
 
@@ -233,7 +233,7 @@
                 if (response.ok) {
                     // The server sets the HttpOnly session cookie itself; nothing
                     // about the identity is stored where JavaScript can edit it.
-                    showToast('LUMINA Identity Verified! Welcome back.');
+                    showToast('Welcome back.');
                     setTimeout(() => window.location.href = 'index.html', 1500);
                 } else {
                     // An unverified account gets a way to ask for the mail again

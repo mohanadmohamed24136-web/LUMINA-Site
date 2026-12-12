@@ -6,23 +6,23 @@
     <title>AI Studio | LUMINA - Generate AI Fashion Designs</title>
     <!-- Primary Meta Tags -->
     <meta name="title" content="AI Studio | LUMINA - Generate AI Fashion Designs">
-    <meta name="description" content="Create unique AI-generated fashion designs with LUMINA's Neural Studio. Transform your ideas into wearable art with our advanced AI synthesis technology.">
+    <meta name="description" content="Design a piece with AI and take it to a designer. Describe what you want, pick a result, and turn it into clothing you can order.">
     <meta name="keywords" content="AI fashion generator, design clothing AI, AI studio, neural design, LUMINA AI, fashion design tool, AI designer">
-    <meta name="author" content="LUMINA Protocol">
+    <meta name="author" content="LUMINA">
     <meta name="robots" content="index, follow">
     
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://lumina-site-chi.vercel.app/ai-studio.html">
     <meta property="og:title" content="AI Studio | LUMINA - Generate AI Fashion Designs">
-    <meta property="og:description" content="Create unique AI-generated fashion designs with LUMINA's Neural Studio. Transform your ideas into wearable art with our advanced AI synthesis technology.">
+    <meta property="og:description" content="Design a piece with AI and take it to a designer. Describe what you want, pick a result, and turn it into clothing you can order.">
     <meta property="og:image" content="https://lumina-site-chi.vercel.app/assets/images/og-image.png">
     
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:url" content="https://lumina-site-chi.vercel.app/ai-studio.html">
     <meta name="twitter:title" content="AI Studio | LUMINA - Generate AI Fashion Designs">
-    <meta name="twitter:description" content="Create unique AI-generated fashion designs with LUMINA's Neural Studio. Transform your ideas into wearable art with our advanced AI synthesis technology.">
+    <meta name="twitter:description" content="Design a piece with AI and take it to a designer. Describe what you want, pick a result, and turn it into clothing you can order.">
     <meta name="twitter:image" content="https://lumina-site-chi.vercel.app/assets/images/og-image.png">
     
     <!-- Favicon -->
@@ -274,7 +274,7 @@
                 <div class="space-y-8 text-left">
                     <a href="index.html" class="text-3xl font-black bg-gradient-to-r from-primary-cyan via-primary-magenta to-primary-gold bg-clip-text text-transparent tracking-tighter uppercase">LUMINA</a>
                     <p class="text-gray-500 text-sm font-medium leading-relaxed">
-                        Redefining fashion through neural networks and master craftsmanship. Join the community of designers and collectors.
+                        Clothing designed and made by independent designers. LUMINA is where the two of you meet.
                     </p>
                 </div>
 
@@ -776,7 +776,7 @@
             const futuristic = document.getElementById('input-futuristic') ? document.getElementById('input-futuristic').value : '50';
             const elegant = document.getElementById('input-elegant') ? document.getElementById('input-elegant').value : '50';
 
-            const message = `*LUMINA AI DESIGN INQUIRY*\n\nHello *${designerName}*,\n\nI have synthesized a custom design using LUMINA AI and I would like to collaborate with you to bring this vision to life!\n\n--- *DESIGN DOSSIER* ---\n📍 *Protocol:* ${selectedAITitle}\n🖼️ *Visual Manifest:* ${selectedAIImage}\n📏 *Body Profile:* ${bodyType.toUpperCase()}, ${height}cm, ${weight}kg\n🎨 *Aesthetic:* ${futuristic}% Futuristic, ${elegant}% Elegant\n\nLooking forward to your professional intervention.`;
+            const message = `*LUMINA AI DESIGN*\n\nHello *${designerName}*,\n\nI made a design in the LUMINA AI studio and would like your help making it.\n\n--- *DESIGN DETAILS* ---\n📍 *Design:* ${selectedAITitle}\n🖼️ *Image:* ${selectedAIImage}\n📏 *Measurements:* ${bodyType.toUpperCase()}, ${height}cm, ${weight}kg\n🎨 *Style:* ${futuristic}% Futuristic, ${elegant}% Elegant\n\nWould you be able to make this?`;
             const encodedMessage = encodeURIComponent(message);
             
             // Notification to Admin

@@ -59,13 +59,13 @@ const translations = {
         daily_limit: "Daily Limit",
         available: "Available",
         upload: "Upload New Design",
-        analytics_title: "Neural Insights",
+        analytics_title: "Your numbers",
         analytics_revenue: "Total Revenue",
         analytics_sold: "Pieces sold",
         analytics_rate: "Success Rate",
         analytics_sales_chart: "Sales Trajectory",
         analytics_dist_chart: "Sales mix",
-        analytics_activity_chart: "Neural Upload Frequency",
+        analytics_activity_chart: "Uploads over time",
         cta_title: "Ready to Transform<br>Your Style?",
         cta_desc: "Join thousands of fashion enthusiasts and designers creating the future of custom fashion",
         get_started: "Get Started Free",
@@ -79,11 +79,11 @@ const translations = {
         inventory_title: "My Collection",
         asset_manifest: "Details",
         awaiting_auth: "Awaiting Authorization",
-        acquired: "Acquired",
+        acquired: "Completed",
         finalize_trans: "Finalize Transaction",
         terminate_asset: "Delete piece",
-        no_sizing: "No sizing manifest",
-        default_protocol: "Default Protocol"
+        no_sizing: "No sizing",
+        default_protocol: "Default"
     },
     ar: {
         nav_home: "الرئيسية",
@@ -209,14 +209,14 @@ async function initApp() {
 
     if (status === 'success') {
         if (sessionId) {
-            showToast(currentLang === 'ar' ? 'تمت عملية الشراء وتأكيد الطلب بنجاح!' : 'Order Manifested & Secured Successfully!', 'success');
+            showToast(currentLang === 'ar' ? 'تمت عملية الشراء وتأكيد الطلب بنجاح!' : 'Order placed.', 'success');
         } else {
-            showToast(currentLang === 'ar' ? 'تهانينا! تم تفعيل الاشتراك البريميوم بنجاح' : 'Premium Protocol Activated Successfully!', 'success');
+            showToast(currentLang === 'ar' ? 'تهانينا! تم تفعيل الاشتراك البريميوم بنجاح' : 'Premium is active.', 'success');
         }
         // Clean URL
         window.history.replaceState({}, document.title, window.location.pathname);
     } else if (status === 'cancel') {
-        showToast(currentLang === 'ar' ? 'تم إلغاء عملية الاشتراك' : 'Subscription Protocol Aborted', 'error');
+        showToast(currentLang === 'ar' ? 'تم إلغاء عملية الاشتراك' : 'Subscription cancelled.', 'error');
         window.history.replaceState({}, document.title, window.location.pathname);
     }
     
@@ -301,7 +301,7 @@ async function renderDesignerSpotlightFallback(grid) {
         renderDesignerSpotlightGrid(grid, designers);
     } catch (e) {
         console.error('Fallback Error:', e);
-        grid.innerHTML = '<p class="col-span-full text-center text-red-500 text-[10px] font-black uppercase tracking-widest py-20">Protocol Failure: Data Link Interrupted</p>';
+        grid.innerHTML = '<p class="col-span-full text-center text-red-500 text-[10px] font-black uppercase tracking-widest py-20">Could not load the data.</p>';
     }
 }
 
@@ -390,7 +390,7 @@ async function renderAIProducts() {
         if (products.length === 0) {
             grid.innerHTML = `
                 <div class="col-span-full py-12 text-center glass rounded-3xl border-white/5">
-                    <p class="text-gray-500 text-[10px] font-black uppercase tracking-widest">Neural engines are warming up... No AI designs published yet.</p>
+                    <p class="text-gray-500 text-[10px] font-black uppercase tracking-widest">Nothing published yet.</p>
                 </div>`;
             return;
         }
@@ -807,7 +807,7 @@ async function commitChanges() {
             setTimeout(() => location.reload(), 1500);
         } else {
             const errorData = await response.json();
-            const errorMsg = errorData.error || (currentLang === 'ar' ? 'فشل تحديث البيانات' : 'Failed to update protocol');
+            const errorMsg = errorData.error || (currentLang === 'ar' ? 'فشل تحديث البيانات' : 'Could not save your changes');
             showToast(errorMsg, 'error');
         }
     } catch (err) {
@@ -935,7 +935,7 @@ function showUpgradeModal() {
                 </div>
                 <div class="space-y-2">
                     <h2 class="text-3xl font-black uppercase tracking-tighter">Ascend to <span class="text-primary-gold text-4xl">Premium</span></h2>
-                    <p class="text-[10px] text-gray-400 font-bold uppercase tracking-[0.3em]">Designer Protocol</p>
+                    <p class="text-[10px] text-gray-400 font-bold uppercase tracking-[0.3em]">Designer</p>
                 </div>
                 <ul class="text-left space-y-4 max-w-xs mx-auto">
                     <li class="flex items-center gap-3 text-[10px] font-black uppercase tracking-widest text-white/80">
@@ -958,7 +958,7 @@ function showUpgradeModal() {
                 <button id="confirm-premium-btn" onclick="processPremiumPayment()" class="w-full bg-primary-gold text-black py-5 rounded-2xl font-black text-[11px] uppercase tracking-[0.3em] hover:scale-105 active:scale-95 transition-all shadow-xl shadow-primary-gold/20">
                     Initialize Payment
                 </button>
-                <p class="text-[8px] text-gray-600 font-bold uppercase tracking-widest">Neural Encryption Secured</p>
+                <p class="text-[8px] text-gray-600 font-bold uppercase tracking-widest">Secure connection</p>
             </div>
         `;
         document.body.appendChild(modal);
@@ -1275,7 +1275,7 @@ async function renderDesignerInventory(query = "") {
 
     const user = currentUser;
     if (!user) {
-        list.innerHTML = `<div class="col-span-full py-20 text-center"><p class="text-gray-500 text-xs font-black uppercase tracking-widest">${currentLang === 'ar' ? 'يجب تسجيل الدخول أولاً' : 'Identity Protocol Required.'}</p></div>`;
+        list.innerHTML = `<div class="col-span-full py-20 text-center"><p class="text-gray-500 text-xs font-black uppercase tracking-widest">${currentLang === 'ar' ? 'يجب تسجيل الدخول أولاً' : 'Please sign in.'}</p></div>`;
         return;
     }
     
@@ -1363,7 +1363,7 @@ async function renderDesignerInventory(query = "") {
                         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                             <div class="space-y-1">
                                 <h3 id="product-title-${p.id}" class="text-3xl font-black tracking-tighter uppercase text-white group-hover:text-primary-magenta transition-colors">${p.name}</h3>
-                                <p class="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em]">${p.date || (currentLang === 'ar' ? 'تاريخ غير معروف' : 'Neural Date Unknown')}</p>
+                                <p class="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em]">${p.date || (currentLang === 'ar' ? 'تاريخ غير معروف' : 'Date unknown')}</p>
                             </div>
                             <span class="text-3xl font-black text-primary-cyan tracking-tighter group-hover:scale-110 transition-transform">${formatPrice(p.price)}</span>
                         </div>
@@ -1436,7 +1436,7 @@ async function renderDesignerInventory(query = "") {
         if (window.lucide) lucide.createIcons();
     } catch (err) {
         console.error('Inventory Fetch Error:', err);
-        list.innerHTML = '<div class="col-span-full py-20 text-center"><p class="text-red-500 text-xs font-black uppercase tracking-widest">Neural Network Interrupted. Reconnecting...</p></div>';
+        list.innerHTML = '<div class="col-span-full py-20 text-center"><p class="text-red-500 text-xs font-black uppercase tracking-widest">Connection lost. Trying again...</p></div>';
     }
 }
 
@@ -1883,7 +1883,7 @@ async function initFinance() {
         const upgradeBtn = document.getElementById('finance-upgrade-btn');
 
         if (currentUser.subscription_tier === 'premium') {
-            tierDisplay.textContent = 'Premium Protocol';
+            tierDisplay.textContent = 'Premium';
             tierDisplay.classList.add('text-primary-gold');
             upgradeBtn.classList.add('hidden');
             benefitsList.innerHTML = `
@@ -1893,7 +1893,7 @@ async function initFinance() {
                 </div>
                 <div class="flex items-center gap-3 text-xs font-bold text-primary-gold">
                     <i data-lucide="zap" class="w-4 h-4"></i>
-                    <span>Priority Neural Processing</span>
+                    <span>Priority processing</span>
                 </div>
                 <div class="flex items-center gap-3 text-xs font-bold text-primary-gold">
                     <i data-lucide="zap" class="w-4 h-4"></i>
@@ -1909,7 +1909,7 @@ async function initFinance() {
         // Render Table
         const tableBody = document.getElementById('finance-table-body');
         if (myTransactions.length === 0) {
-            tableBody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-gray-500 text-[10px] font-black uppercase tracking-widest">No transaction manifests recorded.</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-gray-500 text-[10px] font-black uppercase tracking-widest">No orders yet.</td></tr>`;
         } else {
             tableBody.innerHTML = myTransactions.map(t => `
                 <tr class="group hover:bg-white/5 transition-all">
@@ -2673,7 +2673,7 @@ async function placeOrder() {
         btn.innerHTML = `
             <div class="flex items-center gap-3">
                 <div class="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></div>
-                <span>Manifesting Order...</span>
+                <span>Placing your order...</span>
             </div>
         `;
     }
@@ -2729,7 +2729,7 @@ async function placeOrder() {
         console.error('Checkout Error:', err);
         // The server's reason (for example a piece that is already sold) is the
         // useful part, so it is shown instead of a generic failure.
-        showToast(err.message || (currentLang === 'ar' ? 'فشل إرسال الطلب' : 'Order Protocol Failed'), 'error');
+        showToast(err.message || (currentLang === 'ar' ? 'فشل إرسال الطلب' : 'Could not place the order'), 'error');
         if (btn) {
             btn.disabled = false;
             btn.innerHTML = `<i data-lucide="check-circle" class="w-5 h-5"></i> Place Order`;
@@ -3244,7 +3244,7 @@ async function renderOrdersInDashboard() {
             </div>
         `).join('');
     } catch (err) {
-        container.innerHTML = '<div class="py-20 text-center text-red-500 font-black uppercase text-[10px] tracking-widest">Protocol Failure: Data sync error.</div>';
+        container.innerHTML = '<div class="py-20 text-center text-red-500 font-black uppercase text-[10px] tracking-widest">Could not load the data.</div>';
     }
 }
 
