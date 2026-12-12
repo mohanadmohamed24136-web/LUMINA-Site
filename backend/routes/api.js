@@ -1826,6 +1826,23 @@ router.post('/products', requireDesigner, uploadMiddleware, async (req, res) => 
         // form keeps working; it is simply not published.
         const finalName = name;
         const dateStr = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+        // How the piece is sold travels with the listing. A made-to-measure piece
+        // is cut from the customer's sheet, so it must say how long that takes; a
+        // stock piece has no lead time and no fit to choose. The insert below used
+        // these three names without ever reading them, so every designer upload
+        // died with a 500 before the row was written.
+        const productType = String(req.body.product_type || '') === 'made_to_measure' ? 'made_to_measure' : 'stock';
+        let leadTimeDays = null;
+        if (productType === 'made_to_measure') {
+            leadTimeDays = parseInt(req.body.lead_time_days, 10);
+            if (!Number.isInteger(leadTimeDays) || leadTimeDays < 1 || leadTimeDays > 120) {
+                return res.status(400).json({ error: 'A made-to-measure piece needs a lead time in days, between 1 and 120' });
+            }
+        }
+        const fitOptions = productType === 'made_to_measure'
+            ? (String(req.body.fit_options || '').trim().slice(0, 120) || 'slim,regular,relaxed')
+            : null;
         
         console.log('--- Initializing Asset Upload Protocol V2 ---');
         console.log('Inserting product into database...');
