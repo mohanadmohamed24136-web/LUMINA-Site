@@ -134,14 +134,28 @@
             try { step.before(); } catch (e) {}
         }
 
-        var target = document.querySelector(step.target);
-        if (!target) {
-            // A step whose control is not on the page (no orders yet, for example) is
-            // skipped rather than shown pointing at nothing.
-            if (state.i + 1 < steps.length) { state.i += 1; save(state); draw(state, role); }
-            else finish(state);
-            return;
-        }
+        // Some controls are drawn after their data arrives (the collection fills in, an
+        // order list appears). Give the page a moment to put the control on screen before
+        // deciding the step has nothing to point at.
+        var attempts = 0;
+        (function look() {
+            var found = document.querySelector(step.target);
+            var box = found ? found.getBoundingClientRect() : null;
+            var ready = found && box.width >= 20 && box.height >= 20;
+            if (!ready && attempts < 10) {
+                attempts += 1;
+                setTimeout(look, 350);
+                return;
+            }
+            if (!ready) {
+                if (state.i + 1 < steps.length) { state.i += 1; save(state); draw(state, role); }
+                else finish(state);
+                return;
+            }
+            show(step, found);
+        })();
+
+        function show(step, target) {
 
         // A section taller than the screen cannot be lit as a spotlight: the dim would
         // have nowhere to fall. Point at its first piece instead.
@@ -264,6 +278,8 @@
         });
 
         document.getElementById('tour-next').focus({ preventScroll: true });
+    }
+
     }
 
     function finish(state) {
