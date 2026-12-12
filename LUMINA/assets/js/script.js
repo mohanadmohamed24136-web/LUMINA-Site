@@ -72,8 +72,8 @@ const translations = {
         try_ai: "Try AI Studio",
         select_color: "Select Color",
         quantity: "Quantity",
-        palette: "Neural Palette",
-        load: "Uploads",
+        palette: "Colour",
+        load: "Quantity",
         architecture: "Fit & sizing",
         select_fit: "Select Your Fit",
         inventory_title: "My Collection",
@@ -1314,7 +1314,7 @@ async function renderDesignerInventory(query = "") {
                         <h4 class="text-2xl font-black uppercase tracking-tighter text-white">${query ? (currentLang === 'ar' ? 'لا توجد نتائج' : 'Zero Matches') : (currentLang === 'ar' ? 'المخزن فارغ' : 'Nothing here yet')}</h4>
                         <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest leading-relaxed">${query ? (currentLang === 'ar' ? 'لم نتمكن من العثور على أصول تطابق بحثك.' : 'Nothing matches that search.') : (currentLang === 'ar' ? 'لم يتم رفع أي تصميمات بعد.' : "Your designs will appear here once you upload one.")}</p>
                     </div>
-                    ${!query ? `<button onclick="showUploadModal()" class="bg-primary-cyan text-black px-12 py-5 rounded-2xl font-black text-[11px] uppercase tracking-widest hover:scale-105 transition-all shadow-lg shadow-primary-cyan/20">${currentLang === 'ar' ? 'رفع أول تصميم' : 'Manifest First Asset'}</button>` : ''}
+                    ${!query ? `<button onclick="showUploadModal()" class="bg-primary-cyan text-black px-12 py-5 rounded-2xl font-black text-[11px] uppercase tracking-widest hover:scale-105 transition-all shadow-lg shadow-primary-cyan/20">${currentLang === 'ar' ? 'رفع أول تصميم' : 'Upload your first piece'}</button>` : ''}
                 </div>
             `;
             if (window.lucide) lucide.createIcons();
@@ -3177,7 +3177,7 @@ async function renderOrdersInDashboard() {
     const container = document.getElementById('orders-list-dashboard');
     if (!container || !currentUser) return;
 
-    container.innerHTML = '<div class="py-20 text-center"><div class="w-8 h-8 border-4 border-primary-cyan border-t-transparent rounded-full animate-spin mx-auto mb-4"></div><p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">Scanning Neural Records...</p></div>';
+    container.innerHTML = '<div class="py-20 text-center"><div class="w-8 h-8 border-4 border-primary-cyan border-t-transparent rounded-full animate-spin mx-auto mb-4"></div><p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">Loading your orders...</p></div>';
 
     try {
         const response = await fetch(`${API_BASE}/orders/${currentUser.email}`);

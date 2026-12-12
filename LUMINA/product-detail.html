@@ -64,7 +64,6 @@
                 </div>
                 <div class="flex flex-col">
                     <span class="text-xl md:text-3xl font-black bg-gradient-to-r from-primary-cyan via-primary-magenta to-primary-gold bg-clip-text text-transparent tracking-tighter uppercase leading-none">LUMINA</span>
-                    <span class="text-[7px] md:text-[8px] font-black text-gray-500 uppercase tracking-[0.4em] mt-1">Neural Protocol</span>
                 </div>
             </a>
 
@@ -216,7 +215,7 @@
                             <!-- Color Selection -->
                             <div id="color-selection-container" class="space-y-4 hidden">
                                 <div class="space-y-2">
-                                    <h3 class="luxury-subtitle" data-i18n="palette">Neural Palette</h3>
+                                    <h3 class="luxury-subtitle" data-i18n="palette">Colour</h3>
                                     <p class="luxury-title text-xl md:text-2xl text-white" data-i18n="select_color">Select Color</p>
                                 </div>
                                 <div id="product-colors" class="flex flex-wrap gap-3">
@@ -227,7 +226,6 @@
                             <!-- Quantity Selector -->
                             <div class="space-y-4">
                                 <div class="space-y-2">
-                                    <h3 class="luxury-subtitle" data-i18n="load">Asset Load</h3>
                                     <p class="luxury-title text-xl md:text-2xl text-white" data-i18n="quantity">Quantity</p>
                                 </div>
                                 <div class="flex items-center gap-4 glass rounded-2xl border border-white/5 p-2 w-fit">
@@ -243,6 +241,7 @@
                         </div>
                     </div>
 
+                    <div id="product-facts" class="hidden flex-wrap items-center gap-2 md:gap-3 mb-4"></div>
                     <div id="product-description-container" class="hidden items-start gap-4 md:gap-6 bg-white/5 p-6 md:p-8 rounded-[2rem] border border-white/5 group/desc hover:border-primary-cyan/20 transition-all">
                         <div class="w-12 h-12 md:w-14 md:h-14 glass rounded-2xl flex items-center justify-center text-primary-cyan shrink-0 group-hover/desc:scale-110 transition-transform">
                             <i data-lucide="info" class="w-6 h-6"></i>
@@ -258,11 +257,13 @@
                         <i data-lucide="shopping-bag" class="w-6 h-6"></i>
                         <span class="uppercase tracking-[0.3em] text-xs md:text-sm">Add to Cart</span>
                     </button>
-                    <!-- WhatsApp Contact -->
-                    <a href="https://wa.me/201040777944" target="_blank" 
+                    <!-- Message the designer: the site's own chat, the same one the
+                         contact button on the cards opens. Leaving for WhatsApp took the
+                         conversation off the platform and out of the order record. -->
+                    <a href="javascript:void(0)" id="contact-designer-btn"
                         class="btn-premium glass border border-white/5 text-white font-black py-6 md:py-8 rounded-[2rem] flex items-center justify-center gap-4 hover:bg-[#25D366] hover:text-white hover:border-transparent transition-all group/wa">
-                        <i data-lucide="phone" class="w-6 h-6 group-hover/wa:animate-bounce text-[#25D366] group-hover:text-white transition-colors"></i>
-                        <span class="uppercase tracking-[0.3em] text-xs md:text-sm">WhatsApp</span>
+                        <i data-lucide="message-circle" class="w-6 h-6 text-[#25D366] group-hover:text-white transition-colors"></i>
+                        <span class="uppercase tracking-[0.3em] text-xs md:text-sm">Message the designer</span>
                     </a>
                 </div>
 
@@ -272,10 +273,14 @@
                         <i data-lucide="sparkles" class="w-5 h-5 md:w-6 md:h-6 text-primary-gold group-hover:scale-125 transition-transform"></i>
                         <span class="text-[8px] md:text-[9px] font-black uppercase tracking-widest">AI Studio</span>
                     </a>
-                    <div class="flex items-center justify-center space-x-3 md:space-x-4 p-4 md:p-6 glass rounded-2xl md:rounded-3xl border border-white/5 hover:border-primary-magenta transition-all group cursor-pointer">
-                        <i data-lucide="box" class="w-5 h-5 md:w-6 md:h-6 text-primary-magenta group-hover:scale-125 transition-transform"></i>
-                        <span class="text-[8px] md:text-[9px] font-black uppercase tracking-widest">AR Fitting</span>
-                    </div>
+                    <!-- Nothing here pretended to be augmented reality. On a piece that
+                         is cut to the customer's measurements it opens the measurement
+                         page; on a stock piece there is nothing to fit, so it is not
+                         shown at all. -->
+                    <a href="measure.html" id="fit-action" hidden class="items-center justify-center space-x-3 md:space-x-4 p-4 md:p-6 glass rounded-2xl md:rounded-3xl border border-white/5 hover:border-primary-magenta transition-all group">
+                        <i data-lucide="ruler" class="w-5 h-5 md:w-6 md:h-6 text-primary-magenta group-hover:scale-125 transition-transform"></i>
+                        <span class="text-[8px] md:text-[9px] font-black uppercase tracking-widest">Check your fit</span>
+                    </a>
                 </div>
 
                 <!-- Feedbacks Section -->
@@ -393,10 +398,10 @@
 
                 <!-- Newsletter -->
                 <div class="space-y-8 text-left">
-                    <h4 class="text-[10px] font-black uppercase tracking-[0.3em] text-white">Neural Briefing</h4>
+                    <h4 class="text-[10px] font-black uppercase tracking-[0.3em] text-white">Newsletter</h4>
                     <p class="text-gray-500 text-[10px] font-black uppercase tracking-widest leading-relaxed">Subscribe for exclusive collection drops.</p>
                     <div class="relative group/mail">
-                        <input type="email" placeholder="NEURAL ADDRESS" 
+                        <input type="email" placeholder="EMAIL ADDRESS" 
                             class="w-full bg-white/5 border border-white/5 rounded-2xl py-4 px-6 text-[10px] font-black uppercase tracking-widest placeholder:text-white/10 focus:bg-white/10 outline-none transition-all">
                         <button class="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 bg-white text-black rounded-xl flex items-center justify-center hover:bg-primary-cyan transition-colors">
                             <i data-lucide="arrow-right" class="w-4 h-4"></i>
@@ -1277,9 +1282,69 @@
                         }
                     }
 
-                    // Load description
-                    if (product.description) {
-                        document.getElementById('product-description').textContent = product.description;
+                    // The two controls under the buy row, wired to what this piece is.
+                    var fitAction = document.getElementById('fit-action');
+                    if (fitAction) {
+                        if (product.product_type === 'made_to_measure') {
+                            fitAction.href = 'measure.html?garment=tshirt&product=' + encodeURIComponent(product.id || productId);
+                            fitAction.hidden = false;
+                            fitAction.classList.add('flex');
+                        } else {
+                            fitAction.remove();
+                        }
+                    }
+                    var chatBtn = document.getElementById('contact-designer-btn');
+                    if (chatBtn) {
+                        var designerId = product.designer_id || currentDesignerId;
+                        if (designerId) {
+                            chatBtn.addEventListener('click', function () { contactDesigner(designerId); });
+                        } else {
+                            chatBtn.remove();
+                        }
+                    }
+
+                    // The piece's own facts, always. A listing with no description
+                    // written by its designer still tells the customer what it is, how it
+                    // is sold and how long it takes, instead of showing an invented blurb.
+                    var facts = [];
+                    facts.push(product.product_type === 'made_to_measure'
+                        ? (currentLang === 'ar' ? 'مقاس خاص' : 'Made to measure')
+                        : (currentLang === 'ar' ? 'جاهز' : 'In stock'));
+                    if (product.product_type === 'made_to_measure' && product.lead_time_days) {
+                        facts.push((currentLang === 'ar' ? 'مدة التنفيذ ' : 'Ready in ') + product.lead_time_days + (currentLang === 'ar' ? ' يوم' : ' days'));
+                    }
+                    var sizesOnOffer = ['size_s', 'size_m', 'size_l', 'size_xl', 'size_xxl']
+                        .map(function (k) { return product[k]; })
+                        .filter(function (v) { return v && String(v).trim() && String(v).trim() !== '-' && String(v).toLowerCase() !== 'n/a'; });
+                    if (sizesOnOffer.length) {
+                        facts.push((currentLang === 'ar' ? 'المقاسات ' : 'Sizes ') + sizesOnOffer.join(' · '));
+                    }
+                    if (product.architect) {
+                        facts.push((currentLang === 'ar' ? 'من ' : 'By ') + product.architect);
+                    }
+                    var factsHost = document.getElementById('product-facts');
+                    if (factsHost) {
+                        factsHost.innerHTML = facts.map(function (fact) {
+                            return '<span class="px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-[10px] font-black uppercase tracking-widest text-gray-300">'
+                                + escapeHtml(fact) + '</span>';
+                        }).join('');
+                        factsHost.classList.remove('hidden');
+                        factsHost.classList.add('flex');
+                    }
+
+                    // A description is shown only when the designer wrote one. A few
+                    // listings carry a generated line that says nothing about the piece;
+                    // those are treated as no description rather than shown as if they
+                    // were the designer's words.
+                    var FILLER = [
+                        /^a premium designer .*collection showcasing/i,
+                        /^premium designer .*mastery\.?$/i,
+                        /^discover this .*piece from the lumina/i
+                    ];
+                    var description = String(product.description || '').trim();
+                    var isFiller = description.length < 12 || FILLER.some(function (re) { return re.test(description); });
+                    if (description && !isFiller) {
+                        document.getElementById('product-description').textContent = description;
                         document.getElementById('product-description-container').classList.remove('hidden');
                         document.getElementById('product-description-container').classList.add('flex');
                     }
@@ -1291,10 +1356,10 @@
                 }
             } catch (err) {
                 console.error('Error loading product:', err);
-                document.getElementById('product-name').textContent = 'Asset Not Found';
+                document.getElementById('product-name').textContent = 'Piece not found';
                 document.getElementById('product-architect').textContent = 'Something went wrong';
                 document.getElementById('product-price').textContent = '---';
-                showToast(currentLang === 'ar' ? 'فشل تحميل بيانات المنتج' : 'Failed to load asset protocol', 'error');
+                showToast(currentLang === 'ar' ? 'فشل تحميل بيانات المنتج' : 'Could not load this piece', 'error');
             }
         }
 
