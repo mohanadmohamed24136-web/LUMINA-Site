@@ -307,6 +307,31 @@ async function initializeDatabase() {
                 await connection.execute('ALTER TABLE orders ADD COLUMN payment_simulated TINYINT(1) DEFAULT 0');
             }
 
+            // Manual payments: money taken outside any gateway (transfer, cash on
+            // delivery, other). Recorded by an admin, with who and when, so the
+            // revenue figure can include it without pretending a gateway ran.
+            const manualCols = [
+                ['payment_manual', 'TINYINT(1) DEFAULT 0'],
+                ['payment_reference', 'VARCHAR(255)'],
+                ['payment_note', 'TEXT'],
+                ['payment_recorded_by', 'VARCHAR(255)'],
+                ['payment_recorded_at', 'DATETIME'],
+                ['workshop_name', 'VARCHAR(255)'],
+                ['workshop_note', 'TEXT']
+            ];
+            for (const [name, type] of manualCols) {
+                if (!orderColumnNames.includes(name)) {
+                    console.log('Adding ' + name + ' column to orders...');
+                    await connection.execute('ALTER TABLE orders ADD COLUMN ' + name + ' ' + type);
+                }
+            }
+
+            // The production stages moved to the managed-service model. Existing
+            // pieces keep working: each old value maps onto the new vocabulary once.
+            await connection.execute("UPDATE order_items SET production_stage = 'in_production' WHERE production_stage = 'accepted'");
+            await connection.execute("UPDATE order_items SET production_stage = 'quality_check' WHERE production_stage = 'ready'");
+            await connection.execute("UPDATE order_items SET production_stage = 'delivery' WHERE production_stage = 'shipped'");
+
             const [txColumns] = await connection.execute('SHOW COLUMNS FROM transactions');
             if (!txColumns.map(c => c.Field).includes('payment_simulated')) {
                 console.log('Adding payment_simulated column to transactions...');
@@ -462,6 +487,10 @@ router.get('/admin/stats', async (req, res) => {
         const REAL_PAID_SQL = `${PAID_ORDER_SQL} AND NOT ${SIMULATED_ORDER_SQL}`;
         const [[{ revenue }]] = await connection.execute(`SELECT IFNULL(SUM(total_amount), 0) as revenue FROM orders WHERE ${REAL_PAID_SQL}`);
         const [[{ simulatedRevenue }]] = await connection.execute(`SELECT IFNULL(SUM(total_amount), 0) as simulatedRevenue FROM orders WHERE ${PAID_ORDER_SQL} AND ${SIMULATED_ORDER_SQL}`);
+        // Manual payments are real money, so they are inside revenue; they are also
+        // reported on their own so the figure can be read without the gateway ones.
+        const [[{ manualRevenue }]] = await connection.execute(`SELECT IFNULL(SUM(total_amount), 0) as manualRevenue FROM orders WHERE ${REAL_PAID_SQL} AND payment_manual = 1`);
+        const [[{ manualOrders }]] = await connection.execute('SELECT COUNT(*) as manualOrders FROM orders WHERE payment_manual = 1');
         const [[{ orders }]] = await connection.execute('SELECT COUNT(*) as orders FROM orders');
         const [[{ simulatedOrders }]] = await connection.execute(`SELECT COUNT(*) as simulatedOrders FROM orders WHERE ${SIMULATED_ORDER_SQL}`);
         const [[{ designers }]] = await connection.execute('SELECT COUNT(*) as designers FROM users WHERE role = "designer"');
@@ -469,7 +498,7 @@ router.get('/admin/stats', async (req, res) => {
         const [monthlyRev] = await connection.execute(`SELECT DATE_FORMAT(created_at, '%b') as month, SUM(total_amount) as total FROM orders WHERE ${REAL_PAID_SQL} AND created_at >= DATE_SUB(NOW(), INTERVAL 6 MONTH) GROUP BY month ORDER BY MIN(created_at)`);
         const [userDist] = await connection.execute(`SELECT role, COUNT(*) as count FROM users GROUP BY role`);
         const [orderDist] = await connection.execute(`SELECT status, COUNT(*) as count FROM orders GROUP BY status`);
-        res.json({ revenue, simulatedRevenue, orders, simulatedOrders, designers, pending, charts: { monthlyRevenue: monthlyRev, userDistribution: userDist, orderDistribution: orderDist } });
+        res.json({ revenue, simulatedRevenue, manualRevenue, manualOrders, orders, simulatedOrders, designers, pending, charts: { monthlyRevenue: monthlyRev, userDistribution: userDist, orderDistribution: orderDist } });
     } catch (err) {
         console.error('Admin Stats Error:', err);
         res.status(500).json({ error: err.message });
@@ -645,6 +674,71 @@ router.put('/admin/order-items/:id/stage', async (req, res) => {
         res.json({ success: true, stage: stage });
     } catch (err) {
         console.error('Admin stage override error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// Money taken outside a gateway: a bank transfer, cash on delivery, or another
+// arrangement. The admin records the method, a reference and a note; the order keeps
+// who recorded it and when. A pending order becomes confirmed, because it is paid.
+const MANUAL_PAYMENT_METHODS = ['transfer', 'cash_on_delivery', 'other'];
+
+router.put('/admin/orders/:id/manual-payment', async (req, res) => {
+    let connection;
+    try {
+        const orderId = parseInt(req.params.id, 10);
+        const method = String(req.body.method || '').trim();
+        const reference = String(req.body.reference || '').trim().slice(0, 255);
+        const note = String(req.body.note || '').trim().slice(0, 1000);
+        if (!Number.isInteger(orderId)) {
+            return res.status(400).json({ error: 'An order id is required' });
+        }
+        if (!MANUAL_PAYMENT_METHODS.includes(method)) {
+            return res.status(400).json({ error: 'Choose a payment method: transfer, cash on delivery or other' });
+        }
+        connection = await pool.getConnection();
+        const [rows] = await connection.execute('SELECT id, status FROM orders WHERE id = ?', [orderId]);
+        if (rows.length === 0) return res.status(404).json({ error: 'Order not found' });
+        if (rows[0].status === 'cancelled') {
+            return res.status(409).json({ error: 'This order was cancelled' });
+        }
+        const nextStatus = rows[0].status === 'pending' ? 'confirmed' : rows[0].status;
+        await connection.execute(
+            `UPDATE orders SET payment_manual = 1, payment_method = ?, payment_reference = ?,
+             payment_note = ?, payment_recorded_by = ?, payment_recorded_at = NOW(), status = ?
+             WHERE id = ?`,
+            [method, reference || null, note || null, req.user.email, nextStatus, orderId]
+        );
+        res.json({ success: true, method: method, status: nextStatus });
+    } catch (err) {
+        console.error('Manual payment error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// The workshop that makes the piece, and any note about it.
+router.put('/admin/orders/:id/workshop', async (req, res) => {
+    let connection;
+    try {
+        const orderId = parseInt(req.params.id, 10);
+        if (!Number.isInteger(orderId)) {
+            return res.status(400).json({ error: 'An order id is required' });
+        }
+        const name = String(req.body.name || '').trim().slice(0, 255);
+        const note = String(req.body.note || '').trim().slice(0, 1000);
+        connection = await pool.getConnection();
+        const [result] = await connection.execute(
+            'UPDATE orders SET workshop_name = ?, workshop_note = ? WHERE id = ?',
+            [name || null, note || null, orderId]
+        );
+        if (result.affectedRows === 0) return res.status(404).json({ error: 'Order not found' });
+        res.json({ success: true, name: name || null, note: note || null });
+    } catch (err) {
+        console.error('Workshop error:', err);
         res.status(500).json({ error: err.message });
     } finally {
         if (connection) connection.release();
@@ -2573,7 +2667,9 @@ router.get('/orders/designer', requireAuth, async (req, res) => {
 // comes from the session and the item's own designerEmail, so a designer can never
 // touch another designer's item, and the only accepted move is the next stage
 // forward. The admin keeps its own override on the order.
-const PRODUCTION_STAGES = ['accepted', 'in_production', 'ready', 'shipped'];
+// The managed-service stages, in order. The order status the admin owns sits above
+// these: a piece can be in production while the order is still 'processing'.
+const PRODUCTION_STAGES = ['in_production', 'quality_check', 'delivery'];
 
 router.put('/designer/order-items/:id/stage', requireAuth, async (req, res) => {
     let connection;

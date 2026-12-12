@@ -427,7 +427,7 @@ async function renderAIProducts() {
                     <div class="space-y-1 md:space-y-2 px-1">
                         <div class="flex justify-between items-start gap-2">
                             <h3 class="text-xs md:text-sm font-black text-white truncate uppercase tracking-tighter">${p.name}</h3>
-                            <span class="text-primary-cyan text-[10px] md:text-xs font-black">$${p.price}</span>
+                            <span class="text-primary-cyan text-[10px] md:text-xs font-black">${formatPrice(p.price)}</span>
                         </div>
                         <div class="flex items-center gap-2">
                             <div class="w-4 h-4 rounded-full bg-white/5 flex items-center justify-center">
@@ -1001,6 +1001,14 @@ async function processPremiumPayment() {
 }
 
 // --- Toast System ---
+// Prices are in Egyptian pounds. One formatter so the storefront, the studio and the
+// dashboards all print the same thing: "EGP 1,500" with thousands separators.
+function formatPrice(value) {
+    const n = Number(value || 0);
+    const amount = n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    return 'EGP ' + amount;
+}
+
 function showToast(message, type = 'success') {
     let toastContainer = document.getElementById('toast-container');
     if (!toastContainer) {
@@ -1112,7 +1120,7 @@ async function renderFavoritesList() {
             <div class="flex-1 min-w-0">
                 <h4 class="text-xs font-black text-white truncate uppercase tracking-tighter">${p.name}</h4>
                 <p class="text-[8px] font-black text-primary-cyan uppercase tracking-widest">${p.architect}</p>
-                <p class="text-[10px] font-black text-white/50">$${p.price}</p>
+                <p class="text-[10px] font-black text-white/50">${formatPrice(p.price)}</p>
             </div>
             <div class="flex items-center gap-2">
                 <a href="javascript:void(0)" onclick="contactDesigner('${p.designer_id || ''}')" class="w-8 h-8 flex items-center justify-center bg-[#25D366]/10 text-[#25D366] rounded-lg hover:bg-[#25D366] hover:text-white transition-all">
@@ -1223,7 +1231,7 @@ async function renderHomeProducts(filterQuery = "") {
                 <div class="space-y-1 md:space-y-2 px-1">
                     <div class="flex justify-between items-start gap-2">
                         <h3 class="text-xs md:text-sm font-black text-white truncate uppercase tracking-tighter">${p.name}</h3>
-                        <span class="text-primary-cyan text-[10px] md:text-xs font-black">$${p.price}</span>
+                        <span class="text-primary-cyan text-[10px] md:text-xs font-black">${formatPrice(p.price)}</span>
                     </div>
                     <div class="flex items-center justify-between">
                         <div class="flex items-center gap-2">
@@ -1354,7 +1362,7 @@ async function renderDesignerInventory(query = "") {
                                 <h3 id="product-title-${p.id}" class="text-3xl font-black tracking-tighter uppercase text-white group-hover:text-primary-magenta transition-colors">${p.name}</h3>
                                 <p class="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em]">${p.date || (currentLang === 'ar' ? 'تاريخ غير معروف' : 'Neural Date Unknown')}</p>
                             </div>
-                            <span class="text-3xl font-black text-primary-cyan tracking-tighter group-hover:scale-110 transition-transform">$${parseFloat(p.price).toLocaleString()}</span>
+                            <span class="text-3xl font-black text-primary-cyan tracking-tighter group-hover:scale-110 transition-transform">${formatPrice(parseFloat(p.price).toLocaleString())}</span>
                         </div>
 
                         <div id="rename-row-${p.id}" class="hidden items-center gap-3">
@@ -1762,7 +1770,7 @@ async function renderDashboardFavorites() {
                         <h4 class="text-xl font-black text-white uppercase tracking-tighter truncate max-w-[150px]">${p.name}</h4>
                         <p class="text-[10px] font-black text-primary-cyan uppercase tracking-widest">${p.architect}</p>
                     </div>
-                    <span class="text-lg font-black text-white">$${p.price}</span>
+                    <span class="text-lg font-black text-white">${formatPrice(p.price)}</span>
                 </div>
                 <button onclick="toggleFavorite('${p.id}'); renderDashboardFavorites();" class="w-full py-4 glass rounded-2xl text-[10px] font-black uppercase tracking-widest text-primary-magenta hover:bg-primary-magenta/10 border-white/5 transition-all flex items-center justify-center gap-2">
                     <i data-lucide="trash-2" class="w-4 h-4"></i> Remove from Favorites
@@ -1838,7 +1846,7 @@ async function initFinance() {
         
         // Update Stats
         const totalSpent = myTransactions.reduce((sum, t) => sum + parseFloat(t.amount), 0);
-        document.getElementById('finance-total-spent').textContent = `$${totalSpent.toLocaleString()}`;
+        document.getElementById('finance-total-spent').textContent = `${formatPrice(totalSpent.toLocaleString())}`;
         document.getElementById('finance-trans-count').textContent = myTransactions.length;
         
         // Update Tier Display
@@ -1883,7 +1891,7 @@ async function initFinance() {
                             ${t.transaction_type}
                         </span>
                     </td>
-                    <td class="py-6 text-sm font-black text-white">$${t.amount}</td>
+                    <td class="py-6 text-sm font-black text-white">${formatPrice(t.amount)}</td>
                     <td class="py-6">
                         <div class="flex items-center gap-2 text-green-500">
                             <i data-lucide="check-circle" class="w-3 h-3"></i>
@@ -1941,7 +1949,7 @@ async function initAnalytics() {
     const totalSold = mySalesItems.reduce((sum, item) => sum + (item.quantity || 1), 0);
     const successRate = myProducts.length > 0 ? (myProducts.filter(p => p.isSold).length / myProducts.length * 100).toFixed(1) : 0;
 
-    document.getElementById('stat-revenue').textContent = `$${totalRevenue.toLocaleString()}`;
+    document.getElementById('stat-revenue').textContent = `${formatPrice(totalRevenue.toLocaleString())}`;
     document.getElementById('stat-sold').textContent = totalSold;
     document.getElementById('stat-rate').textContent = `${successRate}%`;
 
@@ -2463,7 +2471,7 @@ async function updateCartUI() {
                                 ${item.selected_color ? `<div class="text-[8px] font-black text-primary-magenta uppercase tracking-widest px-2">Color: ${item.selected_color}</div>` : ''}
                             </div>
                         </div>
-                        <p class="text-sm md:text-xl font-black text-white">$${item.price}</p>
+                        <p class="text-sm md:text-xl font-black text-white">${formatPrice(item.price)}</p>
                     </div>
                 </div>
             </div>
@@ -2483,11 +2491,11 @@ async function updateCartUI() {
     const totalEl = document.getElementById('summary-total');
     const checkoutBtn = document.getElementById('checkout-btn');
 
-    if (subtotalEl) subtotalEl.textContent = `$${subtotal.toFixed(2)}`;
-    if (shippingEl) shippingEl.textContent = !orderConfig ? '\u2014' : (shipping === 0 ? 'Free' : `$${shipping.toFixed(2)}`);
-    if (taxEl) taxEl.textContent = `$${tax.toFixed(2)}`;
+    if (subtotalEl) subtotalEl.textContent = `${formatPrice(subtotal.toFixed(2))}`;
+    if (shippingEl) shippingEl.textContent = !orderConfig ? '\u2014' : (shipping === 0 ? 'Free' : `${formatPrice(shipping.toFixed(2))}`);
+    if (taxEl) taxEl.textContent = `${formatPrice(tax.toFixed(2))}`;
     if (taxLabelEl && orderConfig) taxLabelEl.textContent = `Tax (${Math.round(orderConfig.taxRate * 100)}%)`;
-    if (totalEl) totalEl.textContent = `$${total.toFixed(2)}`;
+    if (totalEl) totalEl.textContent = `${formatPrice(total.toFixed(2))}`;
     // No rates, no checkout: the customer is not sent to a total the server may
     // not agree with.
     if (checkoutBtn) checkoutBtn.disabled = cart.length === 0 || !orderConfig;
@@ -2555,7 +2563,7 @@ function renderCheckoutItems() {
                 <h4 class="text-sm font-black text-white truncate uppercase tracking-tighter">${item.name}</h4>
                 <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Qty: ${item.quantity || 1} ${item.selected_size ? `• Size: ${item.selected_size}` : ''}</p>
             </div>
-            <span class="text-sm font-black text-primary-cyan">$${(parseFloat(item.price) * (item.quantity || 1)).toFixed(2)}</span>
+            <span class="text-sm font-black text-primary-cyan">${formatPrice((parseFloat(item.price) * (item.quantity || 1)).toFixed(2))}</span>
         </div>
     `).join('');
 
@@ -2570,11 +2578,11 @@ function renderCheckoutItems() {
     const taxLabelEl = document.getElementById('checkout-tax-label');
     const totalEl = document.getElementById('checkout-total');
 
-    if (subtotalEl) subtotalEl.textContent = `$${subtotal.toFixed(2)}`;
-    if (shippingEl) shippingEl.textContent = !orderConfig ? '\u2014' : `$${shipping.toFixed(2)}`;
-    if (taxEl) taxEl.textContent = `$${tax.toFixed(2)}`;
+    if (subtotalEl) subtotalEl.textContent = `${formatPrice(subtotal.toFixed(2))}`;
+    if (shippingEl) shippingEl.textContent = !orderConfig ? '\u2014' : `${formatPrice(shipping.toFixed(2))}`;
+    if (taxEl) taxEl.textContent = `${formatPrice(tax.toFixed(2))}`;
     if (taxLabelEl && orderConfig) taxLabelEl.textContent = `Tax (${Math.round(orderConfig.taxRate * 100)}%)`;
-    if (totalEl) totalEl.textContent = `$${total.toFixed(2)}`;
+    if (totalEl) totalEl.textContent = `${formatPrice(total.toFixed(2))}`;
 }
 
 async function placeOrder() {
@@ -2788,7 +2796,7 @@ async function renderOrdersList() {
                         </div>
                         <div class="flex flex-col items-end gap-2">
                             <p class="text-gray-500 text-[10px] font-black uppercase tracking-widest mb-1">Total</p>
-                            <p class="text-2xl font-black text-primary-cyan">$${parseFloat(order.total_amount).toFixed(2)}</p>
+                            <p class="text-2xl font-black text-primary-cyan">${formatPrice(parseFloat(order.total_amount).toFixed(2))}</p>
                             <a href="https://wa.me/201040777944?text=Hello, I have a question about my order #${order.order_id}" target="_blank" class="flex items-center gap-2 px-4 py-2 bg-green-500/10 text-green-400 border border-green-500/20 rounded-xl text-[8px] font-black uppercase tracking-widest hover:bg-green-500/20 transition-all">
                                 <i data-lucide="message-circle" class="w-3 h-3"></i>
                                 Contact Support
@@ -2950,7 +2958,7 @@ async function renderOrdersInDashboard() {
                             ${order.status.toUpperCase()}
                         </span>
                         ${Number(order.payment_simulated) === 1 ? `<span class="ml-2 px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/30">${currentLang === 'ar' ? 'دفعة تجريبية' : 'Test payment'}</span>` : ''}
-                        <p class="text-2xl font-black text-white mt-2">$${order.total_amount}</p>
+                        <p class="text-2xl font-black text-white mt-2">${formatPrice(order.total_amount)}</p>
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-3 pt-4 border-t border-white/5">
@@ -2978,20 +2986,18 @@ async function renderOrdersInDashboard() {
 
 // Production stages, in the order a piece moves through them. They sit under the
 // order status the admin owns; the designer only ever moves their own piece.
-const PRODUCTION_STAGES = ['accepted', 'in_production', 'ready', 'shipped'];
+const PRODUCTION_STAGES = ['in_production', 'quality_check', 'delivery'];
 const PRODUCTION_STAGE_LABELS = {
     '': 'Not started',
-    'accepted': 'Accepted',
     'in_production': 'In production',
-    'ready': 'Ready to ship',
-    'shipped': 'Shipped'
+    'quality_check': 'Quality check',
+    'delivery': 'Out for delivery'
 };
 const PRODUCTION_STAGE_LABELS_AR = {
     '': 'لم يبدأ',
-    'accepted': 'تم القبول',
     'in_production': 'قيد التنفيذ',
-    'ready': 'جاهز للشحن',
-    'shipped': 'تم الشحن'
+    'quality_check': 'فحص الجودة',
+    'delivery': 'خارج للتوصيل'
 };
 
 function stageLabel(stage) {
@@ -3099,6 +3105,11 @@ async function renderDesignerOrders() {
                         </span>
                     </div>
                 </div>
+                ${order.workshop_name || order.workshop_note ? `<div class="px-4 py-3 rounded-xl bg-white/5 border border-white/10">
+                    <p class="text-[8px] font-black text-primary-cyan uppercase tracking-widest">Workshop</p>
+                    ${order.workshop_name ? `<p class="text-[11px] font-black text-white uppercase tracking-widest">${escapeHtml(order.workshop_name)}</p>` : ''}
+                    ${order.workshop_note ? `<p class="text-[11px] font-bold text-gray-300 leading-relaxed">${escapeHtml(order.workshop_note)}</p>` : ''}
+                </div>` : ''}
                 ${order.customer_note ? `<div class="px-4 py-3 rounded-xl bg-primary-gold/5 border border-primary-gold/20">
                     <p class="text-[8px] font-black text-primary-gold uppercase tracking-widest">Customer note</p>
                     <p class="text-[11px] font-bold text-gray-200 leading-relaxed">${escapeHtml(order.customer_note)}</p>
@@ -3121,7 +3132,7 @@ async function renderDesignerOrders() {
                                         x${escapeHtml(item.quantity)}${item.selected_size ? ' | ' + escapeHtml(item.selected_size) : ''}${item.selected_color ? ' | ' + escapeHtml(item.selected_color) : ''}
                                     </p>
                                 </div>
-                                <span class="text-[11px] font-black text-primary-cyan">$${(parseFloat(item.price) * (item.quantity || 1)).toFixed(2)}</span>
+                                <span class="text-[11px] font-black text-primary-cyan">${formatPrice((parseFloat(item.price) * (item.quantity || 1)).toFixed(2))}</span>
                             </div>
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <span class="px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest ${stageTone}">${escapeHtml(stageText)}</span>
@@ -3137,7 +3148,7 @@ async function renderDesignerOrders() {
                         <p class="text-[10px] font-bold text-gray-400 truncate">${escapeHtml(order.shipping_address)}</p>
                         <p class="text-[10px] font-bold text-gray-400">${escapeHtml(order.shipping_phone)}</p>
                     </div>
-                    <p class="text-lg font-black text-white">$${parseFloat(order.total_amount).toFixed(2)} <span class="text-[8px] font-black text-gray-500 uppercase tracking-widest">order total</span></p>
+                    <p class="text-lg font-black text-white">${formatPrice(parseFloat(order.total_amount).toFixed(2))} <span class="text-[8px] font-black text-gray-500 uppercase tracking-widest">order total</span></p>
                 </div>
             </div>
         `).join('');

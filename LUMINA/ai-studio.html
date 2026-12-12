@@ -623,7 +623,7 @@
 
             // The price is the designer's to set. It used to be a random number
             // between 100 and 500, which published listings at prices nobody chose.
-            const entered = window.prompt('Price for this design in USD', '');
+            const entered = window.prompt('Price for this design in EGP', '');
             if (entered === null) return;
             const price = Number(entered);
             if (!Number.isFinite(price) || price <= 0) {

@@ -647,7 +647,7 @@
                             <img src="${p.img.startsWith('http') ? p.img : API_BASE.replace('/api', '') + p.img}" class="w-full h-full object-cover group-hover/work:scale-110 transition-transform duration-700">
                             <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover/work:opacity-100 transition-opacity p-4 flex flex-col justify-end">
                                 <p class="text-[8px] font-black text-white uppercase tracking-widest truncate">${p.name}</p>
-                                <p class="text-[10px] font-black text-primary-cyan">$${p.price}</p>
+                                <p class="text-[10px] font-black text-primary-cyan">${formatPrice(p.price)}</p>
                             </div>
                         </div>
                     </a>
@@ -990,7 +990,7 @@
                     
                     // NEW: Load Text Info (moved after gallery update)
                     document.getElementById('product-name').textContent = product.name;
-                    document.getElementById('product-price').textContent = `$${parseFloat(product.price).toFixed(2)}`;
+                    document.getElementById('product-price').textContent = formatPrice(product.price);
                     document.getElementById('product-architect').textContent = product.architect;
 
                     // NEW: Load Designer Data & Card

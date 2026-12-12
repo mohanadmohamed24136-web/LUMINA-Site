@@ -61,7 +61,8 @@
 
     function money(value) {
         var n = Number(value || 0);
-        return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+        // Egyptian pounds, the same shape the storefront prints.
+        return 'EGP ' + n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
     }
 
     function num(value) {
@@ -164,8 +165,9 @@
 
     // Production stages per piece. They sit under the order status, which the admin
     // still owns; this screen can set any of them, the designer can only go forward.
-    var PRODUCTION_STAGES = ['accepted', 'in_production', 'ready', 'shipped'];
-    var STAGE_LABELS = { '': 'Not started', 'accepted': 'Accepted', 'in_production': 'In production', 'ready': 'Ready to ship', 'shipped': 'Shipped' };
+    var PRODUCTION_STAGES = ['in_production', 'quality_check', 'delivery'];
+    var STAGE_LABELS = { '': 'Not started', 'in_production': 'In production', 'quality_check': 'Quality check', 'delivery': 'Out for delivery' };
+    var MANUAL_METHODS = [{ value: 'transfer', label: 'Bank transfer' }, { value: 'cash_on_delivery', label: 'Cash on delivery' }, { value: 'other', label: 'Other' }];
 
     function stageLabel(value) { return STAGE_LABELS[value || ''] || 'Not started'; }
 
@@ -689,6 +691,15 @@
             '<dt>Placed</dt><dd>' + esc(dateTimeLabel(order.created_at)) + '</dd>' +
             '<dt>Payment</dt><dd>' + testPill(order.payment_simulated) + ' <span class="adm-hint">' + esc(order.payment_method || '') + '</span></dd>' +
             '<dt>Status</dt><dd>' + statusPill(order.status) + '</dd>' +
+            (Number(order.payment_manual) === 1
+                ? '<dt>Manual payment</dt><dd>' + esc(manualLabel(order.payment_method)) +
+                  (order.payment_reference ? ' · ref ' + esc(order.payment_reference) : '') +
+                  '<div class="adm-hint">Recorded by ' + esc(order.payment_recorded_by || '—') + (order.payment_recorded_at ? ' on ' + esc(dateTimeLabel(order.payment_recorded_at)) : '') + '</div>' +
+                  (order.payment_note ? '<div class="adm-hint">' + esc(order.payment_note) + '</div>' : '') +
+                  '</dd>'
+                : '') +
+            '<dt>Workshop</dt><dd>' + (order.workshop_name ? esc(order.workshop_name) : '<span class="adm-hint">Not set</span>') +
+            (order.workshop_note ? '<div class="adm-hint">' + esc(order.workshop_note) + '</div>' : '') + '</dd>' +
             (order.customer_note ? '<dt>Customer note</dt><dd>' + esc(order.customer_note) + '</dd>' : '') +
             '</dl>';
         body += '<div class="adm-section-title">Items</div>';
@@ -712,8 +723,86 @@
             sub: esc(order.shipping_name || order.user_email || ''),
             body: body,
             actions: [
+                { label: Number(order.payment_manual) === 1 ? 'Edit payment' : 'Record payment', icon: 'banknote', onClick: function () { openManualPaymentDialog(order); } },
+                { label: 'Workshop', icon: 'box', onClick: function () { openWorkshopDialog(order); } },
                 { label: 'Change status', icon: 'pencil', onClick: function () { openOrderStatusDialog(order); } },
                 { label: 'Cancel order', icon: 'x', kind: 'danger', onClick: function () { confirmCancelOrder(order); } }
+            ]
+        });
+    }
+
+    function manualLabel(value) {
+        var found = MANUAL_METHODS.filter(function (m) { return m.value === value; })[0];
+        return found ? found.label : (value || 'Manual');
+    }
+
+    function openManualPaymentDialog(order) {
+        var body = '<div class="adm-field"><label class="adm-label" for="manual-method">Method</label>' +
+            '<select class="adm-select" id="manual-method">' + MANUAL_METHODS.map(function (m) {
+                return '<option value="' + m.value + '"' + (String(order.payment_method || '') === m.value ? ' selected' : '') + '>' + m.label + '</option>';
+            }).join('') + '</select></div>' +
+            '<div class="adm-field"><label class="adm-label" for="manual-reference">Reference</label>' +
+            '<input class="adm-input" id="manual-reference" placeholder="Transfer reference, receipt number" value="' + esc(order.payment_reference || '') + '"></div>' +
+            '<div class="adm-field"><label class="adm-label" for="manual-note">Note</label>' +
+            '<textarea class="adm-input" id="manual-note" rows="3" placeholder="Anything worth remembering about this payment">' + esc(order.payment_note || '') + '</textarea></div>' +
+            '<p class="adm-hint">This records money taken outside a gateway. The order is marked paid, counts as revenue, and stays separate from test payments.</p>';
+        modal.show({
+            title: 'Record payment · ' + (order.order_id || '#' + order.id),
+            body: body,
+            actions: [
+                { label: 'Cancel', onClick: function () { modal.close(); } },
+                {
+                    label: 'Record payment', kind: 'primary',
+                    onClick: function (btn) {
+                        btn.disabled = true;
+                        request('/admin/orders/' + order.id + '/manual-payment', {
+                            method: 'PUT',
+                            body: {
+                                method: $('#manual-method').value,
+                                reference: $('#manual-reference').value,
+                                note: $('#manual-note').value
+                            }
+                        }).then(function () {
+                            modal.close();
+                            toast('Payment recorded');
+                            return load('orders', true).then(function () { render(state.view); });
+                        }).catch(function (err) {
+                            btn.disabled = false;
+                            toast(err.message || 'Could not record the payment', 'error');
+                        });
+                    }
+                }
+            ]
+        });
+    }
+
+    function openWorkshopDialog(order) {
+        var body = '<div class="adm-field"><label class="adm-label" for="workshop-name">Workshop</label>' +
+            '<input class="adm-input" id="workshop-name" placeholder="Workshop or atelier name" value="' + esc(order.workshop_name || '') + '"></div>' +
+            '<div class="adm-field"><label class="adm-label" for="workshop-note">Note</label>' +
+            '<textarea class="adm-input" id="workshop-note" rows="3" placeholder="Anything the customer and the designer should know">' + esc(order.workshop_note || '') + '</textarea></div>';
+        modal.show({
+            title: 'Workshop · ' + (order.order_id || '#' + order.id),
+            body: body,
+            actions: [
+                { label: 'Cancel', onClick: function () { modal.close(); } },
+                {
+                    label: 'Save workshop', kind: 'primary',
+                    onClick: function (btn) {
+                        btn.disabled = true;
+                        request('/admin/orders/' + order.id + '/workshop', {
+                            method: 'PUT',
+                            body: { name: $('#workshop-name').value, note: $('#workshop-note').value }
+                        }).then(function () {
+                            modal.close();
+                            toast('Workshop saved');
+                            return load('orders', true).then(function () { render(state.view); });
+                        }).catch(function (err) {
+                            btn.disabled = false;
+                            toast(err.message || 'Could not save the workshop', 'error');
+                        });
+                    }
+                }
             ]
         });
     }
