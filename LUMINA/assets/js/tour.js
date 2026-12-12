@@ -206,8 +206,21 @@
         layer.appendChild(card);
         document.body.appendChild(layer);
 
+        var done = false;
+
         function place() {
+            if (done) return;
             var rect = target.getBoundingClientRect();
+            // The control can leave the page while the tour is open (an empty cart hides
+            // the checkout button after its data arrives). Pointing at nothing is worse
+            // than ending, so the step gives way to the next one, or to the end.
+            if (rect.width < 4 || rect.height < 4) {
+                done = true;
+                teardown();
+                if (state.i + 1 < steps.length) { state.i += 1; save(state); draw(state, role); }
+                else finish(state);
+                return;
+            }
             var pad = 8;
             hole.style.left = Math.max(0, rect.left - pad) + 'px';
             hole.style.top = Math.max(0, rect.top - pad) + 'px';
@@ -246,6 +259,7 @@
         window.addEventListener('scroll', onResize, true);
 
         function teardown() {
+            done = true;
             window.removeEventListener('resize', onResize);
             window.removeEventListener('scroll', onResize, true);
             removeLayer();
@@ -257,6 +271,7 @@
         });
 
         document.getElementById('tour-next').addEventListener('click', function () {
+            done = true;
             teardown();
             if (state.i + 1 >= steps.length) { finish(state); return; }
             var clicked = null;
