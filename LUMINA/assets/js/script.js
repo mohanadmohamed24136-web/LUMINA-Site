@@ -2361,7 +2361,7 @@ function updateCartBadge() {
     }
 }
 
-async function addToCart(id, name, price, img, architect, quantity = 1, size = null, color = null) {
+async function addToCart(id, name, price, img, architect, quantity = 1, size = null, color = null, measurementProfileId = null) {
     if (!currentUser) {
         showToast(currentLang === 'ar' ? 'يجب أن تكون مسجلاً أولاً للقيام بهذا الإجراء' : 'You must be registered first for this action', 'error');
         window.location.href = 'login.html';
@@ -2381,7 +2381,8 @@ async function addToCart(id, name, price, img, architect, quantity = 1, size = n
                 architect,
                 quantity: quantity || 1,
                 selected_size: size,
-                selected_color: color
+                selected_color: color,
+                measurement_profile_id: measurementProfileId || null
             })
         });
 
@@ -2611,6 +2612,18 @@ async function placeOrder() {
         return;
     }
 
+    // A made-to-measure line without a sheet cannot be cut, so the checkout stops
+    // here rather than at the server: the customer goes and measures, then comes
+    // back with the cart intact.
+    const needsSheet = (currentCart || []).filter(item => item.product_type === 'made_to_measure' && !item.measurement_profile_id);
+    if (needsSheet.length > 0) {
+        showToast(currentLang === 'ar'
+            ? 'فيه قطعة محتاجة ورقة مقاسات قبل الطلب'
+            : 'One piece needs your measurements before this order can be placed', 'error');
+        window.location.href = 'measure.html';
+        return;
+    }
+
     if (btn) {
         btn.disabled = true;
         btn.innerHTML = `
@@ -2630,7 +2643,10 @@ async function placeOrder() {
             id: item.product_id,
             quantity: item.quantity || 1,
             selected_size: item.selected_size,
-            selected_color: item.selected_color
+            selected_color: item.selected_color,
+            // A made-to-measure line carries the sheet it is cut from; the server
+            // refuses the order when it is missing.
+            measurement_profile_id: item.measurement_profile_id || null
         }))
     };
 

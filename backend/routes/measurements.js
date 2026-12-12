@@ -326,6 +326,27 @@ router.get('/measurements/ready', async (req, res) => {
     });
 });
 
+// Admin only: remove a sheet that should not be there, such as a test row or one
+// a customer asked to have deleted. The snapshots it produced on orders stay, so a
+// garment that was already cut keeps its record.
+router.delete('/admin/measurements/:id', requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const sheetId = parseInt(req.params.id, 10);
+        if (!Number.isInteger(sheetId)) return res.status(400).json({ error: 'Unknown sheet' });
+        const [result] = await connection.execute('DELETE FROM measurement_profiles WHERE id = ?', [sheetId]);
+        if (result.affectedRows === 0) return res.status(404).json({ error: 'Sheet not found' });
+        res.json({ deleted: true, id: sheetId });
+    } catch (err) {
+        console.error('Delete sheet error:', err.message);
+        res.status(500).json({ error: 'Could not delete the sheet' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 // Admin only: what the boot check found, so a failed migration is visible
 // instead of buried in a log line on a host that keeps no log.
 router.get('/admin/measurements/schema', requireAdmin, (req, res) => {

@@ -1133,9 +1133,14 @@
                             // Protocol Check: Verify Size Selection if applicable
                             const hasSizes = product.size_s || product.size_m || product.size_l || product.size_xl || product.size_xxl;
                             if (product.product_type === 'made_to_measure') {
-                                showToast(currentLang === 'ar'
-                                    ? 'القطعة دي محتاجة ورقة مقاسات الأول'
-                                    : 'This piece needs a measurement sheet first', 'error');
+                                if (!window.__luminaSheet) {
+                                    showToast(currentLang === 'ar'
+                                        ? 'القطعة دي محتاجة ورقة مقاسات الأول'
+                                        : 'This piece needs a measurement sheet first', 'error');
+                                    window.location.href = 'measure.html';
+                                    return;
+                                }
+                                addToCart(product.id, product.name, product.price, product.img, product.architect, currentQuantity, null, selectedColor, window.__luminaSheet.id);
                                 return;
                             }
                             if (hasSizes && !selectedSize) {
@@ -1238,11 +1243,37 @@
                             const body = currentLang === 'ar'
                                 ? 'القطعة دي بتتفصل على مقاسك، ومحتاجة ورقة مقاسات قبل ما تتحط في السلة.'
                                 : 'This piece is cut to your measurements, so it needs a measurement sheet before it can go in the cart.';
-                            sizeSection.innerHTML = '<div class="space-y-2">'
+                            const cta = currentLang === 'ar' ? 'سجّل مقاساتك' : 'Take your measurements';
+                            sizeSection.innerHTML = '<div class="space-y-4">'
                                 + '<h3 class="luxury-subtitle">' + title + '</h3>'
                                 + '<p class="text-sm text-gray-400 leading-relaxed">' + body + '</p>'
+                                + '<p class="text-xs font-black uppercase tracking-[0.2em] text-primary-cyan" id="mtm-sheet-status">Checking your measurements...</p>'
+                                + '<a href="measure.html" id="mtm-measure-link" class="inline-block px-6 py-3 rounded-2xl bg-primary-cyan text-black font-black text-xs uppercase tracking-widest">' + cta + '</a>'
                                 + '</div>';
                             sizeSection.classList.remove('hidden');
+
+                            // A sheet already submitted for this garment turns the panel
+                            // into a confirmation and unlocks the buy button.
+                            fetch(API_BASE + '/measurements/me', { credentials: 'include' })
+                                .then(function (res) { return res.ok ? res.json() : null; })
+                                .then(function (data) {
+                                    var sheet = data && (data.sheets || []).filter(function (x) {
+                                        return x.garment_type === 'tshirt' && (x.status === 'submitted' || x.status === 'cleared');
+                                    })[0];
+                                    window.__luminaSheet = sheet || null;
+                                    var status = document.getElementById('mtm-sheet-status');
+                                    var link = document.getElementById('mtm-measure-link');
+                                    if (sheet) {
+                                        if (status) status.textContent = (currentLang === 'ar' ? 'مقاساتك محفوظة' : 'Your measurements are on file') + ' (#" + sheet.id + ")';
+                                        if (link) link.textContent = currentLang === 'ar' ? 'تعديل المقاسات' : 'Update your measurements';
+                                    } else if (status) {
+                                        status.textContent = currentLang === 'ar' ? 'لسه مفيش ورقة مقاسات' : 'No measurement sheet yet';
+                                    }
+                                })
+                                .catch(function () {
+                                    var status = document.getElementById('mtm-sheet-status');
+                                    if (status) status.textContent = currentLang === 'ar' ? 'تعذر التحقق من المقاسات' : 'Could not check your measurements';
+                                });
                         }
                     }
 

@@ -2957,7 +2957,12 @@ router.get('/cart/:email', async (req, res) => {
     try {
         const email = ownerEmail(req);
         connection = await pool.getConnection();
-        const [items] = await connection.execute('SELECT * FROM cart_items WHERE user_email = ?', [email]);
+        // product_type travels with the row so the cart can tell a made-to-measure
+        // line from a stock one without a second request.
+        const [items] = await connection.execute(
+            'SELECT c.*, p.product_type FROM cart_items c LEFT JOIN products p ON p.id = c.product_id WHERE c.user_email = ?',
+            [email]
+        );
         res.json(items);
     } catch (err) {
         console.error('Get Cart Error:', err);

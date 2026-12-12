@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your measurements | LUMINA</title>
+    <meta name="robots" content="noindex, nofollow">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { extend: { colors: { primary: { cyan: "#00F0FF", magenta: "#FF00AA", gold: "#FFD700" }, dark: { bg: "#050505", card: "rgba(20, 20, 20, 0.7)", border: "rgba(255, 255, 255, 0.1)" } } } }
+        };
+    </script>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <style>
+        .msr-step[hidden] { display: none; }
+        .msr-input { width: 100%; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 18px; padding: 22px 24px; font-size: 30px; font-weight: 800; color: #fff; outline: none; }
+        .msr-input:focus { border-color: rgba(0,240,255,0.5); }
+        .msr-card { background: rgba(20,20,20,0.7); border: 1px solid rgba(255,255,255,0.08); border-radius: 24px; }
+    </style>
+</head>
+<body class="dark overflow-x-hidden">
+<div class="bg-mesh"></div>
+<main class="container mx-auto px-4 md:px-8 py-10 md:py-16 max-w-2xl relative z-10">
+    <a href="index.html" class="text-[10px] font-black uppercase tracking-[0.3em] text-gray-500 hover:text-primary-cyan">LUMINA</a>
+    <h1 class="text-3xl md:text-4xl font-black text-white mt-6 mb-2">Your measurements</h1>
+    <p class="text-sm text-gray-400 mb-8" id="msr-subtitle">Six numbers, about five minutes. We check them before anything is cut.</p>
+
+    <div class="flex gap-2 mb-8" id="msr-progress"></div>
+
+    <section class="msr-step" data-step="method">
+        <h2 class="text-xl font-bold text-white mb-1">How do you want to measure?</h2>
+        <p class="text-sm text-gray-500 mb-6">Measuring a T-shirt you already own is the easiest if one fits you well.</p>
+        <button type="button" data-method="garment" class="msr-card w-full text-left p-6 mb-4 hover:border-primary-cyan/50 transition-all">
+            <div class="text-white font-bold mb-1">A T-shirt I own that fits</div>
+            <div class="text-sm text-gray-400">Lay it flat and measure it. No tape on your body, no second person.</div>
+        </button>
+        <button type="button" data-method="tape" class="msr-card w-full text-left p-6 hover:border-primary-cyan/50 transition-all">
+            <div class="text-white font-bold mb-1">Measure myself with a tape</div>
+            <div class="text-sm text-gray-400">Six numbers around the body. Best with someone helping for the shoulder and the sleeve.</div>
+        </button>
+    </section>
+
+    <section class="msr-step" data-step="numbers" hidden>
+        <div class="flex items-center justify-between mb-2">
+            <h2 class="text-xl font-bold text-white" id="msr-field-label">Chest</h2>
+            <span class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500" id="msr-field-count">1 / 6</span>
+        </div>
+        <p class="text-sm text-gray-500 mb-1" id="msr-field-hint"></p>
+        <p class="text-sm text-gray-600 mb-6" dir="rtl" id="msr-field-hint-ar"></p>
+        <input class="msr-input" id="msr-value" type="number" inputmode="decimal" step="0.5" placeholder="cm" autocomplete="off">
+        <p class="text-xs text-gray-600 mt-3" id="msr-field-range"></p>
+        <p class="text-xs text-amber-400 mt-2" id="msr-field-error" hidden></p>
+        <div class="flex gap-3 mt-8">
+            <button type="button" id="msr-back" class="px-6 py-4 rounded-2xl bg-white/5 text-white font-bold text-sm">Back</button>
+            <button type="button" id="msr-next" class="flex-1 px-6 py-4 rounded-2xl bg-primary-cyan text-black font-black text-sm uppercase tracking-widest">Next</button>
+        </div>
+    </section>
+
+    <section class="msr-step" data-step="review" hidden>
+        <h2 class="text-xl font-bold text-white mb-1">Check the numbers</h2>
+        <p class="text-sm text-gray-500 mb-6">This is what the piece is cut from. Change anything that looks wrong.</p>
+        <div id="msr-summary" class="msr-card divide-y divide-white/5 mb-6"></div>
+        <label class="block text-xs font-black uppercase tracking-widest text-gray-500 mb-2">How should it fit?</label>
+        <div class="grid grid-cols-3 gap-2 mb-6" id="msr-fit">
+            <button type="button" data-fit="slim" class="py-3 rounded-xl bg-white/5 text-white text-xs font-bold">Slim</button>
+            <button type="button" data-fit="regular" class="py-3 rounded-xl bg-white/5 text-white text-xs font-bold">Regular</button>
+            <button type="button" data-fit="relaxed" class="py-3 rounded-xl bg-white/5 text-white text-xs font-bold">Relaxed</button>
+        </div>
+        <label class="block text-xs font-black uppercase tracking-widest text-gray-500 mb-2">Your height in cm (optional)</label>
+        <input class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm mb-8" id="msr-height" type="number" inputmode="numeric" placeholder="178" autocomplete="off">
+        <p class="text-xs text-gray-600 mb-6" id="msr-flag-note" hidden></p>
+        <button type="button" id="msr-submit" class="w-full px-6 py-4 rounded-2xl bg-primary-cyan text-black font-black text-sm uppercase tracking-widest">Submit my measurements</button>
+    </section>
+
+    <section class="msr-step" data-step="done" hidden>
+        <h2 class="text-2xl font-black text-white mb-3">Saved.</h2>
+        <p class="text-sm text-gray-400 mb-6" id="msr-done-text">Your measurements are with us. We check every sheet before it goes to the workshop, and we will come back to you within 24 hours if anything needs a second look.</p>
+        <a href="index.html" class="inline-block px-6 py-4 rounded-2xl bg-white/5 text-white font-bold text-sm">Back to the catalogue</a>
+    </section>
+
+    <p class="text-xs text-gray-600 mt-10" id="msr-status"></p>
+</main>
+<script>
+(function () {
+    var API = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+        ? window.location.origin + '/api' : window.location.origin + '/api';
+    var state = { garment: 'tshirt', method: 'tape', fit: 'regular', height: '', values: {}, fields: [], sheetId: null, index: 0 };
+
+    function $(id) { return document.getElementById(id); }
+    function show(step) {
+        document.querySelectorAll('.msr-step').forEach(function (el) { el.hidden = el.getAttribute('data-step') !== step; });
+        var order = ['method', 'numbers', 'review', 'done'];
+        var at = order.indexOf(step);
+        var bar = $('msr-progress');
+        bar.innerHTML = '';
+        order.slice(0, 3).forEach(function (name, i) {
+            var d = document.createElement('div');
+            d.className = 'h-1 flex-1 rounded-full ' + (i <= at ? 'bg-primary-cyan' : 'bg-white/10');
+            bar.appendChild(d);
+        });
+    }
+    function note(text, bad) {
+        var el = $('msr-status');
+        el.textContent = text || '';
+        el.className = 'text-xs mt-10 ' + (bad ? 'text-red-400' : 'text-gray-600');
+    }
+    function api(path, options) {
+        return fetch(API + path, Object.assign({ credentials: 'include', headers: { 'Content-Type': 'application/json' } }, options || {}))
+            .then(function (res) {
+                if (res.status === 401) { window.location.href = 'login.html?return=measure'; throw new Error('Sign in first'); }
+                return res.json().catch(function () { return null; }).then(function (body) {
+                    if (!res.ok) throw new Error((body && body.error) || ('Request failed (' + res.status + ')'));
+                    return body;
+                });
+            });
+    }
+
+    function startMethod(method) {
+        state.method = method;
+        state.index = 0;
+        renderField();
+        show('numbers');
+    }
+
+    function renderField() {
+        var field = state.fields[state.index];
+        $('msr-field-label').textContent = field.label_en;
+        $('msr-field-count').textContent = (state.index + 1) + ' / ' + state.fields.length;
+        $('msr-field-hint').textContent = state.method === 'garment'
+            ? (field.kind === 'circumference'
+                ? 'Lay the T-shirt flat and measure across; we double it. ' + field.hint_en
+                : 'Lay the T-shirt flat and measure straight. ' + field.hint_en)
+            : field.hint_en;
+        $('msr-field-hint-ar').textContent = field.hint_ar;
+        $('msr-field-range').textContent = 'Between ' + field.min + ' and ' + field.max + ' cm';
+        $('msr-field-error').hidden = true;
+        var input = $('msr-value');
+        input.value = state.values[field.key] === undefined ? '' : state.values[field.key];
+        input.focus();
+    }
+
+    function commitField() {
+        var field = state.fields[state.index];
+        var raw = $('msr-value').value;
+        var error = $('msr-field-error');
+        if (raw === '') {
+            delete state.values[field.key];
+            return true;
+        }
+        var value = Number(raw);
+        if (!isFinite(value) || value < field.min || value > field.max) {
+            error.textContent = 'Enter a number between ' + field.min + ' and ' + field.max + ' cm';
+            error.hidden = false;
+            return false;
+        }
+        state.values[field.key] = Math.round(value * 10) / 10;
+        return true;
+    }
+
+    function renderSummary() {
+        var host = $('msr-summary');
+        host.innerHTML = '';
+        state.fields.forEach(function (field, i) {
+            var row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'w-full flex items-center justify-between px-5 py-4 text-left';
+            row.innerHTML = '<span class="text-sm text-gray-300">' + field.label_en + '</span>'
+                + '<span class="text-sm font-black text-white">' + (state.values[field.key] === undefined ? '—' : state.values[field.key] + ' cm') + '</span>';
+            row.addEventListener('click', function () { state.index = i; renderField(); show('numbers'); });
+            host.appendChild(row);
+        });
+        $('msr-height').value = state.height || '';
+        document.querySelectorAll('#msr-fit button').forEach(function (btn) {
+            btn.className = 'py-3 rounded-xl text-xs font-bold ' + (btn.getAttribute('data-fit') === state.fit ? 'bg-primary-cyan text-black' : 'bg-white/5 text-white');
+        });
+    }
+
+    function submit() {
+        var missing = state.fields.filter(function (f) { return state.values[f.key] === undefined; });
+        if (missing.length > 0) {
+            note('Still missing: ' + missing.map(function (f) { return f.label_en; }).join(', '), true);
+            return;
+        }
+        state.height = $('msr-height').value;
+        var payload = { values: state.values, fit_preference: state.fit };
+        var create = state.sheetId
+            ? Promise.resolve()
+            : api('/measurements', { method: 'POST', body: JSON.stringify({ garment_type: state.garment, method: state.method, fit_preference: state.fit, height_cm: state.height || null }) })
+                .then(function (body) { state.sheetId = body.id; });
+        create
+            .then(function () { return api('/measurements/' + state.sheetId, { method: 'PUT', body: JSON.stringify(payload) }); })
+            .then(function () { return api('/measurements/' + state.sheetId + '/submit', { method: 'POST', body: '{}' }); })
+            .then(function () { show('done'); note('Sheet #' + state.sheetId + ' submitted.'); })
+            .catch(function (err) { note(err.message, true); });
+    }
+
+    function boot() {
+        api('/auth/profile')
+            .then(function () { return api('/measurements/fields?garment=tshirt'); })
+            .then(function (data) {
+                state.fields = data.fields;
+                return api('/measurements/me');
+            })
+            .then(function (me) {
+                var sheet = (me.sheets || []).filter(function (s) { return s.garment_type === 'tshirt'; })[0];
+                if (sheet && sheet.status !== 'draft' && sheet.status !== 're_measure') {
+                    show('done');
+                    $('msr-done-text').textContent = 'Your measurements were submitted on '
+                        + new Date(sheet.updated_at).toLocaleDateString() + '. We will come back to you within 24 hours if anything needs a second look.';
+                    note('Sheet #' + sheet.id + ' is ' + sheet.status + '.');
+                    return;
+                }
+                if (sheet) {
+                    state.sheetId = sheet.id;
+                    state.method = sheet.method || 'tape';
+                    state.fit = sheet.fit_preference || 'regular';
+                    state.values = sheet.values || {};
+                    state.height = sheet.height_cm || '';
+                }
+                show('method');
+                note('Signed in as ' + (window.__msrEmail || 'you') + '.');
+            })
+            .catch(function (err) { note(err.message, true); });
+    }
+
+    document.addEventListener('click', function (event) {
+        var method = event.target.closest('[data-method]');
+        if (method) { startMethod(method.getAttribute('data-method')); return; }
+        var fit = event.target.closest('[data-fit]');
+        if (fit) { state.fit = fit.getAttribute('data-fit'); renderSummary(); return; }
+        if (event.target.closest('#msr-next')) {
+            if (!commitField()) return;
+            if (state.index < state.fields.length - 1) { state.index += 1; renderField(); }
+            else { renderSummary(); show('review'); }
+            return;
+        }
+        if (event.target.closest('#msr-back')) {
+            commitField();
+            if (state.index > 0) { state.index -= 1; renderField(); }
+            else { show('method'); }
+            return;
+        }
+        if (event.target.closest('#msr-submit')) { submit(); }
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter') return;
+        if (!$('msr-value').closest('.msr-step').hidden) { event.preventDefault(); $('msr-next').click(); }
+    });
+
+    boot();
+})();
+</script>
+</body>
+</html>
