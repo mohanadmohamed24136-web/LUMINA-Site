@@ -240,8 +240,10 @@
                     state.values = sheet.values || {};
                     state.height = sheet.height_cm || '';
                 }
-                show('method');
-                note('Signed in as ' + (window.__msrEmail || 'you') + '.');
+                // A slow boot must not throw away a form the customer already
+                // started: only show the first step if nothing has been entered.
+                if (state.index === 0 && Object.keys(state.values).length === 0) show('method');
+                note('Signed in. We keep these numbers for your next order.');
             })
             .catch(function (err) { note(err.message, true); });
     }
