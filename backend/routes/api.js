@@ -1894,11 +1894,20 @@ router.post('/products', requireDesigner, uploadMiddleware, async (req, res) => 
         console.log('--- Initializing Asset Upload Protocol V2 ---');
         console.log('Inserting product into database...');
         const [result] = await connection.execute(
-            'INSERT INTO products (name, architect, price, date, img, images, isSold, status, designerEmail, size_s, size_m, size_l, size_xl, size_xxl, quantity, colors, description, product_type, lead_time_days, fit_options, garment_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [finalName, architect, priceNumber, dateStr, primaryImg, imagesJson, 0, 'pending', email, size_s || '', size_m || '', size_l || '', size_xl || '', size_xxl || '', parseInt(quantity) || 1, colors || '', description || '', productType, leadTimeDays, fitOptions, garmentType]
+            'INSERT INTO products (name, architect, price, date, img, images, isSold, status, designerEmail, size_s, size_m, size_l, size_xl, size_xxl, quantity, colors, description, product_type, lead_time_days, fit_options) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [finalName, architect, priceNumber, dateStr, primaryImg, imagesJson, 0, 'pending', email, size_s || '', size_m || '', size_l || '', size_xl || '', size_xxl || '', parseInt(quantity) || 1, colors || '', description || '', productType, leadTimeDays, fitOptions]
         );
         
         console.log(`Product inserted successfully with ID: ${result.insertId}`);
+
+        // The garment travels with the listing when the column is there. Set after
+        // the insert so a deployment that has not run the schema guard yet still
+        // accepts the upload, with the t-shirt default.
+        try {
+            await connection.execute('UPDATE products SET garment_type = ? WHERE id = ?', [garmentType, result.insertId]);
+        } catch (garmentErr) {
+            console.error('Could not store the garment type on product ' + result.insertId + ':', garmentErr.message);
+        }
 
         // 4. Update User Stats
         productsUploadedToday++;
@@ -2419,7 +2428,7 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
             // order for the same piece waits here and then sees isSold/quantity after
             // the first order has taken it, instead of both passing the check.
             const [rows] = await connection.execute(
-                'SELECT id, name, price, architect, designerEmail, status, isSold, quantity, product_type, garment_type FROM products WHERE id = ? FOR UPDATE',
+                'SELECT id, name, price, architect, designerEmail, status, isSold, quantity, product_type FROM products WHERE id = ? FOR UPDATE',
                 [productId]
             );
             if (rows.length === 0) throw badRequest(`Product ${productId} not found`);
@@ -2433,6 +2442,17 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
             const availableQuantity = product.quantity === null ? 1 : Number(product.quantity);
             if (availableQuantity < quantity) {
                 throw badRequest(`"${product.name}" has only ${availableQuantity} left`);
+            }
+            // Which garment this piece is decides which sheet the customer needs.
+            // Read on its own so an order cannot fail in the moment before the
+            // column exists on a fresh deploy: the t-shirt default is what the
+            // sheet rules already assumed for every listing until today.
+            let garmentType = 'tshirt';
+            try {
+                const [garmentRows] = await connection.execute('SELECT garment_type FROM products WHERE id = ?', [productId]);
+                if (garmentRows.length > 0 && garmentRows[0].garment_type) garmentType = garmentRows[0].garment_type;
+            } catch (garmentErr) {
+                console.error('Could not read the product garment type, using the default:', garmentErr.message);
             }
             resolvedItems.push({
                 id: product.id,
@@ -2449,10 +2469,7 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
                 // Whether this piece is cut from a sheet, decided by the listing and
                 // not by the request.
                 product_type: product.product_type || 'stock',
-                // Which garment this piece is, so a trousers sheet cannot be used
-                // to order a shirt. Listings created before the column existed fall
-                // back to the t-shirt default the sheet rules already assume.
-                garment_type: product.garment_type || 'tshirt',
+                garment_type: garmentType,
                 measurement_profile_id: item.measurement_profile_id || null
             });
         }
