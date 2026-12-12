@@ -143,6 +143,13 @@
             return;
         }
 
+        // A section taller than the screen cannot be lit as a spotlight: the dim would
+        // have nowhere to fall. Point at its first piece instead.
+        if (target.getBoundingClientRect().height > window.innerHeight * 0.6) {
+            var inner = target.firstElementChild;
+            if (inner) target = inner;
+        }
+
         removeLayer();
 
         var layer = document.createElement('div');
