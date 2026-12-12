@@ -311,8 +311,8 @@
         // way back into it.
     }
 
-    function start(role) {
-        var state = { role: role, i: 0, active: true };
+    function start(role, email) {
+        var state = { role: role, i: 0, active: true, email: email || '' };
         var first = TOURS[role][0];
         if (first.page !== pageName()) {
             save(state);
@@ -334,17 +334,28 @@
         b.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:400;width:40px;height:40px;border-radius:999px;' +
             'border:1px solid rgba(201,183,156,0.5);background:rgba(20,17,14,0.85);color:#F5F0E8;cursor:pointer;' +
             'font:700 14px/1 \'Plus Jakarta Sans\',sans-serif;';
-        b.addEventListener('click', function () { start(role); });
+        b.addEventListener('click', function () { start(role, currentTourEmail); });
         document.body.appendChild(b);
     }
+
+    var currentTourEmail = '';
 
     function boot() {
         var role = null;
         profile().then(function (user) {
             if (!user || !TOURS[user.role]) return;
             role = user.role;
+            currentTourEmail = user.email || '';
             var state = load();
             var pages = TOURS[role].map(function (s) { return s.page; });
+
+            // The tour's place in the browser belongs to the account that reached it.
+            // Another account on the same browser must not be dragged into it, and a
+            // half-finished tour from a different sign-in is dropped.
+            if (state && state.email && user.email && state.email !== user.email) {
+                clear();
+                state = null;
+            }
 
             if (state && state.active && state.role === role) {
                 var step = TOURS[role][state.i];
@@ -355,7 +366,7 @@
             if (pages.indexOf(pageName()) === -1) return;
             addHelp(role);
             if (!user.guide_seen_at && pageName() === TOURS[role][0].page) {
-                setTimeout(function () { start(role); }, 900);
+                setTimeout(function () { start(role, user.email); }, 900);
             }
         });
     }

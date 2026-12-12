@@ -3255,6 +3255,20 @@ async function sendChatMessage() {
 
 // Called from a product page when the customer picks a designer.
 async function openChatWithDesigner(designerId, designerName) {
+    // A visitor who is not signed in has no conversation to open. Opening the panel
+    // anyway answered "could not load your messages" and "authentication required",
+    // which tells them nothing; ask them to sign in instead.
+    if (!currentUser) {
+        try {
+            const res = await fetch(`${API_BASE}/auth/profile`, { credentials: 'include' });
+            if (res.ok) currentUser = await res.json();
+        } catch (err) { /* falls through to the sign-in prompt */ }
+    }
+    if (!currentUser) {
+        showToast('Sign in to message the designer', 'info');
+        window.location.href = 'login.html';
+        return;
+    }
     ensureChatDom();
     toggleChatPanel(true);
     try {
