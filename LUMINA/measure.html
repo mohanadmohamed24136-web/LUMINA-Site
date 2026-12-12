@@ -71,6 +71,16 @@
         <label class="block text-xs font-black uppercase tracking-widest text-gray-500 mb-2">Your height in cm (optional)</label>
         <input class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm mb-8" id="msr-height" type="number" inputmode="numeric" placeholder="178" autocomplete="off">
         <p class="text-xs text-gray-600 mb-6" id="msr-flag-note" hidden></p>
+        <div class="msr-card p-5 mb-6">
+            <p class="text-white font-bold text-sm mb-1">Check it with a photo (optional)</p>
+            <p class="text-xs text-gray-500 mb-4">Stand a few steps back in good light, whole body in the frame. The photo is read on your phone and never leaves it. It can only check your shoulder width; the tape decides everything else, and it never changes a number you typed without asking.</p>
+            <button type="button" id="msr-photo-start" class="px-5 py-3 rounded-xl bg-white/5 text-white text-[10px] font-black uppercase tracking-widest">Use the camera</button>
+            <div id="msr-photo-stage" hidden>
+                <video id="msr-photo-video" playsinline muted class="w-full rounded-xl mt-4 mb-3 bg-black"></video>
+                <button type="button" id="msr-photo-shot" class="px-5 py-3 rounded-xl bg-primary-cyan text-black text-[10px] font-black uppercase tracking-widest">Take the photo</button>
+            </div>
+            <p class="text-xs text-gray-500 mt-3" id="msr-photo-status"></p>
+        </div>
         <button type="button" id="msr-submit" class="w-full px-6 py-4 rounded-2xl bg-primary-cyan text-black font-black text-sm uppercase tracking-widest">Submit my measurements</button>
     </section>
 
@@ -90,6 +100,7 @@
 
     function $(id) { return document.getElementById(id); }
     function show(step) {
+        if (step !== 'review') stopCamera();
         document.querySelectorAll('.msr-step').forEach(function (el) { el.hidden = el.getAttribute('data-step') !== step; });
         var order = ['method', 'numbers', 'review', 'done'];
         var at = order.indexOf(step);
@@ -227,6 +238,188 @@
             .then(function () { show('done'); note('Sheet #' + state.sheetId + ' submitted.'); })
             .catch(function (err) { note(err.message, true); });
     }
+
+    // --- Optional photo check -------------------------------------------------
+    // Runs entirely on the customer's device: the camera frame is read by a pose
+    // model in the page, and only the suggested shoulder width is sent to us. Every
+    // failure lands on a plain sentence and leaves the tape numbers untouched,
+    // because the tape path is the one that has to work.
+    var camera = { stream: null, landmarker: null, busy: false };
+
+    function photoNote(text, bad) {
+        var el = $('msr-photo-status');
+        el.textContent = text || '';
+        el.className = 'text-xs mt-3 ' + (bad ? 'text-amber-400' : 'text-gray-500');
+    }
+
+    function stopCamera() {
+        if (camera.stream) {
+            camera.stream.getTracks().forEach(function (track) { track.stop(); });
+            camera.stream = null;
+        }
+        var stage = $('msr-photo-stage');
+        if (stage) stage.hidden = true;
+    }
+
+    function startCamera() {
+        photoNote('');
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            photoNote('This browser cannot open the camera. Your tape numbers are all we need.', true);
+            return;
+        }
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } }, audio: false })
+            .then(function (stream) {
+                camera.stream = stream;
+                var video = $('msr-photo-video');
+                video.srcObject = stream;
+                return video.play().catch(function () { return null; });
+            })
+            .then(function () { $('msr-photo-stage').hidden = false; })
+            .catch(function () {
+                stopCamera();
+                photoNote('We could not open the camera. Allow camera access in your browser, or skip this and keep the tape numbers.', true);
+            });
+    }
+
+    // The pose model is fetched only when it is actually used, so a customer who
+    // never opens the camera never downloads it.
+    function loadLandmarker() {
+        if (camera.landmarker) return Promise.resolve(camera.landmarker);
+        var version = '0.10.14';
+        var base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + version;
+        return import(base).then(function (vision) {
+            return vision.FilesetResolver.forVisionTasks(base + '/wasm').then(function (fileset) {
+                return vision.PoseLandmarker.createFromOptions(fileset, {
+                    baseOptions: {
+                        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
+                    },
+                    runningMode: 'IMAGE',
+                    numPoses: 1
+                });
+            });
+        }).then(function (landmarker) {
+            camera.landmarker = landmarker;
+            return landmarker;
+        });
+    }
+
+    // Nose to ankle is about 87% of standing height, which is what turns a photo
+    // measured in pixels into centimetres. It is an approximation, which is why the
+    // result only ever becomes a question about one number.
+    var NOSE_TO_ANKLE_SHARE = 0.87;
+
+    function shoulderEstimate(landmarks, canvasWidth, canvasHeight) {
+        var l = landmarks[11], r = landmarks[12], nose = landmarks[0];
+        var lAnkle = landmarks[27], rAnkle = landmarks[28];
+        if (!l || !r || !nose || !lAnkle || !rAnkle) return null;
+        var seen = [l, r, nose, lAnkle, rAnkle].every(function (p) { return (p.visibility === undefined || p.visibility > 0.5); });
+        if (!seen) return null;
+        var height = Number(state.height);
+        if (!isFinite(height) || height < 120 || height > 220) return { needsHeight: true };
+        var shoulderPx = Math.sqrt(Math.pow((l.x - r.x) * canvasWidth, 2) + Math.pow((l.y - r.y) * canvasHeight, 2));
+        var ankleY = ((lAnkle.y + rAnkle.y) / 2) * canvasHeight;
+        var noseY = nose.y * canvasHeight;
+        var spanPx = Math.abs(ankleY - noseY);
+        if (spanPx < 10 || shoulderPx < 5) return null;
+        var cmPerPx = (height * NOSE_TO_ANKLE_SHARE) / spanPx;
+        return { cm: Math.round(shoulderPx * cmPerPx * 10) / 10 };
+    }
+
+    function ensureSheet() {
+        if (state.sheetId) return Promise.resolve(state.sheetId);
+        return api('/measurements', {
+            method: 'POST',
+            body: JSON.stringify({ garment_type: state.garment, method: state.method, fit_preference: state.fit, height_cm: state.height || null })
+        }).then(function (body) { state.sheetId = body.id; return state.sheetId; });
+    }
+
+    function takePhoto() {
+        if (camera.busy) return;
+        camera.busy = true;
+        photoNote('Reading the photo...');
+        var video = $('msr-photo-video');
+        var canvas = document.createElement('canvas');
+        var width = video.videoWidth || 0;
+        var height = video.videoHeight || 0;
+        if (!width || !height) {
+            camera.busy = false;
+            photoNote('The camera has not started yet. Give it a second and try again.', true);
+            return;
+        }
+        var scale = Math.min(1, 720 / Math.max(width, height));
+        canvas.width = Math.round(width * scale);
+        canvas.height = Math.round(height * scale);
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        loadLandmarker()
+            .then(function (landmarker) { return landmarker.detect(canvas); })
+            .then(function (result) {
+                var pose = result && result.landmarks && result.landmarks[0];
+                if (!pose) {
+                    photoNote('We could not find a person in the photo. Stand further back so your whole body is in the frame, or keep the tape numbers.', true);
+                    return null;
+                }
+                var estimate = shoulderEstimate(pose, canvas.width, canvas.height);
+                if (!estimate) {
+                    photoNote('The photo was not clear enough to read a shoulder. Stand straight on in good light, or keep the tape numbers.', true);
+                    return null;
+                }
+                if (estimate.needsHeight) {
+                    photoNote('Add your height above, then take the photo again, so we can turn the photo into centimetres.', true);
+                    return null;
+                }
+                if (estimate.cm < 30 || estimate.cm > 65) {
+                    photoNote('The photo gave an unlikely shoulder, so we are ignoring it. Your tape numbers stand.', true);
+                    return null;
+                }
+                return ensureSheet().then(function (sheetId) {
+                    return api('/measurements/' + sheetId + '/analyse', {
+                        method: 'POST',
+                        body: JSON.stringify({ estimates: { shoulder: estimate.cm }, model: 'mediapipe-pose-lite' })
+                    }).then(function (body) { askAbout(estimate.cm, body); });
+                });
+            })
+            .catch(function () {
+                photoNote('The photo check is not available right now. Nothing is lost: your tape numbers are all we need.', true);
+            })
+            .then(function () { camera.busy = false; stopCamera(); });
+    }
+
+    // The photo never writes a number. It asks, and the customer decides.
+    function askAbout(estimate, body) {
+        var shoulderField = state.fields.filter(function (f) { return f.key === 'shoulder'; })[0];
+        var mine = shoulderField ? effective(shoulderField) : undefined;
+        var contested = (body && body.questions || []).filter(function (q) { return q.field === 'shoulder'; })[0];
+        if (!contested || mine === undefined) {
+            photoNote('The photo agrees with your numbers. Nothing to change.');
+            return;
+        }
+        var host = $('msr-photo-status');
+        host.textContent = '';
+        host.className = 'text-xs mt-3 text-gray-400';
+        host.appendChild(document.createTextNode('The photo suggests ' + estimate + ' cm at the shoulder. You entered ' + mine + ' cm. Which is right? '));
+        var keep = document.createElement('button');
+        keep.type = 'button';
+        keep.className = 'ml-2 px-3 py-2 rounded-lg bg-white/10 text-white text-[10px] font-black uppercase tracking-widest';
+        keep.textContent = 'Keep mine';
+        keep.addEventListener('click', function () { photoNote('Keeping your tape number.'); });
+        var use = document.createElement('button');
+        use.type = 'button';
+        use.className = 'ml-2 px-3 py-2 rounded-lg bg-primary-cyan text-black text-[10px] font-black uppercase tracking-widest';
+        use.textContent = 'Use ' + estimate + ' cm';
+        use.addEventListener('click', function () {
+            state.values.shoulder = estimate;
+            renderSummary();
+            photoNote('Shoulder changed to ' + estimate + ' cm. Everything else is as you entered it.');
+        });
+        host.appendChild(keep);
+        host.appendChild(use);
+    }
+
+    document.addEventListener('click', function (event) {
+        if (event.target.closest('#msr-photo-start')) { startCamera(); return; }
+        if (event.target.closest('#msr-photo-shot')) { takePhoto(); return; }
+    });
 
     function boot() {
         api('/auth/profile')
