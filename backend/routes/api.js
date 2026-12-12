@@ -269,6 +269,12 @@ async function initializeDatabase() {
                 console.log('Adding resetTokenExpires column...');
                 await connection.execute('ALTER TABLE users ADD COLUMN resetTokenExpires DATETIME');
             }
+            // Set the first time an account dismisses its guide, so the guide is
+            // shown once per account and not once per browser.
+            if (!columnNames.includes('guide_seen_at')) {
+                console.log('Adding guide_seen_at column...');
+                await connection.execute('ALTER TABLE users ADD COLUMN guide_seen_at DATETIME DEFAULT NULL');
+            }
 
             // --- Cart Items Migration ---
             console.log('--- Checking for Missing Columns in Cart Items Table ---');
@@ -1412,6 +1418,22 @@ router.get('/auth/profile', requireAuth, async (req, res) => {
     } catch (err) {
         console.error('Get Profile Error:', err);
         res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// The first-run guide is dismissed once per account. Only the session's own
+// account is touched, and the value is a timestamp, not a client-supplied flag.
+router.post('/auth/guide-seen', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        connection = await pool.getConnection();
+        await connection.execute('UPDATE users SET guide_seen_at = NOW() WHERE id = ? AND guide_seen_at IS NULL', [req.user.id]);
+        res.json({ ok: true });
+    } catch (err) {
+        console.error('Guide Seen Error:', err);
+        res.status(500).json({ error: 'Could not save that' });
     } finally {
         if (connection) connection.release();
     }
