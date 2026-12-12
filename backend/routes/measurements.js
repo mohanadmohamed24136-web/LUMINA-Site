@@ -345,7 +345,7 @@ router.get('/designer/order-items/:id/cutsheet', requireAuth, async (req, res) =
              FROM order_items i
              JOIN orders o ON o.id = i.order_id
              LEFT JOIN measurement_snapshots s ON s.order_item_id = i.id
-             LEFT JOIN measurement_profiles p ON p.id = s.profile_id
+             LEFT JOIN products p ON p.id = i.product_id
              WHERE i.id = ?`,
             [itemId]
         );
@@ -368,9 +368,9 @@ router.get('/designer/order-items/:id/cutsheet', requireAuth, async (req, res) =
             lead_time_days: row.lead_time_days,
             frozen_at: row.approved_at,
             sheet_status: row.sheet_status,
-            deposit_paid: Boolean(Number(row.order_deposit_paid)),
+            deposit_paid: Boolean(Number(row.order_deposit_paid)) || Boolean(Number(row.deposit_paid)),
             deposit_amount: row.deposit_amount,
-            can_cut: row.sheet_status === 'cleared' && Boolean(Number(row.order_deposit_paid))
+            can_cut: row.sheet_status === 'cleared' && (Boolean(Number(row.order_deposit_paid)) || Boolean(Number(row.deposit_paid)))
         });
     } catch (err) {
         console.error('Cut sheet error:', err.message);
