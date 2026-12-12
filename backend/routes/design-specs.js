@@ -151,6 +151,29 @@ function specView(spec, versionRow) {
     };
 }
 
+// Readiness probe for the specification schema: runs the check if this process
+// has not run it yet and reports what each statement did. The messages are the
+// database's own words about this module's tables, which is what a failed boot
+// leaves behind and the only way to read it without platform logs. No rows, no
+// user data, no credentials.
+router.get('/design-specs/ready', async (req, res) => {
+    let report = schemaReport();
+    if (report.state !== 'done') {
+        try {
+            report = await ensureSchemaOnce();
+        } catch (err) {
+            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }] };
+        }
+    }
+    res.status(report.state === 'done' ? 200 : 503).json({
+        ready: report.state === 'done',
+        state: report.state,
+        applied: report.applied,
+        present: report.present,
+        failed: (report.failed || []).map((row) => ({ target: row.target, error: row.error }))
+    });
+});
+
 // Public: the field list the designer form is built from.
 router.get('/design-specs/fields', (req, res) => {
     res.json({ fields: rules.SPEC_FIELDS, complexity: rules.COMPLEXITY, garments: rules.GARMENT_TYPES });
