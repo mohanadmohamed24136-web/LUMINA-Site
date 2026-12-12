@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>How LUMINA works | LUMINA</title>
+    <meta name="description" content="How LUMINA works: choose a piece or bring your own idea, take six measurements, we make it with a designer and a workshop, then it arrives.">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: {
+                            cyan: "#8A6A52",
+                            magenta: "#5B4636",
+                            gold: "#C9B79C",
+                        },
+                        dark: {
+                            bg: "#14110E",
+                            card: "rgba(20, 20, 20, 0.7)",
+                            border: "rgba(255, 255, 255, 0.1)",
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="LUMINA">
+    <meta property="og:title" content="How LUMINA works | LUMINA">
+    <meta property="og:description" content="How LUMINA works: choose a piece or bring your own idea, take six measurements, we make it with a designer and a workshop, then it arrives.">
+    <meta property="og:url" content="https://lumina-site-chi.vercel.app/how-it-works.html">
+    <meta property="og:image" content="https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&q=80&w=1200">
+    <meta property="og:image:alt" content="A rail of clothing in warm neutral tones">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="How LUMINA works | LUMINA">
+    <meta name="twitter:description" content="How LUMINA works: choose a piece or bring your own idea, take six measurements, we make it with a designer and a workshop, then it arrives.">
+    <meta name="twitter:image" content="https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&q=80&w=1200">
+    <link rel="canonical" href="https://lumina-site-chi.vercel.app/how-it-works.html">
+</head>
+<body class="dark overflow-x-hidden">
+    <div class="bg-mesh"></div>
+
+    <!-- Navigation -->
+    <nav class="fixed top-0 left-0 right-0 z-50 glass border-b border-white/5 backdrop-blur-xl">
+        <div class="container mx-auto px-4 md:px-6 h-16 md:h-24 flex items-center justify-between gap-4 md:gap-8">
+            <a href="index.html" class="flex items-center gap-2 md:gap-3 shrink-0">
+                <div class="w-8 h-8 md:w-10 md:h-10 bg-gradient-to-br from-primary-cyan to-primary-magenta rounded-lg md:rounded-xl flex items-center justify-center">
+                    <i data-lucide="sparkles" class="w-4 h-4 md:w-6 md:h-6 text-white"></i>
+                </div>
+                <span class="text-lg md:text-2xl font-black text-white tracking-tighter uppercase block">LUMINA</span>
+            </a>
+            <div class="flex items-center gap-1.5 md:gap-4 shrink-0">
+                <button onclick="toggleTheme()" class="w-9 h-9 md:w-12 md:h-12 flex items-center justify-center rounded-lg md:rounded-2xl bg-white/5 border border-white/10 text-gray-400 hover:text-primary-gold hover:border-primary-gold/30 transition-all group">
+                    <i data-lucide="sun" class="theme-icon w-3.5 h-3.5 md:w-5 md:h-5 group-hover:rotate-90 transition-transform"></i>
+                </button>
+                <a href="index.html" class="w-9 h-9 md:w-12 md:h-12 flex items-center justify-center rounded-lg md:rounded-2xl bg-white/5 border border-white/10 text-gray-400 hover:text-primary-cyan hover:border-primary-cyan/30 transition-all group">
+                    <i data-lucide="home" class="w-3.5 h-3.5 md:w-5 md:h-5 group-hover:scale-110 transition-transform"></i>
+                </a>
+                <a href="cart.html" class="relative w-9 h-9 md:w-12 md:h-12 flex items-center justify-center rounded-lg md:rounded-2xl bg-white/5 border border-white/10 text-gray-400 hover:text-primary-cyan hover:border-primary-cyan/30 transition-all group">
+                    <i data-lucide="shopping-bag" class="w-3.5 h-3.5 md:w-5 md:h-5 group-hover:scale-110 transition-transform"></i>
+                    <span id="cart-badge" class="hidden absolute -top-1 -right-1 bg-primary-cyan text-black text-[8px] font-black w-3.5 h-3.5 flex items-center justify-center rounded-full border-2 border-dark-bg">0</span>
+                </a>
+                <div id="nav-user-area">
+                    <a href="login.html" class="bg-primary-cyan text-black px-3 md:px-8 py-2 md:py-4 rounded-lg md:rounded-2xl font-black text-[8px] md:text-[10px] uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary-cyan/20">
+                        Join
+                    </a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container mx-auto px-4 md:px-6 pt-28 md:pt-44 pb-20">
+        <div class="max-w-4xl">
+            <p class="text-[10px] font-black uppercase tracking-[0.35em] text-primary-cyan">How it works</p>
+            <h1 class="luxury-title text-4xl md:text-6xl mt-6 leading-tight">From your measurements<br>to your door</h1>
+            <p class="text-lg md:text-xl text-gray-400 mt-8 max-w-2xl leading-relaxed">
+                LUMINA is a made-to-measure clothing service. You choose a piece or bring an idea,
+                you send six measurements, and the piece is made for you by a designer and a
+                workshop, checked, and delivered.
+            </p>
+        </div>
+
+        <div class="max-w-4xl mt-16 md:mt-24 divide-y divide-white/10 border-t border-white/10">
+            <section class="py-10 md:py-14 grid grid-cols-1 md:grid-cols-[3rem_1fr] gap-6">
+                <span class="luxury-title text-3xl md:text-4xl text-primary-cyan">1</span>
+                <div>
+                    <h2 class="luxury-title text-2xl md:text-3xl">Choose a piece, or bring your own idea</h2>
+                    <p class="text-gray-400 mt-4 leading-relaxed">
+                        The collection is what independent designers have published. Each piece shows
+                        its price, its designer and whether it comes in sizes or is cut to measure.
+                        If nothing there is what you have in mind, open the studio, describe the piece
+                        and work from a design there. A design you make in the studio can be sent to a
+                        designer to be made.
+                    </p>
+                </div>
+            </section>
+
+            <section class="py-10 md:py-14 grid grid-cols-1 md:grid-cols-[3rem_1fr] gap-6">
+                <span class="luxury-title text-3xl md:text-4xl text-primary-cyan">2</span>
+                <div>
+                    <h2 class="luxury-title text-2xl md:text-3xl">Take your measurements</h2>
+                    <p class="text-gray-400 mt-4 leading-relaxed">
+                        Six numbers, about five minutes. You can measure a T-shirt you already own and
+                        like, which needs no tape on your body and no second person, or measure
+                        yourself with a tape. A made-to-measure piece asks for this before it goes in
+                        the cart. The sheet is checked before anything is cut: if a number looks off
+                        against the others, you are asked about it.
+                    </p>
+                </div>
+            </section>
+
+            <section class="py-10 md:py-14 grid grid-cols-1 md:grid-cols-[3rem_1fr] gap-6">
+                <span class="luxury-title text-3xl md:text-4xl text-primary-cyan">3</span>
+                <div>
+                    <h2 class="luxury-title text-2xl md:text-3xl">We make it, and check it</h2>
+                    <p class="text-gray-400 mt-4 leading-relaxed">
+                        The designer and the workshop cut the piece from your sheet. It moves through
+                        production, then a quality check, then delivery, and your dashboard shows which
+                        stage it is at. You can ask the designer a question about the fit, the fabric or
+                        the timing in the thread attached to your order, and the answer stays with the
+                        order.
+                    </p>
+                </div>
+            </section>
+
+            <section class="py-10 md:py-14 grid grid-cols-1 md:grid-cols-[3rem_1fr] gap-6">
+                <span class="luxury-title text-3xl md:text-4xl text-primary-cyan">4</span>
+                <div>
+                    <h2 class="luxury-title text-2xl md:text-3xl">It arrives</h2>
+                    <p class="text-gray-400 mt-4 leading-relaxed">
+                        The piece is delivered to the address on your order. You pay a deposit when you
+                        order and the balance before it ships; the order history shows both, so you can
+                        see what is left. While the store is in test mode, checkout says plainly that no
+                        money is taken and the order is marked as a test.
+                    </p>
+                </div>
+            </section>
+        </div>
+
+        <div class="max-w-4xl mt-16 grid grid-cols-1 md:grid-cols-2 gap-10">
+            <div class="glass rounded-2xl p-8 border border-white/10">
+                <h3 class="luxury-title text-xl md:text-2xl">Who makes it</h3>
+                <p class="text-gray-400 text-sm mt-3 leading-relaxed">
+                    Independent designers publish the pieces and set their own prices. LUMINA runs the
+                    measurements, the making and the delivery between you and them.
+                </p>
+            </div>
+            <div class="glass rounded-2xl p-8 border border-white/10">
+                <h3 class="luxury-title text-xl md:text-2xl">If something is wrong</h3>
+                <p class="text-gray-400 text-sm mt-3 leading-relaxed">
+                    Write to us and a person answers. The returns page explains what can be sent back,
+                    and the contact page has the address that reaches us.
+                </p>
+            </div>
+        </div>
+
+        <div class="mt-14 flex flex-wrap gap-4">
+            <a href="index.html" class="bg-primary-cyan text-black px-8 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:scale-105 transition-all">Browse the collection</a>
+            <a href="measure.html" class="glass border border-white/10 px-8 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest text-white hover:border-primary-cyan/40 transition-all">Take your measurements</a>
+            <a href="contact.html" class="glass border border-white/10 px-8 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest text-white hover:border-primary-cyan/40 transition-all">Contact LUMINA</a>
+        </div>
+    </main>
+
+    <footer class="border-t border-white/5 pt-16 pb-8 mt-16">
+        <div class="container mx-auto px-4 md:px-6">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-12 md:gap-8 mb-16">
+                <div class="space-y-6 text-left">
+                    <a href="index.html" class="flex items-center gap-3">
+                        <div class="w-10 h-10 bg-gradient-to-br from-primary-cyan to-primary-magenta rounded-xl flex items-center justify-center">
+                            <i data-lucide="sparkles" class="w-6 h-6 text-white"></i>
+                        </div>
+                        <span class="text-2xl font-black text-white tracking-tighter uppercase block">LUMINA</span>
+                    </a>
+                    <p class="text-gray-500 text-[10px] font-black uppercase tracking-widest leading-relaxed">
+                        Clothing designed and made by independent designers. LUMINA is where the two of you meet.
+                    </p>
+                </div>
+                <div class="space-y-8 text-left">
+                    <h4 class="text-[10px] font-black uppercase tracking-[0.3em] text-white">Explore Ecosystem</h4>
+                    <ul class="space-y-4">
+                        <li><a href="ai-studio.html" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">AI Creative Studio</a></li>
+                        <li><a href="how-it-works.html" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">How it works</a></li>
+                        <li><a href="index.html#designer-products-grid" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">Elite Designers</a></li>
+                        <li><a href="designer-portal.html" class="text-sm font-bold text-gray-500 hover:text-primary-magenta transition-colors">Designer Portal</a></li>
+                        <li><a href="contact.html" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">Contact LUMINA</a></li>
+                    </ul>
+                </div>
+                <div class="space-y-8 text-left">
+                    <h4 class="text-[10px] font-black uppercase tracking-[0.3em] text-white">Direct Collaboration</h4>
+                    <ul class="space-y-4">
+                        <li class="group">
+                            <a href="mailto:mohanad.mohamed.24136@gmail.com" class="flex items-center gap-3 text-[11px] font-bold text-gray-500 hover:text-primary-cyan transition-all">
+                                <div class="w-8 h-8 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center group-hover:border-primary-cyan/30 transition-all">
+                                    <i data-lucide="mail" class="w-3.5 h-3.5 text-primary-cyan"></i>
+                                </div>
+                                <span class="truncate">mohanad.mohamed.24136@gmail.com</span>
+                            </a>
+                        </li>
+                        <li class="group">
+                            <a href="https://wa.me/201040777944" target="_blank" class="flex items-center gap-3 text-[11px] font-bold text-gray-500 hover:text-primary-magenta transition-all">
+                                <div class="w-8 h-8 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center group-hover:border-primary-magenta/30 transition-all">
+                                    <i data-lucide="phone" class="w-3.5 h-3.5 text-primary-magenta"></i>
+                                </div>
+                                <span>+20 104 077 7944</span>
+                            </a>
+                        </li>
+                        <li class="group">
+                            <a href="logistics.html" class="flex items-center gap-3 text-[11px] font-bold text-gray-500 hover:text-primary-gold transition-all">
+                                <div class="w-8 h-8 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center group-hover:border-primary-gold/30 transition-all">
+                                    <i data-lucide="package" class="w-3.5 h-3.5 text-primary-gold"></i>
+                                </div>
+                                <span>Shipping & Delivery</span>
+                            </a>
+                        </li>
+                        <li class="group">
+                            <a href="returns.html" class="flex items-center gap-3 text-[11px] font-bold text-gray-500 hover:text-white transition-all">
+                                <div class="w-8 h-8 rounded-lg bg-white/5 border border-white/5 flex items-center justify-center group-hover:border-white/20 transition-all">
+                                    <i data-lucide="ruler" class="w-3.5 h-3.5 text-gray-400"></i>
+                                </div>
+                                <span>Returns &amp; Sizing</span>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+                <div class="space-y-8 text-left">
+                    <h4 class="text-[10px] font-black uppercase tracking-[0.3em] text-white">Newsletter</h4>
+                    <p class="text-gray-500 text-[10px] font-black uppercase tracking-widest leading-relaxed">Subscribe for exclusive collection drops.</p>
+                    <div class="relative group/mail">
+                        <input type="email" placeholder="EMAIL ADDRESS"
+                            class="w-full bg-white/5 border border-white/5 rounded-2xl py-4 px-6 text-[10px] font-black uppercase tracking-widest placeholder:text-white/10 focus:bg-white/10 outline-none transition-all">
+                        <button class="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 bg-white text-black rounded-xl flex items-center justify-center hover:bg-primary-cyan transition-colors">
+                            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="pt-12 border-t border-white/5 flex flex-col md:flex-row justify-between items-center gap-8">
+                <p class="text-gray-600 text-[10px] font-black uppercase tracking-[0.3em]">
+                    &copy; 2026 LUMINA. FUTURE OF FASHION. ALL RIGHTS RESERVED.
+                </p>
+                <div class="flex flex-wrap justify-center gap-6 md:gap-10 text-[10px] font-black uppercase tracking-widest text-gray-600">
+                    <a href="contact.html" class="hover:text-white transition-colors">Contact</a>
+                    <a href="privacy.html" class="hover:text-white transition-colors">Privacy Protocol</a>
+                    <a href="terms.html" class="hover:text-white transition-colors">Terms of Service</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script src="assets/js/script.js"></script>
+    <script>
+        if (window.lucide) { lucide.createIcons(); }
+    </script>
+</body>
+</html>
