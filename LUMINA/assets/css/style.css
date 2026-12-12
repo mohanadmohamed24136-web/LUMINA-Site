@@ -454,6 +454,18 @@ body.light .glass {
     box-shadow: 0 15px 35px -5px rgba(0, 0, 0, 0.05);
 }
 
+/* A section that opens on a photograph keeps light text in both modes. The picture is
+   the surface there, not the page background, so ink text would sink into it. */
+body.light .photo-hero .text-white,
+body.light .photo-hero h1,
+body.light .photo-hero h2,
+body.light .photo-hero .luxury-title,
+body.light .photo-hero .luxury-subtitle,
+body.light .photo-hero p,
+body.light .photo-hero span {
+    color: #F5F0E8 !important;
+}
+
 /* --- Restrained light mode ---
    The pages are written dark-first with utility classes, so light mode is finished
    here in one place rather than page by page: surfaces, hairlines, muted text and

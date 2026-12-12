@@ -3,21 +3,23 @@
    public site's stylesheet and this one can never fight over a selector. */
 
 :root {
-    --bg: #08090b;
-    --panel: #0e1013;
-    --panel-2: #121519;
-    --panel-3: #171b20;
-    --line: #1e2329;
-    --line-soft: #171b20;
-    --text: #e7eaee;
-    --muted: #8a939e;
-    --dim: #5c646e;
-    --cyan: #00e5ff;
-    --magenta: #ff3dae;
-    --gold: #ffd166;
-    --green: #3ddc97;
-    --amber: #ffb020;
-    --red: #ff5c5c;
+    /* The console wears the label's colours: warm ink panels, sand text, clay for the
+       action colour. Green, amber and red stay, muted to match. */
+    --bg: #14110E;
+    --panel: #1A1612;
+    --panel-2: #201B16;
+    --panel-3: #272119;
+    --line: #322B23;
+    --line-soft: #272119;
+    --text: #F2ECE2;
+    --muted: #A79C8E;
+    --dim: #7C7367;
+    --cyan: #B08968;
+    --magenta: #8A6A52;
+    --gold: #C9B79C;
+    --green: #8A9B6E;
+    --amber: #C9924A;
+    --red: #B5564A;
     --radius: 10px;
     --sidebar: 236px;
     --topbar: 60px;
@@ -43,7 +45,7 @@
 .adm-body button { font: inherit; color: inherit; cursor: pointer; }
 .adm-body h1, .adm-body h2, .adm-body h3, .adm-body h4, .adm-body p { margin: 0; }
 .adm-body table { border-collapse: collapse; width: 100%; }
-.adm-body ::selection { background: rgba(0, 229, 255, 0.25); }
+.adm-body ::selection { background: rgba(176, 137, 104, 0.35); }
 .adm-body svg { width: 15px; height: 15px; flex: none; }
 
 /* ---------- shell ---------- */
@@ -100,7 +102,7 @@
     transition: background 120ms ease, color 120ms ease;
 }
 .adm-nav-item:hover { background: var(--panel-2); color: var(--text); }
-.adm-nav-item.is-active { background: rgba(0, 229, 255, 0.08); color: var(--cyan); border-color: rgba(0, 229, 255, 0.18); }
+.adm-nav-item.is-active { background: rgba(176, 137, 104, 0.10); color: var(--cyan); border-color: rgba(176, 137, 104, 0.22); }
 .adm-nav-item svg { width: 16px; height: 16px; flex: 0 0 16px; opacity: 0.9; }
 .adm-nav-count {
     margin-left: auto;
@@ -109,7 +111,7 @@
     border-radius: 20px; padding: 1px 7px;
     font-variant-numeric: tabular-nums;
 }
-.adm-nav-item.is-active .adm-nav-count { background: rgba(0, 229, 255, 0.15); color: var(--cyan); }
+.adm-nav-item.is-active .adm-nav-count { background: rgba(176, 137, 104, 0.18); color: var(--cyan); }
 
 .adm-sidebar-foot { border-top: 1px solid var(--line-soft); padding: 12px; }
 .adm-me { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -179,7 +181,7 @@
     transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 .adm-input::placeholder { color: var(--dim); }
-.adm-input:focus, .adm-select:focus { border-color: rgba(0, 229, 255, 0.5); box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.08); }
+.adm-input:focus, .adm-select:focus { border-color: rgba(176, 137, 104, 0.6); box-shadow: 0 0 0 3px rgba(176, 137, 104, 0.10); }
 .adm-select { appearance: none; padding-right: 28px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a939e' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 9px center; }
 .adm-search { position: relative; flex: 1; min-width: 180px; max-width: 340px; }
 .adm-search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--dim); }
@@ -246,12 +248,12 @@
 .adm-pill--none::before { display: none; }
 .adm-pill--pending { color: var(--amber); background: rgba(255, 176, 32, 0.1); border-color: rgba(255, 176, 32, 0.22); }
 .adm-pill--processing { color: #8ab4ff; background: rgba(138, 180, 255, 0.1); border-color: rgba(138, 180, 255, 0.22); }
-.adm-pill--confirmed { color: var(--cyan); background: rgba(0, 229, 255, 0.1); border-color: rgba(0, 229, 255, 0.22); }
+.adm-pill--confirmed { color: var(--cyan); background: rgba(176, 137, 104, 0.12); border-color: rgba(176, 137, 104, 0.26); }
 .adm-pill--shipped { color: #b48cff; background: rgba(180, 140, 255, 0.1); border-color: rgba(180, 140, 255, 0.22); }
 .adm-pill--delivered { color: var(--green); background: rgba(61, 220, 151, 0.1); border-color: rgba(61, 220, 151, 0.22); }
 .adm-pill--cancelled, .adm-pill--rejected { color: var(--red); background: rgba(255, 92, 92, 0.1); border-color: rgba(255, 92, 92, 0.22); }
 .adm-pill--approved { color: var(--green); background: rgba(61, 220, 151, 0.1); border-color: rgba(61, 220, 151, 0.22); }
-.adm-pill--test { color: var(--gold); background: rgba(255, 209, 102, 0.1); border-color: rgba(255, 209, 102, 0.25); }
+.adm-pill--test { color: var(--gold); background: rgba(201, 183, 156, 0.1); border-color: rgba(201, 183, 156, 0.25); }
 .adm-pill--neutral { color: var(--muted); background: var(--panel-3); border-color: var(--line); }
 .adm-pill--danger { color: var(--red); background: rgba(255, 92, 92, 0.1); border-color: rgba(255, 92, 92, 0.22); }
 .adm-tag { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
@@ -280,9 +282,9 @@
 /* ---------- chart ---------- */
 .adm-chart { padding: 8px 4px 0; }
 .adm-chart > svg { display: block; width: 100%; height: auto; overflow: visible; }
-.adm-chart-bar { fill: rgba(0, 229, 255, 0.55); transition: fill 120ms ease; }
+.adm-chart-bar { fill: rgba(176, 137, 104, 0.55); transition: fill 120ms ease; }
 .adm-chart-bar:hover { fill: var(--cyan); }
-.adm-chart-bar--sim { fill: rgba(255, 209, 102, 0.35); }
+.adm-chart-bar--sim { fill: rgba(201, 183, 156, 0.3); }
 .adm-chart-grid { stroke: var(--line-soft); stroke-width: 1; }
 .adm-chart-label { fill: var(--dim); font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .adm-chart-value { fill: var(--muted); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -362,7 +364,7 @@
 @keyframes adm-toast-in { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* ---------- misc ---------- */
-.adm-note { display: flex; gap: 9px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: rgba(255, 209, 102, 0.06); border: 1px solid rgba(255, 209, 102, 0.18); color: #ffe1a3; font-size: 12px; }
+.adm-note { display: flex; gap: 9px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: rgba(201, 183, 156, 0.06); border: 1px solid rgba(201, 183, 156, 0.18); color: #ffe1a3; font-size: 12px; }
 .adm-note svg { width: 14px; height: 14px; flex: 0 0 14px; margin-top: 1px; }
 .adm-hint { font-size: 11.5px; color: var(--dim); }
 .adm-kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); }
