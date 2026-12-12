@@ -1588,7 +1588,7 @@
             if (target) openDesignerThread(target.getAttribute('data-message-designer'), target.getAttribute('data-name'));
         });
         document.addEventListener('click', function (event) {
-            var target = event.target.closest('[data-view], [data-goto], [data-page], [data-order], [data-rename], [data-product-status], [data-delete-product], [data-designer], [data-delete-user], [data-verify-user], [data-delete-feedback], [data-action], [data-retry]');
+            var target = event.target.closest('[data-view], [data-goto], [data-page], [data-order], [data-rename], [data-product-status], [data-delete-product], [data-designer], [data-delete-user], [data-verify-user], [data-delete-feedback], [data-action], [data-retry], [data-sheet-clear], [data-sheet-flag], [data-sheet-hold], [data-sheet-delete]');
             if (!target) return;
 
             if (target.hasAttribute('data-view')) { navigate(target.getAttribute('data-view')); return; }
