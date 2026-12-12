@@ -2338,7 +2338,7 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
             // order for the same piece waits here and then sees isSold/quantity after
             // the first order has taken it, instead of both passing the check.
             const [rows] = await connection.execute(
-                'SELECT id, name, price, architect, designerEmail, status, isSold, quantity FROM products WHERE id = ? FOR UPDATE',
+                'SELECT id, name, price, architect, designerEmail, status, isSold, quantity, product_type FROM products WHERE id = ? FOR UPDATE',
                 [productId]
             );
             if (rows.length === 0) throw badRequest(`Product ${productId} not found`);
