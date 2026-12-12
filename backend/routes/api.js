@@ -775,9 +775,49 @@ router.put('/admin/orders/:id/manual-payment', async (req, res) => {
              WHERE id = ?`,
             [method, reference || null, note || null, req.user.email, nextStatus, orderId]
         );
+        // On a made-to-measure order the money collected at this point is the
+        // deposit, and the cutting table reads that flag. Recorded here so the two
+        // cannot disagree.
+        const [[orderRow]] = await connection.execute('SELECT deposit_amount, deposit_paid FROM orders WHERE id = ?', [orderId]);
+        if (orderRow && Number(orderRow.deposit_amount) > 0 && !Number(orderRow.deposit_paid)) {
+            await connection.execute('UPDATE orders SET deposit_paid = 1, deposit_paid_at = NOW() WHERE id = ?', [orderId]);
+            await connection.execute('UPDATE order_items SET deposit_paid = 1 WHERE order_id = ?', [orderId]);
+        }
         res.json({ success: true, method: method, status: nextStatus });
     } catch (err) {
         console.error('Manual payment error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// Whether a listing is a stock piece or cut to measure, and its lead time. The
+// designer sets it when uploading; this is how a piece already on the site is
+// switched without SQL, and how a test listing is made and removed.
+router.put('/admin/products/:id/type', async (req, res) => {
+    let connection;
+    try {
+        const productId = parseInt(req.params.id, 10);
+        if (!Number.isInteger(productId)) return res.status(400).json({ error: 'A product id is required' });
+        const productType = String(req.body.product_type || '') === 'made_to_measure' ? 'made_to_measure' : 'stock';
+        let leadTimeDays = null;
+        if (productType === 'made_to_measure') {
+            leadTimeDays = parseInt(req.body.lead_time_days, 10);
+            if (!Number.isInteger(leadTimeDays) || leadTimeDays < 1 || leadTimeDays > 120) {
+                return res.status(400).json({ error: 'A made-to-measure piece needs a lead time between 1 and 120 days' });
+            }
+        }
+        const fitOptions = String(req.body.fit_options || '').trim().slice(0, 120) || 'slim,regular,relaxed';
+        connection = await pool.getConnection();
+        const [result] = await connection.execute(
+            'UPDATE products SET product_type = ?, lead_time_days = ?, fit_options = ? WHERE id = ?',
+            [productType, leadTimeDays, fitOptions, productId]
+        );
+        if (result.affectedRows === 0) return res.status(404).json({ error: 'Product not found' });
+        res.json({ success: true, product_type: productType, lead_time_days: leadTimeDays, fit_options: fitOptions });
+    } catch (err) {
+        console.error('Admin product type error:', err);
         res.status(500).json({ error: err.message });
     } finally {
         if (connection) connection.release();
@@ -1790,8 +1830,8 @@ router.post('/products', requireDesigner, uploadMiddleware, async (req, res) => 
         console.log('--- Initializing Asset Upload Protocol V2 ---');
         console.log('Inserting product into database...');
         const [result] = await connection.execute(
-            'INSERT INTO products (name, architect, price, date, img, images, isSold, status, designerEmail, size_s, size_m, size_l, size_xl, size_xxl, quantity, colors, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [finalName, architect, priceNumber, dateStr, primaryImg, imagesJson, 0, 'pending', email, size_s || '', size_m || '', size_l || '', size_xl || '', size_xxl || '', parseInt(quantity) || 1, colors || '', description || '']
+            'INSERT INTO products (name, architect, price, date, img, images, isSold, status, designerEmail, size_s, size_m, size_l, size_xl, size_xxl, quantity, colors, description, product_type, lead_time_days, fit_options) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [finalName, architect, priceNumber, dateStr, primaryImg, imagesJson, 0, 'pending', email, size_s || '', size_m || '', size_l || '', size_xl || '', size_xxl || '', parseInt(quantity) || 1, colors || '', description || '', productType, leadTimeDays, fitOptions]
         );
         
         console.log(`Product inserted successfully with ID: ${result.insertId}`);

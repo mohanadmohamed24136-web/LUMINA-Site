@@ -326,6 +326,93 @@ router.get('/measurements/ready', async (req, res) => {
     });
 });
 
+// Admin only: the review queue. Exception first: sheets the estimator flagged, then
+// sheets with no estimates at all, then everything else, oldest first inside each.
+router.get('/admin/measurements', requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const wanted = req.query.status ? String(req.query.status) : 'submitted';
+        const [rows] = await connection.execute(
+            `SELECT p.*, u.username
+             FROM measurement_profiles p
+             LEFT JOIN users u ON u.email = p.user_email
+             WHERE p.status = ?
+             ORDER BY p.updated_at ASC
+             LIMIT 200`,
+            [wanted]
+        );
+        const queue = rows.map((row) => {
+            const profile = publicProfile(row);
+            const flags = profile.flags || {};
+            const questions = Array.isArray(flags.questions) ? flags.questions : [];
+            const contested = Array.isArray(flags.contested) ? flags.contested : [];
+            return Object.assign(profile, {
+                username: row.username || null,
+                user_email: row.user_email,
+                questions: questions,
+                contested: contested,
+                hasEstimates: Boolean(profile.estimates),
+                risk: questions.length > 0 ? 'flagged' : (profile.estimates ? 'quiet' : 'no-photos'),
+                waiting_minutes: Math.round((Date.now() - new Date(row.created_at).getTime()) / 60000)
+            });
+        });
+        const order = { flagged: 0, 'no-photos': 1, quiet: 2 };
+        queue.sort((a, b) => (order[a.risk] - order[b.risk]) || (b.waiting_minutes - a.waiting_minutes));
+        res.json({ count: queue.length, sheets: queue });
+    } catch (err) {
+        console.error('Review queue error:', err.message);
+        res.status(500).json({ error: 'Could not read the queue' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// Admin only: clear, flag or hold a sheet. Clearing is what unlocks the cutting
+// table for every order item cut from this sheet.
+router.put('/admin/measurements/:id/review', requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const sheetId = parseInt(req.params.id, 10);
+        if (!Number.isInteger(sheetId)) return res.status(400).json({ error: 'Unknown sheet' });
+        const decision = String(req.body.decision || '');
+        const note = String(req.body.note || '').trim().slice(0, 1000);
+        if (!['clear', 'flag', 'hold', 're_measure'].includes(decision)) {
+            return res.status(400).json({ error: 'Choose clear, flag, hold or re_measure' });
+        }
+        if (decision !== 'clear' && !note) {
+            return res.status(400).json({ error: 'Say what is wrong: the note is what the customer is asked about' });
+        }
+
+        const [rows] = await connection.execute('SELECT id, status FROM measurement_profiles WHERE id = ?', [sheetId]);
+        if (rows.length === 0) return res.status(404).json({ error: 'Sheet not found' });
+
+        const nextStatus = decision === 'clear' ? 'cleared' : (decision === 're_measure' ? 're_measure' : 'flagged');
+        await connection.execute(
+            'UPDATE measurement_profiles SET status = ?, reviewer_email = ?, review_note = ?, reviewed_at = NOW() WHERE id = ?',
+            [nextStatus, req.user.email, note || null, sheetId]
+        );
+
+        // The order items cut from this sheet follow the decision: cleared lets them
+        // into production, anything else holds them where they are.
+        const itemStatus = decision === 'clear' ? 'cleared' : 'held';
+        await connection.execute(
+            `UPDATE order_items SET sheet_status = ?
+             WHERE id IN (SELECT order_item_id FROM measurement_snapshots WHERE profile_id = ?)`,
+            [itemStatus, sheetId]
+        );
+        res.json({ success: true, id: sheetId, status: nextStatus, items: itemStatus });
+    } catch (err) {
+        console.error('Review error:', err.message);
+        res.status(500).json({ error: 'Could not save the review' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 // Admin only: remove a sheet that should not be there, such as a test row or one
 // a customer asked to have deleted. The snapshots it produced on orders stay, so a
 // garment that was already cut keeps its record.
