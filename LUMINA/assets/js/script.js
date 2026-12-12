@@ -255,121 +255,39 @@ async function initApp() {
     if (window.lucide) lucide.createIcons();
 }
 
+// Treat profile and listing media as URLs, never as markup.
+function designerMediaUrl(value) {
+    if (typeof value !== 'string' || !value.trim()) return '';
+    try {
+        const url = new URL(value, API_BASE.replace(/\/api\/?$/, '') + '/');
+        if (url.protocol === 'https:' || (url.protocol === 'http:' && url.origin === location.origin)) return url.href;
+    } catch (err) { /* no image */ }
+    return '';
+}
+
 async function renderDesignerSpotlight() {
     const grid = document.getElementById('designer-spotlight-grid');
     if (!grid) return;
-
     try {
         const response = await fetch(`${API_BASE}/designers`);
-        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-        
-        const designers = await response.json();
-
-        if (designers.length === 0) {
-            // Try fallback if no designers returned from primary endpoint
-            return renderDesignerSpotlightFallback(grid);
-        }
-
-        renderDesignerSpotlightGrid(grid, designers);
-        
-    } catch (err) {
-        console.error('Designer Spotlight Error:', err);
-        renderDesignerSpotlightFallback(grid);
-    }
-}
-
-async function renderDesignerSpotlightFallback(grid) {
-    try {
-        const [productsRes, designersRes] = await Promise.all([
-            fetch(`${API_BASE}/products`),
-            fetch(`${API_BASE}/designers`).catch(() => null)
-        ]);
-
-        const products = await productsRes.json();
-        let designersData = [];
-        if (designersRes && designersRes.ok) {
-            designersData = await designersRes.json();
-        }
-
-        if (!products || products.length === 0) {
-            grid.innerHTML = '<p class="col-span-full text-center text-gray-500 text-[10px] font-black uppercase tracking-widest py-20">No designers available yet.</p>';
+        if (!response.ok) throw new Error('Designer list unavailable');
+        const designers = (await response.json()).filter(d => Number(d.asset_count) > 0 && d.id && d.username);
+        if (!designers.length) {
+            grid.textContent = 'No designers have published pieces yet.';
             return;
         }
-
-        // Extract unique designers from products
-        const designerMap = new Map();
-        products.forEach(p => {
-            if (p.architect && !designerMap.has(p.architect)) {
-                // Try to find designer info in designersData
-                const info = designersData.find(d => d.username === p.architect || d.name === p.architect);
-                
-                designerMap.set(p.architect, {
-                    username: p.architect,
-                    asset_count: products.filter(pr => pr.architect === p.architect).length,
-                    bio: info ? info.bio : 'Designer',
-                    id: info ? info.id : (p.designer_id || null),
-                    photo: info ? info.photo : null,
-                    rating: info && info.rating ? info.rating : '—'
-                });
-            }
-        });
-
-        const designers = Array.from(designerMap.values()).slice(0, 4);
-        renderDesignerSpotlightGrid(grid, designers);
-    } catch (e) {
-        console.error('Fallback Error:', e);
-        grid.innerHTML = '<p class="col-span-full text-center text-red-500 text-[10px] font-black uppercase tracking-widest py-20">Could not load the data.</p>';
-    }
-}
-
-function renderDesignerSpotlightGrid(grid, designers) {
-    const colors = ['primary-gold', 'primary-cyan', 'primary-magenta', 'white'];
-    const baseUrl = API_BASE.replace('/api', '');
-
-    grid.innerHTML = designers.map((d, i) => {
-        const color = colors[i % colors.length];
-        const photo = d.photo ? (d.photo.startsWith('http') ? d.photo : baseUrl + d.photo + '?t=' + Date.now()) : `https://i.pravatar.cc/200?u=${encodeURIComponent(d.username || d.id || '')}`;
-        
-        return `
-        <div onclick="openDesignerProfileFromHome('${d.id || ''}', '${d.username || ''}')" class="glass p-10 rounded-[3rem] border-white/5 text-center group hover:border-${color}/40 transition-all duration-700 hover:-translate-y-4 relative overflow-hidden cursor-pointer">
-            <div class="absolute inset-0 bg-${color}/0 group-hover:bg-${color}/5 transition-colors"></div>
-            <div class="w-32 h-32 md:w-40 md:h-40 rounded-full mx-auto mb-8 p-1 bg-gradient-to-br from-${color} to-transparent shadow-lg shadow-${color}/20 overflow-hidden">
-                <img src="${photo}" class="w-full h-full rounded-full object-cover group-hover:scale-110 transition-all duration-1000 border-4 border-dark-bg" onerror="this.src='https://i.pravatar.cc/200?u=${encodeURIComponent(d.username || d.id || '')}'">
-            </div>
-            <h4 class="text-2xl font-black uppercase tracking-tighter text-white group-hover:text-${color} transition-colors">${d.username}</h4>
-            <p class="text-[9px] text-${color} font-black uppercase tracking-[0.3em] mt-3">${d.bio || 'Designer'}</p>
-            <div class="mt-10 pt-8 border-t border-white/5 flex justify-between w-full px-4 relative z-10">
-                <div class="text-center flex-1">
-                    <span class="block text-2xl font-black text-white">${d.asset_count || 0}</span>
-                    <span class="text-[9px] text-gray-500 uppercase tracking-widest font-black">${Number(d.asset_count || 0) === 1 ? 'Piece' : 'Pieces'}</span>
-                </div>
-                ${d.rating ? `<div class="text-center flex-1 border-l border-white/5">
-                    <span class="block text-2xl font-black text-white">${d.rating}</span>
-                    <span class="text-[9px] text-gray-500 uppercase tracking-widest font-black">Rating</span>
-                </div>` : ''}
-            </div>
-        </div>`;
-    }).join('');
-    
-    if (window.lucide) lucide.createIcons();
-}
-
-// Logic to handle clicking on designer card from home page
-async function openDesignerProfileFromHome(designerId, username) {
-    // Redirect to a product page for this designer, but with a flag to open their profile
-    // Or we could implement a global designer modal, but for now, we'll try to find one of their products
-    try {
-        const res = await fetch(`${API_BASE}/products`);
-        const products = await res.json();
-        const firstProduct = products.find(p => String(p.designer_id) === String(designerId) || p.architect === username);
-        
-        if (firstProduct) {
-            window.location.href = `product-detail.html?id=${firstProduct.id}&openProfile=true`;
-        } else {
-            showToast(currentLang === 'ar' ? 'المصمم ليس لديه منتجات حالياً' : 'Designer has no pieces for sale yet', 'info');
-        }
-    } catch (e) {
-        console.error('Home Profile Open Error:', e);
+        grid.innerHTML = designers.map(d => {
+            const photo = designerMediaUrl(d.photo);
+            const count = Number(d.asset_count);
+            return `<a href="designer.html?id=${encodeURIComponent(d.id)}" class="glass block p-8 rounded-[2rem] border border-white/5 text-center hover:border-primary-gold/40 transition-colors">
+                ${photo ? `<img src="${escapeHtml(photo)}" alt="" class="w-24 h-24 mx-auto mb-6 rounded-2xl object-cover" loading="lazy">` : ''}
+                <h3 class="luxury-title text-2xl text-white">${escapeHtml(d.username)}</h3>
+                <p class="mt-3 text-sm text-gray-400">${count} ${count === 1 ? 'piece' : 'pieces'}</p>
+            </a>`;
+        }).join('');
+        grid.querySelectorAll('img').forEach(img => img.addEventListener('error', () => img.remove(), { once: true }));
+    } catch (err) {
+        grid.textContent = 'Could not load designers. Please try again.';
     }
 }
 

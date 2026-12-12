@@ -160,28 +160,9 @@
                         </div>
                     </div>
                     <h1 id="product-name" class="luxury-title text-5xl md:text-8xl text-white">Loading...</h1>
-                    <div class="flex items-center gap-6">
-                        <!-- Designer Card (As per user request) -->
-                        <div id="designer-card" onclick="openDesignerProfile()" class="glass p-6 md:p-8 rounded-[2.5rem] border border-white/5 flex flex-col items-center text-center gap-4 cursor-pointer group/designer hover:border-primary-cyan/30 transition-all min-w-[200px] hidden relative z-20">
-                            <div id="designer-photo-container" class="w-24 h-24 rounded-full bg-gradient-to-br from-primary-cyan to-primary-magenta p-1 shadow-lg shadow-primary-cyan/20 overflow-hidden">
-                                <img id="designer-photo" src="" class="w-full h-full rounded-full object-cover border-2 border-dark-bg group-hover/designer:scale-110 transition-transform">
-                            </div>
-                            <div class="space-y-1">
-                                <h3 id="product-architect" class="luxury-title text-xl md:text-2xl text-white group-hover:text-primary-cyan transition-colors">Designer Name</h3>
-                                <p class="text-[9px] font-black uppercase tracking-[0.3em] text-primary-gold">Designer</p>
-                            </div>
-                            <div class="w-full h-px bg-white/5"></div>
-                            <div class="flex justify-between w-full gap-4">
-                                <div class="flex flex-col items-center">
-                                    <span id="designer-asset-count" class="text-xl font-black text-white">0</span>
-                                    <span id="designer-asset-label" class="text-[8px] font-black uppercase tracking-widest text-gray-500">Pieces</span>
-                                </div>
-                                <div id="designer-rating-col" class="hidden flex-col items-center">
-                                    <span id="designer-avg-rating" class="text-xl font-black text-white"></span>
-                                    <span class="text-[8px] font-black uppercase tracking-widest text-gray-500">Rating</span>
-                                </div>
-                            </div>
-                        </div>
+                    <div id="designer-card" class="flex flex-wrap items-center gap-4" hidden style="display:none">
+                        <a id="designer-page-link" class="luxury-title text-xl text-white underline underline-offset-4" href="index.html#designer-spotlight-grid"><span id="product-architect"></span></a>
+                        <button type="button" class="glass rounded-full px-4 min-h-[44px] text-xs text-white" onclick="openDesignerProfile()">Designer info</button>
                     </div>
                     <p id="product-price" class="luxury-title text-4xl md:text-6xl text-white/90">$0.00</p>
                 </div>
@@ -431,57 +412,13 @@
         </div>
     </footer>
 
-    <!-- Designer Profile Modal -->
-    <div id="designer-modal" class="fixed inset-0 z-[200] hidden">
-        <div class="absolute inset-0 bg-black/90 backdrop-blur-xl" onclick="closeDesignerProfile()"></div>
-        <div class="absolute inset-0 flex items-center justify-center p-4">
-            <div class="relative w-full max-w-4xl glass rounded-[4rem] border border-white/10 overflow-hidden animate-scale-in max-h-[90vh] flex flex-col">
-                <button onclick="closeDesignerProfile()" class="absolute top-8 right-8 w-12 h-12 glass rounded-full flex items-center justify-center text-white hover:bg-white/10 transition-all z-10">
-                    <i data-lucide="x" class="w-6 h-6"></i>
-                </button>
-
-                <div class="p-12 overflow-y-auto custom-scrollbar">
-                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-12">
-                        <!-- Designer Info Sidebar -->
-                        <div class="lg:col-span-1 space-y-8 text-center lg:text-left">
-                            <div class="w-48 h-48 md:w-56 md:h-56 rounded-[3rem] bg-gradient-to-br from-primary-cyan to-primary-magenta p-1.5 mx-auto lg:mx-0 shadow-2xl">
-                                <img id="modal-designer-photo" src="" class="w-full h-full rounded-[2.8rem] object-cover border-4 border-dark-bg">
-                            </div>
-                            <div class="space-y-4">
-                                <h2 id="modal-designer-name" class="luxury-title text-4xl font-black text-white">Designer Name</h2>
-                                <p id="modal-designer-bio" class="text-xs font-bold text-gray-500 uppercase tracking-widest leading-relaxed">Designer</p>
-                            </div>
-                            
-                            <div class="space-y-4 pt-4">
-                                <h4 class="text-[10px] font-black uppercase tracking-[0.4em] text-primary-cyan">Direct Channels</h4>
-                                <div class="flex flex-col gap-3">
-                                    <a id="modal-designer-wa" href="" target="_blank" class="flex items-center gap-4 p-4 glass rounded-2xl border border-white/5 hover:bg-[#25D366]/10 hover:border-[#25D366]/30 transition-all group">
-                                        <i data-lucide="phone" class="w-5 h-5 text-[#25D366]"></i>
-                                        <span class="text-[10px] font-black uppercase tracking-widest text-white">Request Contact</span>
-                                    </a>
-                                    <a id="modal-designer-mail" href="" class="flex items-center gap-4 p-4 glass rounded-2xl border border-white/5 hover:bg-primary-cyan/10 hover:border-primary-cyan/30 transition-all group">
-                                        <i data-lucide="mail" class="w-5 h-5 text-primary-cyan"></i>
-                                        <span class="text-[10px] font-black uppercase tracking-widest text-white truncate">Neural Mail</span>
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Designer's Work -->
-                        <div class="lg:col-span-2 space-y-8">
-                            <div class="flex items-center justify-between border-b border-white/5 pb-6">
-                                <h3 class="text-2xl font-black uppercase tracking-tighter">Neural Portfolio</h3>
-                                <span id="modal-asset-count" class="px-4 py-1.5 glass rounded-full border border-white/10 text-[10px] font-black uppercase tracking-widest text-primary-gold">0 Assets</span>
-                            </div>
-                            <div id="modal-designer-works" class="grid grid-cols-2 gap-4">
-                                <!-- Works will be injected here -->
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+    <dialog id="designer-modal" aria-labelledby="modal-designer-name" class="w-[calc(100%-2rem)] max-w-lg m-auto rounded-3xl bg-dark-bg text-white p-6 md:p-8 backdrop:bg-black/70">
+        <form method="dialog" class="flex justify-end"><button class="glass rounded-full px-4 min-h-[44px] text-sm">Close</button></form>
+        <img id="modal-designer-photo" alt="" class="w-20 h-20 rounded-2xl object-cover mb-4" hidden>
+        <h2 id="modal-designer-name" class="luxury-title text-3xl"></h2>
+        <p id="modal-designer-bio" class="mt-3 text-sm text-gray-400 whitespace-pre-line" hidden></p>
+        <a id="modal-designer-link" class="inline-flex items-center min-h-[44px] mt-5 px-5 glass rounded-xl text-sm" href="index.html#designer-spotlight-grid">See all pieces</a>
+    </dialog>
 
     <script src="assets/js/script.js"></script>
     <script src="assets/js/tour.js" defer></script>
@@ -497,190 +434,30 @@
         let selectedColor = null;
         let currentQuantity = 1;
         let currentRating = 5;
-        let currentDesignerData = null;
+        let designerProfileLoad = Promise.resolve(null);
         let currentDesignerId = null;
         // The piece as it came from the API, kept where the chat button can reach it
         // before the rest of the page has finished drawing.
         let loadedProduct = null;
 
-        // The designer's number never reaches the page. This asks the server for
-        // the contact channel, which it opens only for a customer who has an order
-        // with that designer, and answers with the reason when it will not.
-        async function contactDesigner(designerId) {
-            if (!currentUser) {
-                showToast(currentLang === 'ar' ? 'سجّل الدخول أولاً للتواصل مع المصمم' : 'Sign in first to contact the designer', 'error');
-                LuminaReturn.signIn();
-                return;
-            }
-            try {
-                const response = await fetch(`${API_BASE}/designers/${designerId}/contact`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({})
-                });
-                if (response.status === 401) {
-                    LuminaReturn.signIn();
-                    return;
-                }
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok || !data.whatsapp_url) {
-                    showToast(data.error || (currentLang === 'ar' ? 'قناة التواصل غير متاحة الآن' : 'Contact channel unavailable right now'), 'error');
-                    return;
-                }
-                window.open(data.whatsapp_url, '_blank', 'noopener');
-            } catch (err) {
-                console.error('Designer Contact Error:', err);
-                showToast(currentLang === 'ar' ? 'تعذر فتح قناة التواصل' : 'Could not open the contact channel', 'error');
-            }
-        }
 
         async function openDesignerProfile() {
-            console.log('Designer profile');
+            if (!currentDesignerId) return;
+            const designer = await designerProfileLoad;
             const modal = document.getElementById('designer-modal');
-            if (!modal) {
-                console.error('Critical Error: Designer Modal not found in DOM');
-                return;
-            }
-
-            const baseUrl = API_BASE.replace('/api', '');
-            
-            if (!currentDesignerData) {
-                showToast(currentLang === 'ar' ? 'جاري محاولة الاتصال ببيانات المصمم...' : 'Attempting designer link...', 'info');
-                
-                try {
-                    const params = new URLSearchParams(window.location.search);
-                    const productId = params.get('id');
-                    const res = await fetch(`${API_BASE}/products`);
-                    const products = await res.json();
-                    const product = products.find(p => String(p.id) === String(productId));
-                    
-                    if (product) {
-                        console.log('Product found for designer lookup:', product.architect);
-                        currentDesignerId = product.designer_id || null;
-                        // Search in all designers first
-                        const designersRes = await fetch(`${API_BASE}/designers`);
-                        const designers = await designersRes.json();
-                        // Matched on the designer id the product carries. The email
-                        // fallback is gone: designers' addresses are not public, and
-                        // the profile call it made answered 403 for anyone but an admin.
-                        currentDesignerData = designers.find(d => 
-                            d.username === product.architect || 
-                            d.name === product.architect || 
-                            String(d.id) === String(product.designer_id)
-                        );
-                    }
-                } catch (e) {
-                    console.error('Designer Retrieval Failure:', e);
-                }
-            }
-
-            if (!currentDesignerData) {
-                showToast(currentLang === 'ar' ? 'بيانات المصمم غير متوفرة حالياً' : 'Designer details unavailable', 'error');
-                return;
-            }
-            
-            console.log('Designer data secured:', currentDesignerData.username);
-
-            // Fill Designer Info
-            document.getElementById('modal-designer-name').textContent = currentDesignerData.username || currentDesignerData.name || 'Designer';
-            document.getElementById('modal-designer-bio').textContent = currentDesignerData.bio || (currentLang === 'ar' ? 'مصمم في لومينا' : 'LUMINA Designer');
-            
-            const photoSrc = currentDesignerData.photo ? 
-                (currentDesignerData.photo.startsWith('http') ? currentDesignerData.photo : baseUrl + currentDesignerData.photo) : 
-                `https://i.pravatar.cc/400?u=${encodeURIComponent(currentDesignerData.username || currentDesignerData.id || '')}`;
-            
-            document.getElementById('modal-designer-photo').src = photoSrc;
-            
-            // Contacts. The designer's number is not in the page: the button asks
-            // the server for the link, and a signed-out visitor is asked to sign in.
-            const waLink = document.getElementById('modal-designer-wa');
-            // Either the card above or the fetch at the top of this function can
-            // supply the designer; take the id from whichever one did.
-            if (!currentDesignerId && currentDesignerData) {
-                currentDesignerId = currentDesignerData.id || null;
-            }
-            if (currentDesignerId) {
-                waLink.href = 'javascript:void(0)';
-                waLink.onclick = (event) => {
-                    event.preventDefault();
-                    // The conversation happens on the site now, in the thread that
-                    // belongs to this customer and this designer.
-                    if (typeof openChatWithDesigner === 'function') {
-                        openChatWithDesigner(currentDesignerId, currentDesignerData && currentDesignerData.username);
-                    } else {
-                        contactDesigner(currentDesignerId);
-                    }
-                };
-                waLink.classList.remove('hidden');
-            } else {
-                waLink.classList.add('hidden');
-            }
-            
-            // No mail link: a designer's address is not public, so there is none to
-            // show here. Contacting them goes through the WhatsApp button above.
-            const mailLink = document.getElementById('modal-designer-mail');
-            if (mailLink) mailLink.classList.add('hidden');
-
-            // Load Works
-            loadDesignerWorks(currentDesignerData.username || currentDesignerData.name);
-
-            modal.classList.remove('hidden');
-            document.body.style.overflow = 'hidden'; // Prevent background scroll
-            if (window.lucide) lucide.createIcons();
-        }
-
-        function closeDesignerProfile() {
-            document.getElementById('designer-modal').classList.add('hidden');
-            document.body.style.overflow = 'auto'; // Restore scroll
-        }
-
-        async function loadDesignerWorks(designerName) {
-            const container = document.getElementById('modal-designer-works');
-            const assetCount = document.getElementById('modal-asset-count');
-            container.innerHTML = '<div class="col-span-full py-20 text-center"><div class="w-10 h-10 border-4 border-primary-cyan border-t-transparent rounded-full animate-spin mx-auto"></div></div>';
-
-            try {
-                // First try to fetch products specifically for this designer by id
-                let works = [];
-                if (currentDesignerData && currentDesignerData.id) {
-                    const response = await fetch(`${API_BASE}/products/designer/${currentDesignerData.id}`);
-                    if (response.ok) {
-                        works = await response.json();
-                    }
-                }
-                
-                // Fallback to filtering all products if specific fetch failed or returned nothing
-                if (works.length === 0) {
-                    const response = await fetch(`${API_BASE}/products`);
-                    const allProducts = await response.json();
-                    works = allProducts.filter(p => p.architect === designerName || (currentDesignerData && String(p.designer_id) === String(currentDesignerData.id)));
-                }
-
-                const approvedWorks = works.filter(p => p.status === 'approved').slice(0, 6);
-                assetCount.textContent = `${approvedWorks.length} Assets`;
-                
-                if (approvedWorks.length === 0) {
-                    container.innerHTML = '<p class="col-span-full text-center text-gray-500 text-[10px] font-black uppercase tracking-widest py-10">No other assets manifested yet.</p>';
-                    return;
-                }
-
-                container.innerHTML = approvedWorks.map(p => `
-                    <a href="product-detail.html?id=${p.id}" class="group/work block glass rounded-2xl overflow-hidden border border-white/5 hover:border-primary-cyan/30 transition-all">
-                        <div class="aspect-square relative overflow-hidden">
-                            <img src="${p.img.startsWith('http') ? p.img : API_BASE.replace('/api', '') + p.img}" class="w-full h-full object-cover group-hover/work:scale-110 transition-transform duration-700">
-                            <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover/work:opacity-100 transition-opacity p-4 flex flex-col justify-end">
-                                <p class="text-[8px] font-black text-white uppercase tracking-widest truncate">${p.name}</p>
-                                <p class="text-[10px] font-black text-primary-cyan">${formatPrice(p.price)}</p>
-                            </div>
-                        </div>
-                    </a>
-                `).join('');
-                
-                if (window.lucide) lucide.createIcons();
-            } catch (err) {
-                console.error('Load Designer Works Error:', err);
-                container.innerHTML = '<p class="col-span-full text-center text-red-500 text-[10px] font-black uppercase tracking-widest py-10">We could not load the rest of the pieces from this designer.</p>';
-            }
+            const photo = document.getElementById('modal-designer-photo');
+            const bio = document.getElementById('modal-designer-bio');
+            document.getElementById('modal-designer-name').textContent = designer?.username || loadedProduct?.architect || 'Designer';
+            bio.textContent = designer?.bio?.trim() || '';
+            bio.hidden = !bio.textContent;
+            const photoUrl = designerMediaUrl(designer?.photo);
+            photo.hidden = !photoUrl;
+            if (photoUrl) {
+                photo.onerror = () => { photo.hidden = true; };
+                photo.src = photoUrl;
+            } else photo.removeAttribute('src');
+            document.getElementById('modal-designer-link').href = 'designer.html?id=' + encodeURIComponent(currentDesignerId);
+            if (!modal.open) modal.showModal();
         }
 
         function updateQuantity(change) {
@@ -1018,82 +795,15 @@
                     document.getElementById('product-price').textContent = formatPrice(product.price);
                     document.getElementById('product-architect').textContent = product.architect;
 
-                    // NEW: Load Designer Data & Card
-                    try {
-                        const designersRes = await fetch(`${API_BASE}/designers`);
-                        if (designersRes.ok) {
-                            const designers = await designersRes.json();
-                            // Search by username, name, or email to be safe
-                            const designer = designers.find(d => 
-                                d.username === product.architect || 
-                                d.name === product.architect || 
-                                String(d.id) === String(product.designer_id)
-                            );
-                            
-                            if (designer) {
-                                currentDesignerData = designer; // Store for modal
-                                // The contact button needs the id, and the modal used to
-                                // read it from a variable only the modal's own fetch set.
-                                // When this card had already loaded the designer, that
-                                // variable stayed null and the button stayed hidden.
-                                currentDesignerId = designer.id || null;
-                                
-                                const card = document.getElementById('designer-card');
-                                const photoEl = document.getElementById('designer-photo');
-                                const nameEl = document.getElementById('product-architect');
-                                const assetCountEl = document.getElementById('designer-asset-count');
-                                const ratingEl = document.getElementById('designer-avg-rating');
-                                
-                                if (card && photoEl) {
-                                    const baseUrl = API_BASE.replace('/api', '');
-                                    photoEl.src = designer.photo ? (designer.photo.startsWith('http') ? designer.photo : baseUrl + designer.photo) : `https://i.pravatar.cc/200?u=${encodeURIComponent(designer.username || designer.id || '')}`;
-                                    
-                                    if (nameEl) nameEl.textContent = designer.username || designer.name || product.architect;
-                                    if (assetCountEl) assetCountEl.textContent = designer.asset_count || 0;
-                                    const assetLabelEl = document.getElementById('designer-asset-label');
-                                    if (assetLabelEl) assetLabelEl.textContent = Number(designer.asset_count || 0) === 1 ? 'Piece' : 'Pieces';
-                                    
-                                    // Fetch all products to get average rating for this designer's items
-                                    const allProductsRes = await fetch(`${API_BASE}/products`);
-                                    if (allProductsRes.ok) {
-                                        const allProducts = await allProductsRes.json();
-                                        const designerProducts = allProducts.filter(p => p.architect === designer.username || p.architect === designer.name || String(p.designer_id) === String(designer.id));
-                                        const rated = designerProducts.filter(function (p) { return p.avg_rating !== null && p.avg_rating !== undefined && p.avg_rating !== ''; });
-                                        const totalRating = rated.reduce(function (acc, p) { return acc + parseFloat(p.avg_rating); }, 0);
-                                        const ratingCol = document.getElementById('designer-rating-col');
-                                        if (rated.length > 0) {
-                                            if (ratingEl) ratingEl.textContent = (totalRating / rated.length).toFixed(1);
-                                            if (ratingCol) {
-                                                ratingCol.classList.remove('hidden');
-                                                ratingCol.classList.add('flex');
-                                            }
-                                        } else if (ratingCol) {
-                                            // No rating yet: the column does not exist, rather than
-                                            // showing a dash that reads as a failed load.
-                                            ratingCol.classList.add('hidden');
-                                        }
-                                    }
-
-                                    card.classList.remove('hidden');
-                                    card.classList.add('flex');
-                                }
-                            } else {
-                                console.warn('Designer not found in /designers list, using product fallback');
-                                // Fallback: Show basic card even if not in top designers list
-                                const card = document.getElementById('designer-card');
-                                if (card) {
-                                    document.getElementById('product-architect').textContent = product.architect;
-                                    card.classList.remove('hidden');
-                                    card.classList.add('flex');
-                                    
-                                    // No profile lookup by email: the designer list now
-                                    // covers every designer, so a miss here means the
-                                    // listing has no designer on record.
-                                }
-                            }
-                        }
-                    } catch (e) {
-                        console.error('Error loading designer data:', e);
+                    // The listing's designer ID is the identity for both links and chat.
+                    if (currentDesignerId) {
+                        document.getElementById('designer-page-link').href = 'designer.html?id=' + encodeURIComponent(currentDesignerId);
+                        const card = document.getElementById('designer-card');
+                        card.hidden = false;
+                        card.style.removeProperty('display');
+                        designerProfileLoad = fetch(`${API_BASE}/designers`).then(r => r.ok ? r.json() : []).then(designers =>
+                            designers.find(d => String(d.id) === String(currentDesignerId)) || null
+                        ).catch(() => null);
                     }
 
                     // Check if AI product
