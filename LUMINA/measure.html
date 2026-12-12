@@ -44,7 +44,7 @@
         </button>
         <button type="button" data-method="tape" class="msr-card w-full text-left p-6 hover:border-primary-cyan/50 transition-all">
             <div class="text-white font-bold mb-1">Measure myself with a tape</div>
-            <div class="text-sm text-gray-400">Six numbers around the body. Best with someone helping for the shoulder and the sleeve.</div>
+            <div class="text-sm text-gray-400" id="msr-tape-hint">A few numbers around the body. Best with someone helping with the shoulder and the sleeve.</div>
         </button>
     </section>
 
@@ -552,6 +552,11 @@
     // --- Fit Passport: garment picker, confidence, feedback ------------------
     function renderGarmentPicker() {
         var host = $('msr-garment');
+        var tapeHint = $('msr-tape-hint');
+        if (tapeHint) {
+            // The count is the garment's own, so a trousers sheet never claims six.
+            tapeHint.textContent = state.fields.length + ' numbers around the body. Best with someone helping with the shoulder and the sleeve.';
+        }
         if (!host) return;
         host.innerHTML = '';
         var list = state.garments.length ? state.garments : GARMENT_CHOICES.map(function (k) { return { key: k, label_en: k, fields: 0 }; });

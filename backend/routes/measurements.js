@@ -574,7 +574,15 @@ function publicProfile(row) {
 // uses, so the status and the reason can never drift apart.
 function sheetWithConfidence(row) {
     const profile = publicProfile(row);
-    profile.confidence = confidenceForSheet(garmentOrNull(row.garment_type), profile);
+    // The reading is a convenience on top of the sheet. If a stored sheet is in a
+    // shape the rules do not expect, the sheet still comes back and the review
+    // queue still loads: a missing badge is not worth a failed request.
+    try {
+        profile.confidence = confidenceForSheet(garmentOrNull(row.garment_type), profile);
+    } catch (err) {
+        console.error('Confidence reading failed for sheet ' + row.id + ':', err.message);
+        profile.confidence = null;
+    }
     return profile;
 }
 
