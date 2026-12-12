@@ -274,7 +274,14 @@ router.post('/design-specs/product/:id', requireDesigner, async (req, res) => {
             specId = inserted.insertId;
         } else {
             specId = existing[0].id;
-            version = rules.nextVersion(existing[0].current_version);
+            // The next number comes from the versions that exist, not from the
+            // pointer on the spec: a pointer that ever drifts would otherwise make
+            // the next save collide with a version already written.
+            const [highest] = await connection.execute(
+                'SELECT COALESCE(MAX(version), 0) AS highest FROM design_spec_versions WHERE spec_id = ?',
+                [specId]
+            );
+            version = rules.nextVersion(highest[0] ? highest[0].highest : 0);
             await connection.execute(
                 'UPDATE design_specs SET current_version = ?, status = ?, title = ?, updated_at = NOW() WHERE id = ?',
                 [version, 'draft', title, specId]
