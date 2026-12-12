@@ -146,6 +146,13 @@
                 <div class="space-y-6">
                     <div class="flex flex-wrap items-center gap-4">
                         <span class="luxury-subtitle px-5 py-2 bg-primary-cyan/10 text-primary-cyan rounded-full border border-primary-cyan/20">Designer piece</span>
+                        <!-- The way into the chat, on the first screen: the buy row sits two
+                             screens down, so reaching the designer from there meant scrolling. -->
+                        <button type="button" id="contact-designer-chip"
+                            class="ml-auto hidden items-center gap-2 glass px-4 py-2 rounded-full border border-white/10 text-[9px] md:text-[10px] font-black uppercase tracking-[0.2em] text-white hover:border-primary-cyan/40 transition-all">
+                            <i data-lucide="message-circle" class="w-3.5 h-3.5 text-primary-cyan"></i>
+                            <span id="contact-designer-chip-name">Message</span>
+                        </button>
                         <div id="header-rating" style="display:none" class="items-center gap-1.5 text-primary-gold glass px-4 py-2 rounded-full border-white/5">
                             <i data-lucide="star" class="fill-current w-4 h-4"></i>
                             <span id="header-rating-text" class="luxury-subtitle text-primary-gold"></span>
@@ -1299,6 +1306,17 @@
                             fitAction.remove();
                         }
                     }
+                    var chip = document.getElementById('contact-designer-chip');
+                    var chipName = document.getElementById('contact-designer-chip-name');
+                    if (chip) {
+                        if (product.designer_id || currentDesignerId) {
+                            if (chipName) chipName.textContent = 'Message ' + (product.architect || 'the designer');
+                            chip.classList.remove('hidden');
+                            chip.classList.add('inline-flex');
+                        } else {
+                            chip.remove();
+                        }
+                    }
                     var chatBtn = document.getElementById('contact-designer-btn');
                     if (chatBtn && !(product.designer_id || currentDesignerId)) {
                         // Nothing to open a conversation with: the button goes rather
@@ -1373,8 +1391,11 @@
             // handler used to be attached only after the render, so a tap in that window
             // did nothing at all: no panel, no toast. The handler is attached here and
             // looks the designer up itself, so an early tap opens the chat too.
-            const chatButton = document.getElementById('contact-designer-btn');
-            if (chatButton) {
+            const chatButtons = [
+                document.getElementById('contact-designer-btn'),
+                document.getElementById('contact-designer-chip')
+            ].filter(Boolean);
+            chatButtons.forEach((chatButton) => {
                 chatButton.addEventListener('click', async () => {
                     let designerId = currentDesignerId || (loadedProduct && loadedProduct.designer_id);
                     let designerName = loadedProduct ? loadedProduct.architect : '';
@@ -1399,7 +1420,7 @@
                     }
                     openChatWithDesigner(designerId, designerName);
                 });
-            }
+            });
 
             await loadProductDetail();
             
