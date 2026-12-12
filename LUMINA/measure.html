@@ -28,15 +28,18 @@
 <main class="container mx-auto px-4 md:px-8 py-10 md:py-16 max-w-2xl relative z-10">
     <a href="index.html" class="text-[10px] font-black uppercase tracking-[0.3em] text-gray-500 hover:text-primary-cyan">LUMINA</a>
     <h1 class="text-3xl md:text-4xl font-black text-white mt-6 mb-2">Your measurements</h1>
-    <p class="text-sm text-gray-400 mb-8" id="msr-subtitle">Six numbers, about five minutes. We check them before anything is cut.</p>
+    <p class="text-sm text-gray-400 mb-8" id="msr-subtitle">A few numbers, about five minutes. We check them before anything is cut.</p>
 
     <div class="flex gap-2 mb-8" id="msr-progress"></div>
 
     <section class="msr-step" data-step="method">
+        <h2 class="text-xl font-bold text-white mb-1">What are we measuring?</h2>
+        <p class="text-sm text-gray-500 mb-4">Each garment needs its own numbers. We keep one sheet per garment.</p>
+        <div class="grid grid-cols-2 gap-2 mb-8" id="msr-garment"></div>
         <h2 class="text-xl font-bold text-white mb-1">How do you want to measure?</h2>
-        <p class="text-sm text-gray-500 mb-6">Measuring a T-shirt you already own is the easiest if one fits you well.</p>
+        <p class="text-sm text-gray-500 mb-6">Measuring a piece you already own is the easiest if one fits you well.</p>
         <button type="button" data-method="garment" class="msr-card w-full text-left p-6 mb-4 hover:border-primary-cyan/50 transition-all">
-            <div class="text-white font-bold mb-1">A T-shirt I own that fits</div>
+            <div class="text-white font-bold mb-1">A piece I own that fits</div>
             <div class="text-sm text-gray-400">Lay it flat and measure it. No tape on your body, no second person.</div>
         </button>
         <button type="button" data-method="tape" class="msr-card w-full text-left p-6 hover:border-primary-cyan/50 transition-all">
@@ -66,10 +69,11 @@
         <p class="text-sm text-gray-500 mb-6">This is what the piece is cut from. Change anything that looks wrong.</p>
         <div id="msr-summary" class="msr-card divide-y divide-white/5 mb-6"></div>
         <label class="block text-xs font-black uppercase tracking-widest text-gray-500 mb-2">How should it fit?</label>
-        <div class="grid grid-cols-3 gap-2 mb-6" id="msr-fit">
+        <div class="grid grid-cols-4 gap-2 mb-6" id="msr-fit">
             <button type="button" data-fit="slim" class="py-3 rounded-xl bg-white/5 text-white text-xs font-bold">Slim</button>
             <button type="button" data-fit="regular" class="py-3 rounded-xl bg-white/5 text-white text-xs font-bold">Regular</button>
             <button type="button" data-fit="relaxed" class="py-3 rounded-xl bg-white/5 text-white text-xs font-bold">Relaxed</button>
+            <button type="button" data-fit="oversized" class="py-3 rounded-xl bg-white/5 text-white text-xs font-bold">Oversized</button>
         </div>
         <label class="block text-xs font-black uppercase tracking-widest text-gray-500 mb-2">Your height in cm (optional)</label>
         <input class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm mb-8" id="msr-height" type="number" inputmode="numeric" placeholder="178" autocomplete="off">
@@ -94,6 +98,16 @@
     <section class="msr-step" data-step="done" hidden>
         <h2 class="text-2xl font-black text-white mb-3">Saved.</h2>
         <p class="text-sm text-gray-400 mb-6" id="msr-done-text">Your measurements are with us. We check every sheet before it goes to the workshop, and we will come back to you within 24 hours if anything needs a second look.</p>
+        <div class="msr-card p-5 mb-6" id="msr-confidence" hidden>
+            <p class="text-white font-bold text-sm mb-1">What we know about each number</p>
+            <p class="text-xs text-gray-500 mb-4">No invented percentages. Each number says where it came from and what would make it more reliable.</p>
+            <div id="msr-confidence-list" class="space-y-3"></div>
+        </div>
+        <div class="msr-card p-5 mb-6" id="msr-feedback" hidden>
+            <p class="text-white font-bold text-sm mb-1">How did it fit?</p>
+            <p class="text-xs text-gray-500 mb-4">One answer per delivered piece. It is stored against the exact measurements it was cut from.</p>
+            <div id="msr-feedback-list" class="space-y-5"></div>
+        </div>
         <a href="index.html" class="inline-block px-6 py-4 rounded-2xl bg-white/5 text-white font-bold text-sm">Back to the catalogue</a>
     </section>
 
@@ -103,7 +117,14 @@
 (function () {
     var API = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
         ? window.location.origin + '/api' : window.location.origin + '/api';
-    var state = { garment: 'tshirt', method: 'tape', fit: 'regular', height: '', values: {}, fields: [], sheetId: null, index: 0 };
+    // One sheet per garment: ?garment=trousers opens the trousers sheet.
+    var GARMENT_CHOICES = ['tshirt', 'shirt', 'trousers', 'dress'];
+    function garmentFromUrl() {
+        var match = /[?&]garment=([a-z]+)/.exec(window.location.search);
+        var wanted = match ? match[1].toLowerCase() : '';
+        return GARMENT_CHOICES.indexOf(wanted) === -1 ? 'tshirt' : wanted;
+    }
+    var state = { garment: garmentFromUrl(), method: 'tape', fit: 'regular', height: '', values: {}, fields: [], sheetId: null, index: 0, garments: [] };
     // measure.html?photo=1 opens straight on the photo check.
     var wantsPhoto = /[?&]photo=1(&|$)/.test(window.location.search);
 
@@ -245,6 +266,12 @@
             .then(function () { return api('/measurements/' + state.sheetId, { method: 'PUT', body: JSON.stringify(payload) }); })
             .then(function () { return api('/measurements/' + state.sheetId + '/submit', { method: 'POST', body: '{}' }); })
             .then(function () { show('done'); note('Sheet #' + state.sheetId + ' submitted.'); })
+            .then(function () {
+                return api('/measurements/' + state.sheetId).then(function (sheet) {
+                    renderConfidence(sheet);
+                    loadFeedback(state.sheetId);
+                });
+            })
             .catch(function (err) { note(err.message, true); });
     }
 
@@ -522,20 +549,211 @@
         if (event.target && event.target.id === 'msr-photo-file') onPhotoChosen(event);
     });
 
-    function boot() {
-        api('/auth/profile')
-            .then(function () { return api('/measurements/fields?garment=tshirt'); })
+    // --- Fit Passport: garment picker, confidence, feedback ------------------
+    function renderGarmentPicker() {
+        var host = $('msr-garment');
+        if (!host) return;
+        host.innerHTML = '';
+        var list = state.garments.length ? state.garments : GARMENT_CHOICES.map(function (k) { return { key: k, label_en: k, fields: 0 }; });
+        list.forEach(function (g) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            var active = g.key === state.garment;
+            btn.className = 'msr-card px-4 py-3 text-left ' + (active ? 'border-primary-cyan' : '');
+            btn.innerHTML = '<span class="block text-sm font-bold ' + (active ? 'text-primary-cyan' : 'text-white') + '">' + g.label_en + '</span>'
+                + '<span class="block text-[10px] text-gray-500">' + (g.fields || '') + ' measurements</span>';
+            btn.addEventListener('click', function () { switchGarment(g.key); });
+            host.appendChild(btn);
+        });
+    }
+
+    function switchGarment(key) {
+        if (key === state.garment) return;
+        state.garment = key;
+        state.sheetId = null;
+        state.values = {};
+        state.index = 0;
+        state.method = 'tape';
+        api('/measurements/fields?garment=' + encodeURIComponent(key))
             .then(function (data) {
                 state.fields = data.fields;
+                state.garments = data.garments || state.garments;
+                renderGarmentPicker();
                 return api('/measurements/me');
             })
             .then(function (me) {
-                var sheet = (me.sheets || []).filter(function (s) { return s.garment_type === 'tshirt'; })[0];
+                var sheet = (me.sheets || []).filter(function (s) { return s.garment_type === key; })[0];
+                if (sheet) {
+                    state.sheetId = sheet.id;
+                    state.method = sheet.method || 'tape';
+                    state.fit = sheet.fit_preference || 'regular';
+                    state.values = sheet.values || {};
+                    state.height = sheet.height_cm || '';
+                    note('Sheet #' + sheet.id + ' is ' + sheet.status + '.');
+                } else {
+                    note('New sheet.');
+                }
+                show('method');
+            })
+            .catch(function (err) { note(err.message, true); });
+    }
+
+    function renderConfidence(sheet) {
+        var card = $('msr-confidence'), host = $('msr-confidence-list');
+        if (!card || !host || !sheet || !sheet.confidence) return;
+        host.innerHTML = '';
+        (sheet.confidence.fields || []).forEach(function (f) {
+            var row = document.createElement('div');
+            row.className = 'flex items-start justify-between gap-3';
+            var tone = f.status === 'professionally_verified' ? 'text-primary-cyan'
+                : (f.status === 'needs_confirmation' || f.status === 'recheck_recommended') ? 'text-amber-400' : 'text-gray-400';
+            row.innerHTML = '<div><div class="text-sm text-white">' + f.label_en + '</div>'
+                + '<div class="text-[11px] text-gray-500">' + (f.reason_en || '') + '</div></div>'
+                + '<div class="text-right shrink-0"><div class="text-sm font-black text-white">' + (f.value === null ? '—' : f.value + ' cm') + '</div>'
+                + '<div class="text-[10px] font-black uppercase tracking-wider ' + tone + '">' + f.status_en + '</div></div>';
+            host.appendChild(row);
+        });
+        card.hidden = false;
+    }
+
+    function loadFeedback(sheetId) {
+        api('/measurements/' + sheetId + '/feedback').then(function (data) {
+            var card = $('msr-feedback'), host = $('msr-feedback-list');
+            if (!card || !host) return;
+            var awaiting = data.awaiting || [];
+            if (awaiting.length === 0) return;
+            host.innerHTML = '';
+            awaiting.forEach(function (item) { host.appendChild(feedbackForm(item)); });
+            card.hidden = false;
+        }).catch(function () { /* feedback is optional; never block the sheet */ });
+    }
+
+    function feedbackForm(item) {
+        var draft = { fit_result: null, areas: [], length_ok: null, would_repeat: null };
+        var wrap = document.createElement('div');
+        wrap.className = 'border border-white/10 rounded-2xl p-4';
+        var title = document.createElement('p');
+        title.className = 'text-sm font-bold text-white mb-1';
+        title.textContent = item.product_name || 'Your piece';
+        var sub = document.createElement('p');
+        sub.className = 'text-[10px] text-gray-500 mb-3';
+        sub.textContent = 'Delivered. One answer and we stop asking.';
+        wrap.appendChild(title); wrap.appendChild(sub);
+
+        var results = document.createElement('div');
+        results.className = 'grid grid-cols-3 gap-2 mb-3';
+        var areasBox = document.createElement('div');
+        areasBox.className = 'mb-3';
+        areasBox.hidden = true;
+        var areaLabel = document.createElement('p');
+        areaLabel.className = 'text-[10px] uppercase tracking-wider text-gray-500 mb-2';
+        areaLabel.textContent = 'Which area?';
+        var areaGrid = document.createElement('div');
+        areaGrid.className = 'flex flex-wrap gap-2';
+        areasBox.appendChild(areaLabel); areasBox.appendChild(areaGrid);
+
+        [['too_tight', 'Too tight'], ['suitable', 'Just right'], ['too_loose', 'Too loose']].forEach(function (pair) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = pair[1];
+            b.className = 'py-2 rounded-xl bg-white/5 text-white text-[11px] font-bold';
+            b.addEventListener('click', function () {
+                draft.fit_result = pair[0];
+                Array.prototype.forEach.call(results.children, function (c) {
+                    c.className = 'py-2 rounded-xl bg-white/5 text-white text-[11px] font-bold';
+                });
+                b.className = 'py-2 rounded-xl bg-primary-cyan text-black text-[11px] font-black';
+                areasBox.hidden = pair[0] === 'suitable';
+            });
+            results.appendChild(b);
+        });
+
+        state.fields.forEach(function (f) {
+            var t = document.createElement('button');
+            t.type = 'button';
+            t.textContent = f.label_en;
+            t.className = 'px-3 py-1 rounded-full bg-white/5 text-white text-[10px]';
+            t.addEventListener('click', function () {
+                var at = draft.areas.indexOf(f.key);
+                if (at === -1) {
+                    draft.areas.push(f.key);
+                    t.className = 'px-3 py-1 rounded-full bg-primary-cyan text-black text-[10px] font-black';
+                } else {
+                    draft.areas.splice(at, 1);
+                    t.className = 'px-3 py-1 rounded-full bg-white/5 text-white text-[10px]';
+                }
+            });
+            areaGrid.appendChild(t);
+        });
+
+        var extras = document.createElement('div');
+        extras.className = 'flex flex-wrap gap-2 mb-3';
+        [['length_ok', 'Length is right'], ['would_repeat', 'Would order again']].forEach(function (pair) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = pair[1];
+            b.className = 'px-3 py-1 rounded-full bg-white/5 text-white text-[10px]';
+            b.addEventListener('click', function () {
+                draft[pair[0]] = draft[pair[0]] === true ? null : true;
+                b.className = draft[pair[0]]
+                    ? 'px-3 py-1 rounded-full bg-primary-cyan text-black text-[10px] font-black'
+                    : 'px-3 py-1 rounded-full bg-white/5 text-white text-[10px]';
+            });
+            extras.appendChild(b);
+        });
+
+        var send = document.createElement('button');
+        send.type = 'button';
+        send.textContent = 'Send feedback';
+        send.className = 'w-full py-3 rounded-xl bg-white/10 text-white text-[11px] font-black uppercase tracking-widest';
+        var status = document.createElement('p');
+        status.className = 'text-[11px] text-gray-500 mt-2';
+        send.addEventListener('click', function () {
+            if (!draft.fit_result) { status.textContent = 'Pick how it fitted first.'; return; }
+            send.disabled = true;
+            api('/measurements/feedback', {
+                method: 'POST',
+                body: JSON.stringify({
+                    order_item_id: item.order_item_id,
+                    fit_result: draft.fit_result,
+                    areas: draft.areas,
+                    length_ok: draft.length_ok,
+                    would_repeat: draft.would_repeat
+                })
+            }).then(function () {
+                wrap.innerHTML = '<p class="text-sm text-primary-cyan font-bold">Thank you. Saved against the sheet this piece was cut from.</p>';
+            }).catch(function (err) {
+                send.disabled = false;
+                status.textContent = err.message;
+            });
+        });
+
+        wrap.appendChild(results);
+        wrap.appendChild(areasBox);
+        wrap.appendChild(extras);
+        wrap.appendChild(send);
+        wrap.appendChild(status);
+        return wrap;
+    }
+
+    function boot() {
+        api('/auth/profile')
+            .then(function () { return api('/measurements/fields?garment=' + encodeURIComponent(state.garment)); })
+            .then(function (data) {
+                state.fields = data.fields;
+                state.garments = data.garments || [];
+                renderGarmentPicker();
+                return api('/measurements/me');
+            })
+            .then(function (me) {
+                var sheet = (me.sheets || []).filter(function (s) { return s.garment_type === state.garment; })[0];
                 if (!wantsPhoto && sheet && sheet.status !== 'draft' && sheet.status !== 're_measure') {
                     show('done');
                     $('msr-done-text').textContent = 'Your measurements were submitted on '
                         + new Date(sheet.updated_at).toLocaleDateString() + '. We will come back to you within 24 hours if anything needs a second look.';
                     note('Sheet #' + sheet.id + ' is ' + sheet.status + '.');
+                    renderConfidence(sheet);
+                    loadFeedback(sheet.id);
                     return;
                 }
                 if (sheet) {

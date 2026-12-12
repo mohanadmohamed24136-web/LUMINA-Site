@@ -11,71 +11,16 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
+// Garment field sets, fit options and the confidence vocabulary live in one
+// module so a new garment is a data change and the rules can be tested alone.
+const fitRules = require('../lib/measurement-fit');
+const {
+    UNIT, STEP, TOLERANCE_CM, METHODS, FIT_OPTIONS, FIT_LABELS,
+    GARMENTS, garmentList, confidenceForSheet, versionSource,
+    FEEDBACK_RESULTS, FEEDBACK_LABELS, validateFeedback
+} = fitRules;
 
-const UNIT = 'cm';
-const STEP = 0.5;
-const TOLERANCE_CM = 1;
-const FIT_OPTIONS = ['slim', 'regular', 'relaxed'];
-const METHODS = ['tape', 'garment'];
-
-// kind: circumference is doubled when measured flat on a garment the customer
-// owns; length is read straight off the tape.
-const GARMENTS = {
-    tshirt: {
-        key: 'tshirt',
-        label_en: 'T-shirt',
-        label_ar: 'تي شيرت',
-        fields: [
-            {
-                key: 'chest', kind: 'circumference', required: true,
-                label_en: 'Chest', label_ar: 'الصدر',
-                hint_en: 'Around the fullest part of the chest, tape level under the arms.',
-                hint_ar: 'حول أوسع جزء من الصدر، والشريط مستوي تحت الإبطين.',
-                min: 60, max: 180
-            },
-            {
-                key: 'shoulder', kind: 'length', required: true,
-                label_en: 'Shoulder', label_ar: 'الكتف',
-                hint_en: 'Seam to seam across the back, shoulder point to shoulder point.',
-                hint_ar: 'من خط الكتف لخط الكتف من ناحية الظهر.',
-                min: 30, max: 65
-            },
-            {
-                key: 'length', kind: 'length', required: true,
-                label_en: 'Length', label_ar: 'الطول',
-                hint_en: 'From the high point of the shoulder straight down to the hem.',
-                hint_ar: 'من أعلى نقطة في الكتف لأسفل حتى طرف التي شيرت.',
-                min: 45, max: 95
-            },
-            {
-                key: 'sleeve', kind: 'length', required: true,
-                label_en: 'Sleeve', label_ar: 'الكم',
-                hint_en: 'From the shoulder point to the sleeve hem, short sleeve.',
-                hint_ar: 'من نقطة الكتف حتى طرف الكم القصير.',
-                min: 12, max: 40
-            },
-            {
-                key: 'bicep', kind: 'circumference', required: true,
-                label_en: 'Upper arm', label_ar: 'محيط الذراع',
-                hint_en: 'Around the upper arm at its widest point, arm relaxed.',
-                hint_ar: 'حول أعلى الذراع عند أوسع نقطة والذراع مرتاح.',
-                min: 20, max: 60
-            },
-            {
-                key: 'neck', kind: 'circumference', required: true,
-                label_en: 'Neck', label_ar: 'الرقبة',
-                hint_en: 'Around the base of the neck, one finger of room.',
-                hint_ar: 'حول قاعدة الرقبة مع ترك مسافة إصبع.',
-                min: 30, max: 55
-            }
-        ]
-    }
-};
-
-function garmentOrNull(key) {
-    const wanted = String(key === undefined || key === null || key === '' ? 'tshirt' : key).toLowerCase();
-    return Object.prototype.hasOwnProperty.call(GARMENTS, wanted) ? GARMENTS[wanted] : null;
-}
+const garmentOrNull = fitRules.garmentOrNull;
 
 // Public: the measure page has to render before anyone signs in is decided.
 router.get('/measurements/fields', (req, res) => {
@@ -90,7 +35,9 @@ router.get('/measurements/fields', (req, res) => {
         step: STEP,
         toleranceCm: TOLERANCE_CM,
         fitOptions: FIT_OPTIONS,
-        methods: METHODS
+        fitLabels: FIT_LABELS,
+        methods: METHODS,
+        garments: garmentList()
     });
 });
 
@@ -99,8 +46,14 @@ router.get('/measurements/fields', (req, res) => {
 // add what is missing, create the tables if they are absent.
 
 const COLUMN_GROUPS = [
+    ['measurement_profiles', [
+        ['confirmed_at', 'DATETIME DEFAULT NULL'],
+        ['source', "VARCHAR(24) NOT NULL DEFAULT 'customer_entered'"],
+        ['superseded_by', 'INT DEFAULT NULL']
+    ]],
     ['products', [
         ['product_type', "VARCHAR(24) NOT NULL DEFAULT 'stock'"],
+        ['garment_type', "VARCHAR(32) NOT NULL DEFAULT 'tshirt'"],
         ['lead_time_days', 'INT DEFAULT NULL'],
         ['fit_options', 'VARCHAR(120) DEFAULT NULL']
     ]],
@@ -197,6 +150,44 @@ const TABLES = [
         resolved_at DATETIME,
         INDEX idx_open (status, sla_due_at),
         FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE CASCADE
+    )`,
+    // Every saved version of a sheet. The profile row holds the current numbers;
+    // this holds what was true before, so an order can point at the version it was
+    // cut from and a customer can see what they changed.
+    `CREATE TABLE IF NOT EXISTS measurement_versions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        profile_id INT NOT NULL,
+        version INT NOT NULL,
+        values_json JSON NOT NULL,
+        fit_preference VARCHAR(16),
+        height_cm SMALLINT,
+        source VARCHAR(24) NOT NULL DEFAULT 'customer_entered',
+        confirmed_at DATETIME DEFAULT NULL,
+        changed_by VARCHAR(255) NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_profile_version (profile_id, version),
+        INDEX idx_profile_created (profile_id, created_at),
+        FOREIGN KEY (profile_id) REFERENCES measurement_profiles(id) ON DELETE CASCADE
+    )`,
+    // The blueprint's four post-delivery questions, tied to the garment and to the
+    // exact version of the sheet the piece was made from.
+    `CREATE TABLE IF NOT EXISTS measurement_feedback (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        profile_id INT NOT NULL,
+        profile_version INT NOT NULL,
+        order_item_id INT DEFAULT NULL,
+        garment_type VARCHAR(32) NOT NULL,
+        user_email VARCHAR(255) NOT NULL,
+        fit_result VARCHAR(16) NOT NULL,
+        areas_json JSON,
+        length_ok TINYINT(1) DEFAULT NULL,
+        would_repeat TINYINT(1) DEFAULT NULL,
+        note TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_item (order_item_id),
+        INDEX idx_owner (user_email, created_at),
+        INDEX idx_profile (profile_id, profile_version),
+        FOREIGN KEY (profile_id) REFERENCES measurement_profiles(id) ON DELETE CASCADE
     )`
 ];
 
@@ -413,7 +404,7 @@ router.get('/admin/measurements', requireAdmin, async (req, res) => {
             [wanted]
         );
         const queue = rows.map((row) => {
-            const profile = publicProfile(row);
+            const profile = sheetWithConfidence(row);
             const flags = profile.flags || {};
             const questions = Array.isArray(flags.questions) ? flags.questions : [];
             const contested = Array.isArray(flags.contested) ? flags.contested : [];
@@ -572,9 +563,36 @@ function publicProfile(row) {
         review_note: row.review_note,
         reviewed_at: row.reviewed_at,
         version: row.version,
+        source: row.source || 'customer_entered',
+        confirmed_at: row.confirmed_at || null,
         created_at: row.created_at,
         updated_at: row.updated_at
     };
+}
+
+// The sheet plus its confidence reading: the shape every customer and admin view
+// uses, so the status and the reason can never drift apart.
+function sheetWithConfidence(row) {
+    const profile = publicProfile(row);
+    profile.confidence = confidenceForSheet(garmentOrNull(row.garment_type), profile);
+    return profile;
+}
+
+// Writes one immutable version row. Called on every save and on submit, so the
+// history is the record of what changed, not a reconstruction.
+async function recordVersion(connection, sheet, version, values, source, confirmedAt, changedBy) {
+    // History is valuable but never worth losing the customer's numbers over: if
+    // the version table is missing or unhappy, the save still stands and the
+    // failure shows in the log and on the schema report.
+    try {
+        await connection.execute(
+            'INSERT INTO measurement_versions (profile_id, version, values_json, fit_preference, height_cm, source, confirmed_at, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [sheet.id, version, JSON.stringify(values || {}), sheet.fit_preference || null, sheet.height_cm || null, source, confirmedAt || null, changedBy]
+        );
+    } catch (err) {
+        console.error('Version history write failed for sheet ' + sheet.id + ':', err.message);
+    }
+    return version;
 }
 
 async function ownSheet(connection, id, userEmail, statuses) {
@@ -650,11 +668,22 @@ router.put('/measurements/:id', requireAuth, async (req, res) => {
             }
         }
 
+        const nextVersion = Number(sheet.version || 1) + 1;
         await connection.execute(
-            'UPDATE measurement_profiles SET values_json = ?, fit_preference = ?, height_cm = ?, updated_at = NOW() WHERE id = ?',
-            [JSON.stringify(checked.values), fit, height, sheet.id]
+            'UPDATE measurement_profiles SET values_json = ?, fit_preference = ?, height_cm = ?, version = ?, source = ?, updated_at = NOW() WHERE id = ?',
+            [JSON.stringify(checked.values), fit, height, nextVersion, versionSource(sheet), sheet.id]
         );
-        res.json({ id: sheet.id, status: sheet.status, values: checked.values, missing: checked.missing, outOfRange: checked.outOfRange });
+        // The numbers that were just replaced stay readable: an order that was cut
+        // from them can still be explained.
+        await recordVersion(connection, Object.assign({}, sheet, { fit_preference: fit, height_cm: height }), nextVersion, checked.values, versionSource(sheet), sheet.confirmed_at, req.user.email);
+        res.json({
+            id: sheet.id,
+            status: sheet.status,
+            version: nextVersion,
+            values: checked.values,
+            missing: checked.missing,
+            outOfRange: checked.outOfRange
+        });
     } catch (err) {
         console.error('Update sheet error:', err.message);
         res.status(500).json({ error: 'Could not save the sheet' });
@@ -772,11 +801,16 @@ router.post('/measurements/:id/submit', requireAuth, async (req, res) => {
                 outOfRange: checked.outOfRange
             });
         }
+        const nextVersion = Number(sheet.version || 1) + 1;
+        const source = versionSource(sheet);
         await connection.execute(
-            "UPDATE measurement_profiles SET status = 'submitted', values_json = ?, updated_at = NOW() WHERE id = ?",
-            [JSON.stringify(checked.values), sheet.id]
+            "UPDATE measurement_profiles SET status = 'submitted', values_json = ?, version = ?, source = ?, confirmed_at = NOW(), updated_at = NOW() WHERE id = ?",
+            [JSON.stringify(checked.values), nextVersion, source, sheet.id]
         );
-        res.json({ id: sheet.id, status: 'submitted' });
+        // confirmed_at is the customer saying these are the numbers; the version row
+        // is what makes that statement checkable later.
+        await recordVersion(connection, sheet, nextVersion, checked.values, source, new Date(), req.user.email);
+        res.json({ id: sheet.id, status: 'submitted', version: nextVersion, source: source });
     } catch (err) {
         console.error('Submit sheet error:', err.message);
         res.status(500).json({ error: 'Could not submit the sheet' });
@@ -796,9 +830,9 @@ router.get('/measurements/me', requireAuth, async (req, res) => {
         );
         const latest = {};
         for (const row of rows) {
-            if (!latest[row.garment_type]) latest[row.garment_type] = publicProfile(row);
+            if (!latest[row.garment_type]) latest[row.garment_type] = sheetWithConfidence(row);
         }
-        res.json({ sheets: Object.values(latest) });
+        res.json({ sheets: Object.values(latest), garments: garmentList(), fitOptions: FIT_OPTIONS, fitLabels: FIT_LABELS });
     } catch (err) {
         console.error('Read sheets error:', err.message);
         res.status(500).json({ error: 'Could not read the sheets' });
@@ -819,10 +853,163 @@ router.get('/measurements/:id', requireAuth, async (req, res) => {
         const row = rows[0];
         const isOwner = String(row.user_email).toLowerCase() === String(req.user.email).toLowerCase();
         if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Sheet not found' });
-        res.json(publicProfile(row));
+        res.json(sheetWithConfidence(row));
     } catch (err) {
         console.error('Read sheet error:', err.message);
         res.status(500).json({ error: 'Could not read the sheet' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// Every saved version of a sheet, newest first. The owner, or an admin.
+router.get('/measurements/:id/versions', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const sheetId = parseInt(req.params.id, 10);
+        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found' });
+        const [sheets] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [sheetId]);
+        if (sheets.length === 0) return res.status(404).json({ error: 'Sheet not found' });
+        const sheet = sheets[0];
+        const isOwner = String(sheet.user_email).toLowerCase() === String(req.user.email).toLowerCase();
+        if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Sheet not found' });
+
+        const [rows] = await connection.execute(
+            'SELECT version, values_json, fit_preference, height_cm, source, confirmed_at, created_at FROM measurement_versions WHERE profile_id = ? ORDER BY version DESC LIMIT 50',
+            [sheetId]
+        );
+        res.json({
+            sheet_id: sheetId,
+            garment_type: sheet.garment_type,
+            current_version: sheet.version,
+            versions: rows.map((row) => ({
+                version: row.version,
+                values: parseValues(row.values_json),
+                fit_preference: row.fit_preference,
+                height_cm: row.height_cm,
+                source: row.source,
+                confirmed_at: row.confirmed_at,
+                created_at: row.created_at
+            }))
+        });
+    } catch (err) {
+        console.error('Version history error:', err.message);
+        res.status(500).json({ error: 'Could not read the version history' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// Post-delivery fit feedback. One answer per order item, tied to the garment and
+// to the exact version of the sheet the piece was made from.
+router.post('/measurements/feedback', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const itemId = parseInt(req.body.order_item_id, 10);
+        if (!Number.isInteger(itemId) || itemId <= 0) {
+            return res.status(400).json({ error: 'An order item id is required' });
+        }
+
+        // The item has to be this customer's, and delivered: feedback about a piece
+        // nobody has received is not evidence of anything.
+        const [items] = await connection.execute(
+            `SELECT i.id, i.measurement_profile_id, i.product_name, o.user_email, o.status AS order_status
+             FROM order_items i JOIN orders o ON o.id = i.order_id
+             WHERE i.id = ?`,
+            [itemId]
+        );
+        if (items.length === 0) return res.status(404).json({ error: 'Order item not found' });
+        const item = items[0];
+        if (String(item.user_email).toLowerCase() !== String(req.user.email).toLowerCase()) {
+            return res.status(404).json({ error: 'Order item not found' });
+        }
+        if (item.order_status !== 'delivered') {
+            return res.status(409).json({ error: 'Feedback opens when the piece is marked delivered.' });
+        }
+        if (!item.measurement_profile_id) {
+            return res.status(409).json({ error: 'This item was not cut from a measurement sheet.' });
+        }
+
+        const [profiles] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [item.measurement_profile_id]);
+        if (profiles.length === 0) return res.status(409).json({ error: 'The measurement sheet behind this item is gone.' });
+        const profile = profiles[0];
+        const garment = garmentOrNull(profile.garment_type);
+
+        const checked = validateFeedback(garment, req.body);
+        if (checked.errors.length > 0) {
+            return res.status(400).json({ error: checked.errors[0], errors: checked.errors });
+        }
+
+        const [existing] = await connection.execute('SELECT id FROM measurement_feedback WHERE order_item_id = ?', [itemId]);
+        if (existing.length > 0) {
+            return res.status(409).json({ error: 'Feedback for this piece is already recorded.' });
+        }
+
+        await connection.execute(
+            'INSERT INTO measurement_feedback (profile_id, profile_version, order_item_id, garment_type, user_email, fit_result, areas_json, length_ok, would_repeat, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [profile.id, profile.version, itemId, profile.garment_type, req.user.email, checked.value.fit_result, JSON.stringify(checked.value.areas), checked.value.length_ok, checked.value.would_repeat, checked.value.note]
+        );
+        res.status(201).json({ success: true, order_item_id: itemId, profile_id: profile.id, profile_version: profile.version });
+    } catch (err) {
+        console.error('Feedback error:', err.message);
+        res.status(500).json({ error: 'Could not save the feedback' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// Feedback already given for a sheet, and the questions still open for delivered
+// pieces cut from it. The owner, or an admin.
+router.get('/measurements/:id/feedback', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const sheetId = parseInt(req.params.id, 10);
+        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found' });
+        const [sheets] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [sheetId]);
+        if (sheets.length === 0) return res.status(404).json({ error: 'Sheet not found' });
+        const sheet = sheets[0];
+        const isOwner = String(sheet.user_email).toLowerCase() === String(req.user.email).toLowerCase();
+        if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Sheet not found' });
+
+        const [rows] = await connection.execute(
+            'SELECT order_item_id, profile_version, fit_result, areas_json, length_ok, would_repeat, note, created_at FROM measurement_feedback WHERE profile_id = ? ORDER BY created_at DESC LIMIT 20',
+            [sheetId]
+        );
+        const [open] = await connection.execute(
+            `SELECT i.id AS order_item_id, i.product_name, o.created_at AS ordered_at
+             FROM order_items i
+             JOIN orders o ON o.id = i.order_id
+             LEFT JOIN measurement_feedback f ON f.order_item_id = i.id
+             WHERE i.measurement_profile_id = ? AND o.status = 'delivered' AND f.id IS NULL
+             ORDER BY o.created_at DESC LIMIT 20`,
+            [sheetId]
+        );
+        res.json({
+            sheet_id: sheetId,
+            garment_type: sheet.garment_type,
+            labels: FEEDBACK_LABELS,
+            results: FEEDBACK_RESULTS,
+            given: rows.map((row) => ({
+                order_item_id: row.order_item_id,
+                profile_version: row.profile_version,
+                fit_result: row.fit_result,
+                areas: row.areas_json ? (typeof row.areas_json === 'string' ? JSON.parse(row.areas_json) : row.areas_json) : [],
+                length_ok: row.length_ok === null ? null : Boolean(Number(row.length_ok)),
+                would_repeat: row.would_repeat === null ? null : Boolean(Number(row.would_repeat)),
+                note: row.note,
+                created_at: row.created_at
+            })),
+            awaiting: open
+        });
+    } catch (err) {
+        console.error('Read feedback error:', err.message);
+        res.status(500).json({ error: 'Could not read the feedback' });
     } finally {
         if (connection) connection.release();
     }

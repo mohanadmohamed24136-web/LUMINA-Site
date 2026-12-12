@@ -1882,14 +1882,20 @@ router.post('/products', requireDesigner, uploadMiddleware, async (req, res) => 
             }
         }
         const fitOptions = productType === 'made_to_measure'
-            ? (String(req.body.fit_options || '').trim().slice(0, 120) || 'slim,regular,relaxed')
+            ? (String(req.body.fit_options || '').trim().slice(0, 120) || 'slim,regular,relaxed,oversized')
             : null;
+        // Which garment the piece is. A made-to-measure order needs the customer's
+        // sheet for this garment, not for any sheet they happen to own.
+        const garmentChoices = ['tshirt', 'shirt', 'trousers', 'dress'];
+        const garmentType = garmentChoices.includes(String(req.body.garment_type || '').toLowerCase())
+            ? String(req.body.garment_type).toLowerCase()
+            : 'tshirt';
         
         console.log('--- Initializing Asset Upload Protocol V2 ---');
         console.log('Inserting product into database...');
         const [result] = await connection.execute(
-            'INSERT INTO products (name, architect, price, date, img, images, isSold, status, designerEmail, size_s, size_m, size_l, size_xl, size_xxl, quantity, colors, description, product_type, lead_time_days, fit_options) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [finalName, architect, priceNumber, dateStr, primaryImg, imagesJson, 0, 'pending', email, size_s || '', size_m || '', size_l || '', size_xl || '', size_xxl || '', parseInt(quantity) || 1, colors || '', description || '', productType, leadTimeDays, fitOptions]
+            'INSERT INTO products (name, architect, price, date, img, images, isSold, status, designerEmail, size_s, size_m, size_l, size_xl, size_xxl, quantity, colors, description, product_type, lead_time_days, fit_options, garment_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [finalName, architect, priceNumber, dateStr, primaryImg, imagesJson, 0, 'pending', email, size_s || '', size_m || '', size_l || '', size_xl || '', size_xxl || '', parseInt(quantity) || 1, colors || '', description || '', productType, leadTimeDays, fitOptions, garmentType]
         );
         
         console.log(`Product inserted successfully with ID: ${result.insertId}`);
@@ -2413,7 +2419,7 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
             // order for the same piece waits here and then sees isSold/quantity after
             // the first order has taken it, instead of both passing the check.
             const [rows] = await connection.execute(
-                'SELECT id, name, price, architect, designerEmail, status, isSold, quantity, product_type FROM products WHERE id = ? FOR UPDATE',
+                'SELECT id, name, price, architect, designerEmail, status, isSold, quantity, product_type, garment_type FROM products WHERE id = ? FOR UPDATE',
                 [productId]
             );
             if (rows.length === 0) throw badRequest(`Product ${productId} not found`);
@@ -2443,6 +2449,10 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
                 // Whether this piece is cut from a sheet, decided by the listing and
                 // not by the request.
                 product_type: product.product_type || 'stock',
+                // Which garment this piece is, so a trousers sheet cannot be used
+                // to order a shirt. Listings created before the column existed fall
+                // back to the t-shirt default the sheet rules already assume.
+                garment_type: product.garment_type || 'tshirt',
                 measurement_profile_id: item.measurement_profile_id || null
             });
         }
@@ -2457,7 +2467,7 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
         const sheetsByItem = {};
         for (const item of resolvedItems) {
             if (item.product_type !== 'made_to_measure') continue;
-            const ready = await measurementReady(connection, user_email, item.measurement_profile_id, 'tshirt');
+            const ready = await measurementReady(connection, user_email, item.measurement_profile_id, item.garment_type);
             if (!ready.ok) throw badRequest(ready.error);
             sheetsByItem[item.id] = ready.sheet;
         }
