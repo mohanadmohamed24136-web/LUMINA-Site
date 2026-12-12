@@ -171,7 +171,7 @@
                             <div class="w-12 h-12 md:w-16 md:h-16 border-2 border-primary-cyan/20 rounded-full"></div>
                             <div class="absolute inset-0 w-12 h-12 md:w-16 md:h-16 border-t-2 border-primary-cyan rounded-full animate-spin"></div>
                         </div>
-                        <p class="text-[9px] md:text-[10px] font-black uppercase tracking-[0.2em] md:tracking-[0.3em] text-primary-cyan animate-pulse">Neural Fabric Synthesis In Progress...</p>
+                        <p class="text-[9px] md:text-[10px] font-black uppercase tracking-[0.2em] md:tracking-[0.3em] text-primary-cyan animate-pulse">Creating your design...</p>
                     </div>
 
                     <!-- Results Grid -->
@@ -754,7 +754,7 @@
                 if (window.lucide) lucide.createIcons();
             } catch (err) {
                 console.error('Fetch Designers Error:', err);
-                list.innerHTML = `<p class="col-span-full text-center text-red-500 text-[10px] font-black uppercase tracking-widest py-10">Protocol Failure: Data Link Interrupted</p>`;
+                list.innerHTML = `<p class="col-span-full text-center text-red-500 text-[10px] font-black uppercase tracking-widest py-10">Something went wrong. Try again.</p>`;
             }
         }
 
