@@ -249,9 +249,12 @@
 
         // Images and fonts land after the first paint and move the control, so the card
         // is placed again as the page settles rather than trusting one measurement.
+        // Images, fonts and data all arrive after the first paint and move the control, so
+        // the card keeps tracking it while the step is open instead of trusting one
+        // measurement. A control that leaves the page ends the step (see place()).
         target.scrollIntoView({ block: 'center', behavior: 'smooth' });
         place();
-        [120, 400, 900].forEach(function (delay) { setTimeout(place, delay); });
+        var watch = setInterval(place, 400);
         window.addEventListener('load', place, { once: true });
 
         var onResize = function () { place(); };
@@ -260,6 +263,7 @@
 
         function teardown() {
             done = true;
+            clearInterval(watch);
             window.removeEventListener('resize', onResize);
             window.removeEventListener('scroll', onResize, true);
             removeLayer();
