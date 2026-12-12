@@ -2177,6 +2177,19 @@ router.put('/products/:id', requireAuth, async (req, res) => {
             return res.status(400).json({ error: 'A product name cannot be longer than 120 characters', code: 'name_too_long' });
         }
 
+        // The description is optional here: a call that sends only a name still works,
+        // and a description that is sent is held to the same rule the upload form uses.
+        let description = null;
+        if (typeof req.body.description === 'string') {
+            description = req.body.description.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ').replace(/\r\n/g, '\n').trim();
+            if (description.length < 20) {
+                return res.status(400).json({ error: 'A description needs at least 20 characters', code: 'description_too_short' });
+            }
+            if (description.length > 2000) {
+                return res.status(400).json({ error: 'A description cannot be longer than 2000 characters', code: 'description_too_long' });
+            }
+        }
+
         connection = await pool.getConnection();
         const [products] = await connection.execute('SELECT designerEmail FROM products WHERE id = ?', [id]);
         if (products.length === 0) return res.status(404).json({ error: 'Product not found' });
@@ -2186,7 +2199,11 @@ router.put('/products/:id', requireAuth, async (req, res) => {
             return res.status(403).json({ error: 'Unauthorized: you can only rename your own assets.' });
         }
 
-        await connection.execute('UPDATE products SET name = ? WHERE id = ?', [name, id]);
+        if (description === null) {
+            await connection.execute('UPDATE products SET name = ? WHERE id = ?', [name, id]);
+        } else {
+            await connection.execute('UPDATE products SET name = ?, description = ? WHERE id = ?', [name, description, id]);
+        }
         const [rows] = await connection.execute('SELECT * FROM products WHERE id = ?', [id]);
         const updated = rows[0];
         // Same rule as the public list: the owner's address and phone stay private.

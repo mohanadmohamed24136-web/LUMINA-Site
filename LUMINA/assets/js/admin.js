@@ -899,7 +899,7 @@
             '<td>' + statusPill(p.status) + '</td>' +
             '<td class="adm-nowrap">' + esc(dateLabel(p.created_at)) + '</td>' +
             '<td><div class="adm-actions">' +
-            '<button class="adm-btn adm-btn--sm" data-rename="' + esc(p.id) + '" title="Rename">' + icon('pencil') + 'Rename</button>' +
+            '<button class="adm-btn adm-btn--sm" data-rename="' + esc(p.id) + '" title="Edit the name and description">' + icon('pencil') + 'Edit</button>' +
             (String(p.status) === 'pending'
                 ? '<button class="adm-btn adm-btn--sm" data-product-status="' + esc(p.id) + '" data-status="approved" title="Approve">' + icon('check') + '</button>' +
                   '<button class="adm-btn adm-btn--sm" data-product-status="' + esc(p.id) + '" data-status="rejected" title="Reject">' + icon('x') + '</button>'
@@ -944,35 +944,50 @@
     function openRenameDialog(productId) {
         var product = productsList().filter(function (p) { return String(p.id) === String(productId); })[0];
         if (!product) return;
+        // Name and description together: the storefront shows both, and a listing whose
+        // description is still the designer's placeholder is worth fixing in one place.
         var body = '<div class="adm-field"><label class="adm-label" for="rename-input">Listing name</label>' +
             '<input class="adm-input" id="rename-input" maxlength="120" value="' + esc(product.name) + '" autocomplete="off">' +
-            '<p class="adm-hint">Up to 120 characters. This is the title customers see on the storefront.</p>' +
+            '<p class="adm-hint">Up to 120 characters. This is the title customers see on the storefront.</p></div>' +
+            '<div class="adm-field"><label class="adm-label" for="rename-description">Description</label>' +
+            '<textarea class="adm-input" id="rename-description" rows="5" maxlength="2000">' + esc(product.description || '') + '</textarea>' +
+            '<p class="adm-hint">What the piece is, in the words a customer uses. At least 20 characters, up to 2000.</p>' +
             '<p class="adm-hint" id="rename-error" style="color:var(--red);display:none"></p></div>';
         modal.show({
-            title: 'Rename listing #' + product.id,
+            title: 'Edit listing #' + product.id,
             body: body,
             actions: [
                 { label: 'Cancel', onClick: function () { modal.close(); } },
                 {
-                    label: 'Save name', kind: 'primary',
+                    label: 'Save', kind: 'primary',
                     onClick: function (btn) {
                         var input = $('#rename-input');
+                        var descInput = $('#rename-description');
                         var name = input.value.trim();
+                        var description = descInput ? descInput.value.trim() : '';
                         var error = $('#rename-error');
                         if (!name) { error.textContent = 'A name is required.'; error.style.display = 'block'; input.focus(); return; }
+                        if (description.length > 0 && description.length < 20) {
+                            error.textContent = 'A description needs at least 20 characters, or leave it empty to keep the current one.';
+                            error.style.display = 'block';
+                            descInput.focus();
+                            return;
+                        }
                         btn.disabled = true;
                         btn.textContent = 'Saving…';
-                        request('/products/' + product.id, { method: 'PUT', body: { name: name } })
+                        var payload = { name: name };
+                        if (description.length >= 20) payload.description = description;
+                        request('/products/' + product.id, { method: 'PUT', body: payload })
                             .then(function (updated) {
                                 modal.onClose = null;
                                 modal.close();
-                                toast('Renamed to “' + (updated && updated.name ? updated.name : name) + '”');
+                                toast('Saved “' + (updated && updated.name ? updated.name : name) + '”');
                                 return refreshData(['products']);
                             })
                             .then(function () { render(state.view); })
                             .catch(function (err) {
                                 btn.disabled = false;
-                                btn.textContent = 'Save name';
+                                btn.textContent = 'Save';
                                 error.textContent = err.message;
                                 error.style.display = 'block';
                             });
