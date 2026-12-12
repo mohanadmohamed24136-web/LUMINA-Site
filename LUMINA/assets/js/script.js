@@ -2212,6 +2212,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const user = currentUser;
     if (user && user.id) {
+        // The chat launcher only exists for a signed-in visitor.
+        if (typeof initChat === 'function') initChat();
         // Dashboard specific UI updates
         const remaining = 10 - (user.productsUploadedToday || 0);
         const countDisplay = document.getElementById('upload-count-remaining');
@@ -2892,6 +2894,186 @@ async function deleteProduct(id) {
 
 // The home page used to print invented numbers (50K+ designers, 120K syntheses,
 // 98% precision). These are the counts the site actually has.
+// --- CHAT ---
+// One panel for the customer and the designer. What each may see is decided by the
+// server; this only draws the list and the thread it is given.
+let chatState = { open: false, conversationId: null, conversations: [] };
+
+function chatEl(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+}
+
+function ensureChatDom() {
+    if (document.getElementById('lumina-chat-launcher')) return;
+    const launcher = chatEl('button', 'fixed z-[120] bottom-5 right-5 w-14 h-14 rounded-full bg-primary-cyan text-black font-black shadow-2xl flex items-center justify-center', '');
+    launcher.id = 'lumina-chat-launcher';
+    launcher.setAttribute('aria-label', 'Messages');
+    launcher.innerHTML = '<i data-lucide="message-circle" class="w-6 h-6"></i>';
+    launcher.style.display = 'none';
+    launcher.onclick = function () { toggleChatPanel(); };
+    const badge = chatEl('span', 'absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-primary-magenta text-white text-[10px] font-black flex items-center justify-center', '');
+    badge.id = 'lumina-chat-badge';
+    badge.style.display = 'none';
+    launcher.appendChild(badge);
+
+    const panel = chatEl('div', 'fixed z-[121] inset-0 sm:inset-auto sm:bottom-24 sm:right-5 sm:w-[380px] sm:h-[560px] bg-dark-bg border border-white/10 sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden');
+    panel.id = 'lumina-chat-panel';
+    panel.style.display = 'none';
+    panel.innerHTML = '<div class="flex items-center justify-between px-5 py-4 border-b border-white/10">' +
+        '<span class="text-[11px] font-black uppercase tracking-widest text-white">Messages</span>' +
+        '<button id="lumina-chat-close" class="text-gray-400 hover:text-white text-xs font-black uppercase tracking-widest">Close</button></div>' +
+        '<div id="lumina-chat-body" class="flex-1 overflow-y-auto p-4 space-y-3"></div>' +
+        '<div id="lumina-chat-compose" class="border-t border-white/10 p-3 space-y-2" style="display:none">' +
+        '<textarea id="lumina-chat-input" rows="2" placeholder="Write a message" class="w-full bg-white/5 border border-white/10 rounded-xl py-2 px-3 text-sm text-white outline-none focus:border-primary-cyan/40 resize-none"></textarea>' +
+        '<button id="lumina-chat-send" class="w-full bg-primary-cyan text-black py-2 rounded-xl text-[10px] font-black uppercase tracking-widest">Send</button>' +
+        '</div>';
+    document.body.appendChild(launcher);
+    document.body.appendChild(panel);
+
+    document.getElementById('lumina-chat-close').onclick = function () { toggleChatPanel(false); };
+    document.getElementById('lumina-chat-send').onclick = sendChatMessage;
+    document.getElementById('lumina-chat-input').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChatMessage(); }
+    });
+    if (window.lucide) lucide.createIcons();
+}
+
+function toggleChatPanel(force) {
+    const panel = document.getElementById('lumina-chat-panel');
+    if (!panel) return;
+    const next = typeof force === 'boolean' ? force : panel.style.display === 'none';
+    panel.style.display = next ? 'flex' : 'none';
+    chatState.open = next;
+    if (next) renderChatList();
+}
+
+async function refreshChatUnread() {
+    try {
+        const res = await fetch(`${API_BASE}/chat/unread`, { credentials: 'include' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const badge = document.getElementById('lumina-chat-badge');
+        if (!badge) return;
+        badge.textContent = data.unread > 99 ? '99+' : String(data.unread);
+        badge.style.display = data.unread > 0 ? 'flex' : 'none';
+    } catch (err) { /* a quiet badge is not worth an error */ }
+}
+
+async function renderChatList() {
+    const body = document.getElementById('lumina-chat-body');
+    const compose = document.getElementById('lumina-chat-compose');
+    if (!body) return;
+    compose.style.display = 'none';
+    body.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-gray-500">Loading…</p>';
+    try {
+        const res = await fetch(`${API_BASE}/chat/conversations`, { credentials: 'include' });
+        if (!res.ok) { body.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-red-400">Could not load your messages</p>'; return; }
+        const conversations = await res.json();
+        chatState.conversations = conversations;
+        if (!conversations.length) {
+            body.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-gray-500">No conversations yet. Contact a designer from a product page to start one.</p>';
+            return;
+        }
+        body.innerHTML = '';
+        conversations.forEach(function (c) {
+            const other = (currentUser && String(currentUser.email).toLowerCase() === String(c.customer_email).toLowerCase()) ? c.designer_name : (c.kind === 'admin_designer' ? c.designer_name : c.customer_name);
+            const row = chatEl('button', 'w-full text-left p-3 rounded-xl bg-white/5 border border-white/10 hover:border-primary-cyan/40');
+            row.innerHTML = '<div class="flex items-center justify-between gap-2"><span class="text-[11px] font-black uppercase tracking-widest text-white truncate">' + escapeHtml(other || 'Conversation') + '</span>' +
+                (c.unread ? '<span class="px-2 py-0.5 rounded-full bg-primary-magenta text-white text-[9px] font-black">' + c.unread + '</span>' : '') + '</div>' +
+                '<p class="text-[10px] text-gray-400 truncate mt-1">' + escapeHtml(c.last_message || 'No messages yet') + '</p>';
+            row.onclick = function () { openChatThread(c.id); };
+            body.appendChild(row);
+        });
+    } catch (err) {
+        body.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-red-400">Could not load your messages</p>';
+    }
+}
+
+async function openChatThread(conversationId) {
+    const body = document.getElementById('lumina-chat-body');
+    const compose = document.getElementById('lumina-chat-compose');
+    chatState.conversationId = conversationId;
+    body.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-gray-500">Loading…</p>';
+    try {
+        const res = await fetch(`${API_BASE}/chat/conversations/${conversationId}/messages`, { credentials: 'include' });
+        if (!res.ok) { body.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-red-400">This conversation is not yours</p>'; return; }
+        const data = await res.json();
+        body.innerHTML = '';
+        const back = chatEl('button', 'text-[9px] font-black uppercase tracking-widest text-gray-400 mb-2', '← All messages');
+        back.onclick = function () { renderChatList(); };
+        body.appendChild(back);
+        if (!data.messages.length) {
+            body.appendChild(chatEl('p', 'text-[10px] font-black uppercase tracking-widest text-gray-500', 'No messages yet. Say hello.'));
+        }
+        data.messages.forEach(function (m) {
+            const mine = currentUser && String(m.sender_email).toLowerCase() === String(currentUser.email).toLowerCase();
+            const wrap = chatEl('div', 'flex ' + (mine ? 'justify-end' : 'justify-start'));
+            const bubble = chatEl('div', 'max-w-[80%] rounded-2xl px-3 py-2 text-[12px] leading-relaxed ' + (mine ? 'bg-primary-cyan text-black' : 'bg-white/10 text-white'));
+            const who = m.sender_role === 'admin' ? 'LUMINA' : (m.sender_name || (mine ? 'You' : ''));
+            bubble.innerHTML = (mine ? '' : '<div class="text-[8px] font-black uppercase tracking-widest opacity-70 mb-1">' + escapeHtml(who) + '</div>') +
+                '<div>' + escapeHtml(m.body) + '</div>' +
+                '<div class="text-[8px] opacity-60 mt-1">' + new Date(m.created_at).toLocaleString() + '</div>';
+            wrap.appendChild(bubble);
+            body.appendChild(wrap);
+        });
+        compose.style.display = 'block';
+        body.scrollTop = body.scrollHeight;
+        refreshChatUnread();
+    } catch (err) {
+        body.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-red-400">Could not load this conversation</p>';
+    }
+}
+
+async function sendChatMessage() {
+    const input = document.getElementById('lumina-chat-input');
+    const text = (input.value || '').trim();
+    if (!text || !chatState.conversationId) return;
+    input.value = '';
+    try {
+        const res = await fetch(`${API_BASE}/chat/conversations/${chatState.conversationId}/messages`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ body: text })
+        });
+        if (!res.ok) { showToast('Message not sent', 'error'); return; }
+        await openChatThread(chatState.conversationId);
+    } catch (err) {
+        showToast('Message not sent', 'error');
+    }
+}
+
+// Called from a product page when the customer picks a designer.
+async function openChatWithDesigner(designerId, designerName) {
+    ensureChatDom();
+    toggleChatPanel(true);
+    try {
+        const res = await fetch(`${API_BASE}/chat/conversations`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ designerId: designerId })
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) { showToast(data.error || 'Could not open the conversation', 'error'); return; }
+        await openChatThread(data.id);
+    } catch (err) {
+        showToast('Could not open the conversation', 'error');
+    }
+}
+
+async function initChat() {
+    if (!currentUser) return;
+    ensureChatDom();
+    const launcher = document.getElementById('lumina-chat-launcher');
+    if (launcher) launcher.style.display = 'flex';
+    await refreshChatUnread();
+    setInterval(refreshChatUnread, 30000);
+}
+
 document.addEventListener('DOMContentLoaded', function () { populateStoreStats(); });
 
 // A storefront that leads with "we have three pieces" reads as an empty shop, and a

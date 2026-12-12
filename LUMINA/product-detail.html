@@ -586,7 +586,13 @@
                 waLink.href = 'javascript:void(0)';
                 waLink.onclick = (event) => {
                     event.preventDefault();
-                    contactDesigner(currentDesignerId);
+                    // The conversation happens on the site now, in the thread that
+                    // belongs to this customer and this designer.
+                    if (typeof openChatWithDesigner === 'function') {
+                        openChatWithDesigner(currentDesignerId, currentDesignerData && currentDesignerData.username);
+                    } else {
+                        contactDesigner(currentDesignerId);
+                    }
                 };
                 waLink.classList.remove('hidden');
             } else {

@@ -194,6 +194,25 @@ async function initializeDatabase() {
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
             )`,
+            `CREATE TABLE IF NOT EXISTS conversations (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                kind VARCHAR(32) NOT NULL DEFAULT 'customer_designer',
+                customer_email VARCHAR(255) NOT NULL DEFAULT '',
+                designer_email VARCHAR(255) NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                last_message_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uniq_conversation (kind, customer_email, designer_email)
+            )`,
+            `CREATE TABLE IF NOT EXISTS chat_messages (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                conversation_id INT NOT NULL,
+                sender_email VARCHAR(255) NOT NULL,
+                sender_role VARCHAR(32) NOT NULL,
+                body TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                read_at DATETIME DEFAULT NULL,
+                FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+            )`,
             `CREATE TABLE IF NOT EXISTS transactions (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 user_email VARCHAR(255),
@@ -3137,6 +3156,221 @@ router.post('/feedbacks', requireAuth, async (req, res) => {
 });
 
 // --- DESIGNER ROUTES ---
+// --- CHAT ---
+// A conversation belongs to one customer and one designer. The admin is inside every
+// one of them as an observer who can speak, and has a separate direct thread with each
+// designer. Authorisation is decided here, per request, from the session user; the UI
+// never decides who may read a thread.
+
+function chatRoleFor(user) {
+    if (!user) return null;
+    if (user.role === 'admin') return 'admin';
+    if (user.role === 'designer') return 'designer';
+    return 'customer';
+}
+
+// May this session user open this conversation at all?
+function canAccessConversation(user, conversation) {
+    const role = chatRoleFor(user);
+    if (!role) return false;
+    if (role === 'admin') return true;
+    const email = String(user.email || '').toLowerCase();
+    if (role === 'designer') return String(conversation.designer_email || '').toLowerCase() === email;
+    return conversation.kind === 'customer_designer' && String(conversation.customer_email || '').toLowerCase() === email;
+}
+
+async function loadConversation(connection, id) {
+    const [rows] = await connection.execute('SELECT * FROM conversations WHERE id = ?', [id]);
+    return rows[0] || null;
+}
+
+async function conversationSummary(connection, conversation, viewerEmail) {
+    const [[{ unread }]] = await connection.execute(
+        'SELECT COUNT(*) as unread FROM chat_messages WHERE conversation_id = ? AND read_at IS NULL AND sender_email <> ?',
+        [conversation.id, viewerEmail]
+    );
+    const [last] = await connection.execute(
+        'SELECT body, sender_email, created_at FROM chat_messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1',
+        [conversation.id]
+    );
+    const [people] = await connection.execute(
+        'SELECT email, username, photo FROM users WHERE email IN (?, ?)',
+        [conversation.customer_email || '', conversation.designer_email]
+    );
+    const nameFor = function (email) {
+        const found = people.filter(function (u) { return String(u.email).toLowerCase() === String(email || '').toLowerCase(); })[0];
+        return found ? (found.username || found.email) : (email || '');
+    };
+    return {
+        id: conversation.id,
+        kind: conversation.kind,
+        customer_email: conversation.customer_email,
+        designer_email: conversation.designer_email,
+        customer_name: nameFor(conversation.customer_email),
+        designer_name: nameFor(conversation.designer_email),
+        last_message: last[0] ? last[0].body : null,
+        last_message_at: last[0] ? last[0].created_at : conversation.created_at,
+        last_sender: last[0] ? last[0].sender_email : null,
+        unread: unread
+    };
+}
+
+router.get('/chat/conversations', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        const role = chatRoleFor(req.user);
+        const email = String(req.user.email || '').toLowerCase();
+        connection = await pool.getConnection();
+        let query = 'SELECT * FROM conversations ORDER BY last_message_at DESC';
+        let params = [];
+        if (role === 'designer') {
+            query = 'SELECT * FROM conversations WHERE LOWER(designer_email) = ? ORDER BY last_message_at DESC';
+            params = [email];
+        } else if (role === 'customer') {
+            query = "SELECT * FROM conversations WHERE kind = 'customer_designer' AND LOWER(customer_email) = ? ORDER BY last_message_at DESC";
+            params = [email];
+        }
+        const [rows] = await connection.execute(query, params);
+        const out = [];
+        for (const row of rows) out.push(await conversationSummary(connection, row, req.user.email));
+        res.json(out);
+    } catch (err) {
+        console.error('Chat list error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+router.get('/chat/unread', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        connection = await pool.getConnection();
+        const role = chatRoleFor(req.user);
+        const email = String(req.user.email || '').toLowerCase();
+        let where = '1 = 1';
+        let params = [req.user.email];
+        if (role === 'designer') { where = 'LOWER(c.designer_email) = ?'; params = [req.user.email, email]; }
+        else if (role === 'customer') { where = "c.kind = 'customer_designer' AND LOWER(c.customer_email) = ?"; params = [req.user.email, email]; }
+        const [[{ unread }]] = await connection.execute(
+            `SELECT COUNT(*) as unread FROM chat_messages m JOIN conversations c ON c.id = m.conversation_id
+             WHERE ${where} AND m.read_at IS NULL AND m.sender_email <> ?`,
+            params
+        );
+        res.json({ unread: unread });
+    } catch (err) {
+        console.error('Chat unread error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// Opens the conversation with a designer, creating it the first time. A customer
+// gets the thread with that designer; an admin asking with kind=admin_designer gets
+// the direct thread with that designer.
+router.post('/chat/conversations', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        const role = chatRoleFor(req.user);
+        const designerId = parseInt(req.body.designerId, 10);
+        const wantsAdminThread = String(req.body.kind || '') === 'admin_designer';
+        if (!Number.isInteger(designerId)) {
+            return res.status(400).json({ error: 'A designer is required' });
+        }
+        if (wantsAdminThread && role !== 'admin') {
+            return res.status(403).json({ error: 'Administrator access required' });
+        }
+        if (!wantsAdminThread && role === 'designer') {
+            return res.status(403).json({ error: 'A designer cannot open a customer conversation' });
+        }
+        connection = await pool.getConnection();
+        const [designers] = await connection.execute("SELECT id, email FROM users WHERE id = ? AND role = 'designer'", [designerId]);
+        if (designers.length === 0) return res.status(404).json({ error: 'Designer not found' });
+        const designerEmail = designers[0].email;
+
+        const kind = wantsAdminThread ? 'admin_designer' : 'customer_designer';
+        const customerEmail = wantsAdminThread ? '' : req.user.email;
+        if (role === 'admin' && !wantsAdminThread) {
+            return res.status(400).json({ error: 'An administrator opens a direct thread with the designer' });
+        }
+
+        const [existing] = await connection.execute(
+            'SELECT * FROM conversations WHERE kind = ? AND customer_email = ? AND designer_email = ?',
+            [kind, customerEmail, designerEmail]
+        );
+        let conversation = existing[0];
+        if (!conversation) {
+            const [result] = await connection.execute(
+                'INSERT INTO conversations (kind, customer_email, designer_email) VALUES (?, ?, ?)',
+                [kind, customerEmail, designerEmail]
+            );
+            conversation = await loadConversation(connection, result.insertId);
+        }
+        res.status(201).json(await conversationSummary(connection, conversation, req.user.email));
+    } catch (err) {
+        console.error('Chat open error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+router.get('/chat/conversations/:id/messages', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        connection = await pool.getConnection();
+        const conversation = await loadConversation(connection, req.params.id);
+        if (!conversation) return res.status(404).json({ error: 'Conversation not found' });
+        if (!canAccessConversation(req.user, conversation)) {
+            return res.status(403).json({ error: 'This conversation is not yours' });
+        }
+        const [messages] = await connection.execute(
+            `SELECT m.id, m.sender_email, m.sender_role, m.body, m.created_at, m.read_at, u.username as sender_name
+             FROM chat_messages m LEFT JOIN users u ON u.email = m.sender_email
+             WHERE m.conversation_id = ? ORDER BY m.id ASC`,
+            [conversation.id]
+        );
+        // Reading the thread marks the other side's messages as read for this reader.
+        await connection.execute(
+            'UPDATE chat_messages SET read_at = NOW() WHERE conversation_id = ? AND read_at IS NULL AND sender_email <> ?',
+            [conversation.id, req.user.email]
+        );
+        res.json({ conversation: await conversationSummary(connection, conversation, req.user.email), messages: messages });
+    } catch (err) {
+        console.error('Chat messages error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+router.post('/chat/conversations/:id/messages', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        const body = String(req.body.body || '').replace(/\s+$/, '').slice(0, 4000);
+        if (!body.trim()) return res.status(400).json({ error: 'A message cannot be empty' });
+        connection = await pool.getConnection();
+        const conversation = await loadConversation(connection, req.params.id);
+        if (!conversation) return res.status(404).json({ error: 'Conversation not found' });
+        if (!canAccessConversation(req.user, conversation)) {
+            return res.status(403).json({ error: 'This conversation is not yours' });
+        }
+        const [result] = await connection.execute(
+            'INSERT INTO chat_messages (conversation_id, sender_email, sender_role, body) VALUES (?, ?, ?, ?)',
+            [conversation.id, req.user.email, chatRoleFor(req.user), body]
+        );
+        await connection.execute('UPDATE conversations SET last_message_at = NOW() WHERE id = ?', [conversation.id]);
+        const [rows] = await connection.execute('SELECT * FROM chat_messages WHERE id = ?', [result.insertId]);
+        res.status(201).json(rows[0]);
+    } catch (err) {
+        console.error('Chat send error:', err);
+        res.status(500).json({ error: err.message });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 router.get('/designers', async (req, res) => {
     let connection;
     try {

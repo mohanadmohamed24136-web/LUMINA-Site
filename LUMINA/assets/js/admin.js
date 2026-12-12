@@ -12,7 +12,7 @@
         ? 'http://localhost:3000/api'
         : window.location.origin + '/api';
 
-    var VIEWS = ['overview', 'orders', 'products', 'moderation', 'designers', 'customers', 'feedback', 'money'];
+    var VIEWS = ['overview', 'orders', 'products', 'moderation', 'designers', 'customers', 'conversations', 'feedback', 'money'];
     // The sidebar calls the last screen "Revenue", so that is the name people put
     // in the URL. The view is keyed "money" internally: accept either name, and
     // keep the address bar on the one people expect.
@@ -1087,7 +1087,8 @@
                     '<td class="adm-num">' + (d.pending ? '<span style="color:var(--amber)">' + num(d.pending) + '</span>' : '0') + '</td>' +
                     '<td class="adm-num">' + num(d.sold) + '</td>' +
                     '<td class="adm-num">' + money(d.revenue) + '</td>' +
-                    '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm" data-designer="' + esc(d.email) + '">' + icon('eye') + 'Open</button></div></td>' +
+                    '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm" data-designer="' + esc(d.email) + '">' + icon('eye') + 'Open</button>' +
+                        '<button class="adm-btn adm-btn--sm" data-message-designer="' + esc(d.id) + '" data-name="' + esc(d.username || '') + '">' + icon('chat') + 'Message</button></div></td>' +
                     '</tr>';
             }).join(''),
             emptyState('No designers yet', 'Designer accounts appear here once they sign up.'));
@@ -1387,14 +1388,93 @@
         moderation: renderModeration,
         designers: renderDesigners,
         customers: renderCustomers,
+        conversations: renderConversations,
         feedback: renderFeedback,
         money: renderMoney
     };
 
     var TITLES = {
         overview: 'Overview', orders: 'Orders', products: 'Products', moderation: 'Moderation',
-        designers: 'Designers', customers: 'Customers', feedback: 'Feedback', money: 'Revenue'
-    };
+        designers: 'Designers', customers: 'Customers', feedback: 'Feedback', money: 'Revenue',
+        conversations: 'Conversations' };
+
+    // Every conversation in the store, with who is in it and what was last said.
+    function renderConversations() {
+        var host = $('#conversations-body');
+        if (!host) return;
+        host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">Loading conversations…</div></div>';
+        request('/chat/conversations').then(function (rows) {
+            if (!Array.isArray(rows) || !rows.length) {
+                host.innerHTML = '<div class="adm-card">' + emptyState('No conversations yet', 'A thread opens the moment a customer contacts a designer.') + '</div>';
+                return;
+            }
+            var html = '<div class="adm-card">';
+            html += table('<th>With</th><th>Type</th><th>Last message</th><th class="adm-num">Unread</th><th class="adm-num">Actions</th>',
+                rows.map(function (c) {
+                    var who = c.kind === 'admin_designer'
+                        ? 'LUMINA ↔ ' + esc(c.designer_name)
+                        : esc(c.customer_name) + ' ↔ ' + esc(c.designer_name);
+                    return '<tr>' +
+                        '<td class="adm-cell-main">' + who + '</td>' +
+                        '<td class="adm-cell-sub">' + (c.kind === 'admin_designer' ? 'Direct' : 'Customer') + '</td>' +
+                        '<td><div class="adm-cell-sub" style="max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(c.last_message || 'No messages yet') + '</div></td>' +
+                        '<td class="adm-num">' + (c.unread ? num(c.unread) : '—') + '</td>' +
+                        '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm" data-chat="' + c.id + '">' + icon('eye') + 'Open</button></div></td>' +
+                        '</tr>';
+                }).join(''),
+                emptyState('No conversations yet', 'A thread opens the moment a customer contacts a designer.'));
+            host.innerHTML = html + '</div>';
+        }).catch(function (err) {
+            host.innerHTML = '<div class="adm-card">' + emptyState('Could not load conversations', err.message || 'Try again') + '</div>';
+        });
+    }
+
+    // LUMINA's own thread with a designer: one per designer, opened the first time.
+    function openDesignerThread(designerId, designerName) {
+        request('/chat/conversations', { method: 'POST', body: { designerId: Number(designerId), kind: 'admin_designer' } })
+            .then(function (conversation) {
+                openConversation(conversation.id);
+            })
+            .catch(function (err) {
+                toast(err.message || 'Could not open the thread', 'error');
+            });
+    }
+
+    function openConversation(id) {
+        request('/chat/conversations/' + id + '/messages').then(function (data) {
+            var messages = (data && data.messages) || [];
+            var body = '<div id="adm-chat-thread" style="max-height:46vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px">' +
+                (messages.length ? messages.map(function (m) {
+                    var mine = m.sender_role === 'admin';
+                    return '<div style="align-self:' + (mine ? 'flex-end' : 'flex-start') + ';max-width:78%;background:' + (mine ? 'rgba(0,229,255,0.16)' : 'rgba(255,255,255,0.06)') + ';border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:8px 12px">' +
+                        '<div class="adm-cell-sub" style="margin-bottom:2px">' + esc(m.sender_role === 'admin' ? 'LUMINA' : (m.sender_name || m.sender_email)) + '</div>' +
+                        '<div class="adm-cell-main" style="white-space:pre-wrap">' + esc(m.body) + '</div>' +
+                        '<div class="adm-cell-sub" style="margin-top:2px">' + esc(dateTimeLabel(m.created_at)) + '</div></div>';
+                }).join('') : '<div class="adm-muted">No messages yet.</div>') + '</div>' +
+                '<div class="adm-field" style="margin-top:12px"><label class="adm-label" for="adm-chat-input">Reply</label>' +
+                '<textarea class="adm-input" id="adm-chat-input" rows="3" placeholder="Write as LUMINA"></textarea></div>';
+            modal.show({
+                title: 'Conversation',
+                body: body,
+                actions: [
+                    { label: 'Close', onClick: function () { modal.close(); } },
+                    {
+                        label: 'Send', kind: 'primary',
+                        onClick: function (btn) {
+                            var text = ($('#adm-chat-input').value || '').trim();
+                            if (!text) return;
+                            btn.disabled = true;
+                            request('/chat/conversations/' + id + '/messages', { method: 'POST', body: { body: text } })
+                                .then(function () { modal.close(); toast('Message sent'); renderConversations(); })
+                                .catch(function (err) { btn.disabled = false; toast(err.message || 'Could not send', 'error'); });
+                        }
+                    }
+                ]
+            });
+        }).catch(function (err) {
+            toast(err.message || 'Could not open the conversation', 'error');
+        });
+    }
 
     function render(view) {
         var renderer = RENDERERS[view];
@@ -1428,6 +1508,14 @@
     /* ---------- events ---------- */
 
     function bindEvents() {
+        document.addEventListener('click', function (event) {
+            var target = event.target.closest ? event.target.closest('[data-chat]') : null;
+            if (target) openConversation(target.getAttribute('data-chat'));
+        });
+        document.addEventListener('click', function (event) {
+            var target = event.target.closest ? event.target.closest('[data-message-designer]') : null;
+            if (target) openDesignerThread(target.getAttribute('data-message-designer'), target.getAttribute('data-name'));
+        });
         document.addEventListener('click', function (event) {
             var target = event.target.closest('[data-view], [data-goto], [data-page], [data-order], [data-rename], [data-product-status], [data-delete-product], [data-designer], [data-delete-user], [data-verify-user], [data-delete-feedback], [data-action], [data-retry]');
             if (!target) return;
