@@ -307,8 +307,8 @@
     function finish(state) {
         clear();
         markSeen();
-        var help = document.getElementById('tour-help');
-        if (help) help.remove();
+        // The help control stays put: finishing the tour is not the same as losing the
+        // way back into it.
     }
 
     function start(role) {
