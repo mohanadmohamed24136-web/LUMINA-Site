@@ -2983,7 +2983,8 @@ function ensureChatCss() {
     const style = document.createElement('style');
     style.id = 'lumina-chat-css';
     style.textContent =
-        '#lumina-chat-panel{height:100vh;height:100dvh;max-height:100vh;max-height:100dvh;}' +
+        // Above the tour's help button, which otherwise floats over the Send button.
+        '#lumina-chat-panel{z-index:401;height:100vh;height:100dvh;max-height:100vh;max-height:100dvh;}' +
         '#lumina-chat-body{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;}' +
         '#lumina-chat-compose{flex:0 0 auto;padding-bottom:calc(0.75rem + env(safe-area-inset-bottom,0px));}' +
         '@media (min-width:640px){#lumina-chat-panel{height:560px;max-height:560px;padding-bottom:0;}' +
