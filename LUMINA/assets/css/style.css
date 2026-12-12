@@ -1,19 +1,12 @@
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&display=swap');
-
 :root {
-    /* Ink, cream and one accent. The old neon names stay as variable names so every
-       existing rule keeps working, but they now hold quiet clothing colours. */
-    --cyan: #8A6A52;      /* accent: clay */
-    --magenta: #5B4636;   /* deeper walnut, for depth */
-    --gold: #C9B79C;      /* sand, the lightest tone */
-    --dark-bg: #14110E;   /* ink */
-    --glass-border: rgba(245, 240, 232, 0.12);
-    --glass-bg: rgba(20, 17, 14, 0.82);
-    --neon-glow: none;
-    --surface: rgba(245, 240, 232, 0.04);
-    --cream: #F5F0E8;
-    --ink: #14110E;
-    --accent: #8A6A52;
+    --cyan: #00F0FF;
+    --magenta: #FF00AA;
+    --gold: #FFD700;
+    --dark-bg: #050505;
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --glass-bg: rgba(10, 10, 10, 0.7);
+    --neon-glow: 0 0 30px rgba(0, 240, 255, 0.2);
+    --surface: rgba(255, 255, 255, 0.03);
 }
 
 * {
@@ -21,13 +14,6 @@
     padding: 0;
     box-sizing: border-box;
     font-family: 'Plus Jakarta Sans', sans-serif;
-}
-
-/* Display face for headings: a high-contrast serif reads as a label, not a product. */
-h1, h2, .luxury-title {
-    font-family: 'Cormorant Garamond', 'Times New Roman', serif;
-    font-weight: 500;
-    letter-spacing: -0.01em;
 }
 
 /* Decorative layers (the slow-zoom hero image, the mesh, and section tints that
@@ -54,9 +40,11 @@ body {
     width: 100%;
     height: 100%;
     z-index: -1;
-    background:
-        radial-gradient(circle at 15% 10%, rgba(201, 179, 156, 0.07) 0%, transparent 45%),
-        radial-gradient(circle at 85% 90%, rgba(138, 106, 82, 0.06) 0%, transparent 45%);
+    background: 
+        radial-gradient(circle at 10% 20%, rgba(0, 240, 255, 0.1) 0%, transparent 40%),
+        radial-gradient(circle at 90% 80%, rgba(255, 0, 170, 0.1) 0%, transparent 40%),
+        radial-gradient(circle at 50% 50%, rgba(255, 215, 0, 0.05) 0%, transparent 50%);
+    animation: mesh-flow 30s linear infinite;
 }
 
 @keyframes mesh-flow {
@@ -67,17 +55,23 @@ body {
 
 /* --- UI Elements --- */
 .glass {
-    /* Flat surface with a hairline edge. No blur and no glow: the photograph behind
-       the card should be the thing you notice. */
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
     background: var(--glass-bg);
     border: 1px solid var(--glass-border);
-    box-shadow: none;
+    box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.6);
     position: relative;
     overflow: hidden;
 }
 
 .glass::before {
-    content: none;
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+    opacity: 0.03;
+    pointer-events: none;
+    z-index: -1;
 }
 
 /* Gradients */
@@ -89,7 +83,20 @@ body {
 }
 
 .btn-premium::after {
-    content: none;
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(circle, rgba(255,255,255,0.2) 0%, transparent 70%);
+    opacity: 0;
+    transition: opacity 0.5s;
+    pointer-events: none;
+}
+
+.btn-premium:hover::after {
+    opacity: 1;
 }
 
 /* Custom Scrollbar for Premium Feel */
@@ -112,28 +119,29 @@ body {
 
 /* Text Gradient Utilities */
 .text-gradient-cyan {
-    background: linear-gradient(to right, var(--cyan), var(--gold));
+    background: linear-gradient(to right, var(--cyan), #fff);
     background-clip: text;
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
 }
 
 .text-gradient-magenta {
-    background: linear-gradient(to right, var(--magenta), var(--gold));
+    background: linear-gradient(to right, var(--magenta), #fff);
     background-clip: text;
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
 }
 
 .text-gradient-gold {
-    background: linear-gradient(to right, var(--gold), var(--cyan));
+    background: linear-gradient(to right, var(--gold), #fff);
     background-clip: text;
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
 }
 
 .btn-premium:hover {
-    transform: translateY(-1px);
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 0 20px 40px -10px rgba(0, 240, 255, 0.3);
 }
 
 .product-card {
@@ -142,7 +150,7 @@ body {
 
 .product-card:hover {
     transform: translateY(-10px) scale(1.02);
-    border-color: rgba(201, 179, 156, 0.12 ) !important;
+    border-color: rgba(0, 240, 255, 0.3) !important;
 }
 
 .product-card .image-zoom {
@@ -164,7 +172,7 @@ input, textarea, select {
 input:focus, textarea:focus {
     background: rgba(255, 255, 255, 0.05) !important;
     border-color: var(--cyan) !important;
-    box-shadow: 0 0 20px rgba(201, 179, 156, 0.1 ) !important;
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.1) !important;
     outline: none;
 }
 
@@ -192,8 +200,8 @@ input:focus, textarea:focus {
 
 /* Animation Utilities */
 @keyframes pulse-glow {
-    0%, 100% { box-shadow: 0 0 0px rgba(201, 179, 156, 0.0 ); border-color: rgba(255, 255, 255, 0.05); }
-    50% { box-shadow: 0 0 20px rgba(201, 179, 156, 0.12 ); border-color: var(--cyan); }
+    0%, 100% { box-shadow: 0 0 0px rgba(0, 240, 255, 0); border-color: rgba(255, 255, 255, 0.05); }
+    50% { box-shadow: 0 0 20px rgba(0, 240, 255, 0.2); border-color: var(--cyan); }
 }
 
 .animate-pulse-glow {
@@ -250,8 +258,8 @@ input:focus, textarea:focus {
 }
 
 @keyframes pulse-glow {
-    0%, 100% { box-shadow: 0 0 20px rgba(201, 179, 156, 0.12 ); }
-    50% { box-shadow: 0 0 40px rgba(201, 179, 156, 0.12 ); }
+    0%, 100% { box-shadow: 0 0 20px rgba(0, 240, 255, 0.2); }
+    50% { box-shadow: 0 0 40px rgba(0, 240, 255, 0.4); }
 }
 
 .animate-pulse-glow {
@@ -403,16 +411,17 @@ body.rtl #mobile-menu.hidden {
 
 /* Light Mode Support - Redefined for maximum impact */
 body.light {
-    --dark-bg: #F5F0E8;
-    --glass-bg: rgba(255, 255, 255, 0.72);
-    --glass-border: rgba(20, 17, 14, 0.12);
-    --surface: rgba(20, 17, 14, 0.03);
+    --dark-bg: #fdfdfd;
+    --glass-bg: rgba(255, 255, 255, 0.85);
+    --glass-border: rgba(0, 0, 0, 0.1);
+    --surface: rgba(0, 0, 0, 0.02);
 }
 
 body.light .bg-mesh {
-    background:
-        radial-gradient(circle at 15% 10%, rgba(138, 106, 82, 0.06) 0%, transparent 45%),
-        radial-gradient(circle at 85% 90%, rgba(201, 179, 156, 0.10) 0%, transparent 45%);
+    background: 
+        radial-gradient(circle at 10% 20%, rgba(0, 240, 255, 0.05) 0%, transparent 40%),
+        radial-gradient(circle at 90% 80%, rgba(255, 0, 170, 0.05) 0%, transparent 40%),
+        radial-gradient(circle at 50% 50%, rgba(255, 215, 0, 0.03) 0%, transparent 50%);
 }
 
 body.light .text-white, 
@@ -422,7 +431,7 @@ body.light span.text-white,
 body.light #summary-total,
 body.light #modal-total-amount,
 body.light #checkout-total { 
-    color: #14110E !important; 
+    color: #050505 !important; 
 }
 
 body.light .text-gray-400, 
@@ -439,13 +448,13 @@ body.light .glass a,
 body.light .glass button,
 body.light a.glass,
 body.light button.glass {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .glass i[data-lucide],
 body.light a.glass i[data-lucide],
 body.light button.glass i[data-lucide] {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .glass {
@@ -453,37 +462,6 @@ body.light .glass {
     border-color: var(--glass-border);
     box-shadow: 0 15px 35px -5px rgba(0, 0, 0, 0.05);
 }
-
-/* --- Restrained light mode ---
-   The pages are written dark-first with utility classes, so light mode is finished
-   here in one place rather than page by page: surfaces, hairlines, muted text and
-   form fields. Colours are ink on cream. */
-body.light { color: #14110E; }
-
-body.light .bg-dark-bg { background-color: #F5F0E8 !important; }
-body.light .bg-dark-card { background-color: rgba(255, 255, 255, 0.7) !important; }
-body.light .border-white\/5,
-body.light .border-white\/10 { border-color: rgba(20, 17, 14, 0.10) !important; }
-body.light .divide-white\/5 > :not([hidden]) ~ :not([hidden]),
-body.light .divide-white\/10 > :not([hidden]) ~ :not([hidden]) { border-color: rgba(20, 17, 14, 0.08) !important; }
-body.light .text-gray-300 { color: #3A3630 !important; }
-body.light .text-gray-600,
-body.light .text-gray-700 { color: #6B655C !important; }
-body.light nav.glass,
-body.light footer { background-color: rgba(245, 240, 232, 0.92) !important; }
-body.light input,
-body.light textarea,
-body.light select {
-    background-color: #FFFFFF !important;
-    color: #14110E !important;
-    border-color: rgba(20, 17, 14, 0.16) !important;
-}
-body.light input::placeholder,
-body.light textarea::placeholder { color: rgba(20, 17, 14, 0.45) !important; }
-body.light .bg-white { background-color: #14110E !important; }
-body.light .bg-white.text-black,
-body.light .text-black { color: #F5F0E8 !important; }
-body.light .hover\:bg-white:hover { background-color: #14110E !important; }
 
 /* Modals Overlay Fix */
 body.light .bg-dark-bg\/90, 
@@ -534,7 +512,7 @@ body.light #checkout-modal input,
 body.light #checkout-modal textarea {
     background: #ffffff !important;
     border: 1px solid rgba(0, 0, 0, 0.08) !important;
-    color: #14110E !important;
+    color: #050505 !important;
     box-shadow: inset 0 2px 4px rgba(0,0,0,0.01);
 }
 
@@ -542,7 +520,7 @@ body.light #checkout-modal input:focus,
 body.light #checkout-modal textarea:focus {
     border-color: var(--cyan) !important;
     background: #ffffff !important;
-    box-shadow: 0 0 20px rgba(201, 179, 156, 0.08 ) !important;
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.08) !important;
 }
 
 body.light #checkout-items .glass,
@@ -553,7 +531,7 @@ body.light #checkout-items .bg-white\/5 {
 }
 
 body.light #place-order-btn {
-    background: #14110E !important;
+    background: #050505 !important;
     color: #ffffff !important;
     box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1) !important;
 }
@@ -562,7 +540,7 @@ body.light #place-order-btn:hover {
     background: var(--cyan) !important;
     color: #000000 !important;
     transform: translateY(-2px);
-    box-shadow: 0 25px 50px rgba(201, 179, 156, 0.12 ) !important;
+    box-shadow: 0 25px 50px rgba(0, 240, 255, 0.3) !important;
 }
 
 body.light .border-white\/5,
@@ -576,7 +554,7 @@ body.light .bg-white\/5 i,
 body.light .bg-white\/10 i,
 body.light .bg-white\/5 span,
 body.light .bg-white\/10 span {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .bg-white\/5 {
@@ -596,7 +574,7 @@ body.light nav.glass {
 body.light input, body.light textarea, body.light select {
     background: rgba(0, 0, 0, 0.03) !important;
     border: 1px solid rgba(0, 0, 0, 0.1) !important;
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light input::placeholder, body.light textarea::placeholder {
@@ -609,7 +587,7 @@ body.light #checkout-items span,
 body.light #checkout-items p,
 body.light #orders-list span,
 body.light #orders-list p {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #cart-items-list .text-gray-500,
@@ -619,7 +597,7 @@ body.light #orders-list .text-gray-500 {
 }
 
 body.light #order-summary span.text-white {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #order-summary .text-primary-cyan {
@@ -627,7 +605,7 @@ body.light #order-summary .text-primary-cyan {
 }
 
 body.light .theme-icon {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #favorites-modal .glass,
@@ -641,7 +619,7 @@ body.light #favorites-modal p,
 body.light #upload-modal h2,
 body.light #upload-modal label,
 body.light #upload-modal span:not(.text-primary-cyan):not(.text-primary-magenta) {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #upload-modal .bg-black\/60 {
@@ -653,11 +631,11 @@ body.light #upload-modal input,
 body.light #upload-modal textarea {
     background: rgba(0, 0, 0, 0.03) !important;
     border: 1px solid rgba(0, 0, 0, 0.1) !important;
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #initialize-asset-btn {
-    background: #14110E !important;
+    background: #050505 !important;
     color: #ffffff !important;
 }
 
@@ -672,7 +650,7 @@ body.light .group\/cta .bg-black\/60 {
 
 body.light .group\/cta h2,
 body.light .group\/cta p {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #fav-badge,
@@ -694,7 +672,7 @@ body.light aside h2,
 body.light aside h3,
 body.light aside p,
 body.light aside span:not(.text-primary-cyan):not(.text-primary-magenta):not(.text-primary-gold) {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .nav-btn.bg-white\/5 {
@@ -705,12 +683,12 @@ body.light .nav-btn.bg-white\/5 {
 
 body.light .nav-btn.bg-white\/5:hover {
     background-color: rgba(0, 0, 0, 0.06) !important;
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .nav-btn.text-primary-cyan {
-    background-color: rgba(201, 179, 156, 0.1 ) !important;
-    border-color: rgba(201, 179, 156, 0.12 ) !important;
+    background-color: rgba(0, 240, 255, 0.1) !important;
+    border-color: rgba(0, 240, 255, 0.3) !important;
     color: #008fa0 !important;
 }
 
@@ -719,7 +697,7 @@ body.light table th {
 }
 
 body.light table td {
-    color: #14110E !important;
+    color: #050505 !important;
     border-bottom-color: rgba(0, 0, 0, 0.05) !important;
 }
 
@@ -731,7 +709,7 @@ body.light #upgrade-modal .glass {
 body.light #upgrade-modal h3,
 body.light #upgrade-modal p,
 body.light #upgrade-modal li {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #upgrade-modal .bg-white\/5 {
@@ -739,7 +717,7 @@ body.light #upgrade-modal .bg-white\/5 {
 }
 
 body.light #tab-analytics .glass h3 {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #finance-table-body tr {
@@ -755,13 +733,13 @@ body.light .glass::before {
 }
 
 body.light .btn-premium.glass {
-    color: #14110E;
+    color: #050505;
     background: rgba(255, 255, 255, 0.9);
     border-color: rgba(0, 0, 0, 0.1);
 }
 
 body.light .bg-white.text-black {
-    background-color: #14110E !important;
+    background-color: #050505 !important;
     color: #ffffff !important;
 }
 
@@ -770,7 +748,7 @@ body.light .glass.hover\:bg-white\/10:hover {
 }
 
 body.light #confirm-order-payment-btn {
-    background-color: #14110E !important;
+    background-color: #050505 !important;
     color: #ffffff !important;
 }
 
@@ -780,7 +758,7 @@ body.light #confirm-order-payment-btn:hover {
 }
 
 body.light #place-order-btn {
-    box-shadow: 0 10px 30px rgba(201, 179, 156, 0.12 ) !important;
+    box-shadow: 0 10px 30px rgba(0, 240, 255, 0.2) !important;
 }
 
 body.light .shadow-white\/5 {
@@ -800,7 +778,7 @@ body.light .text-primary-gold {
 }
 
 body.light #cart-badge {
-    background-color: #14110E !important;
+    background-color: #050505 !important;
     color: #ffffff !important;
     border-color: #ffffff !important;
 }
@@ -808,7 +786,7 @@ body.light #cart-badge {
 body.light .btn-premium.glass:hover {
     background: #ffffff;
     border-color: var(--cyan);
-    box-shadow: 0 10px 30px -5px rgba(201, 179, 156, 0.12 );
+    box-shadow: 0 10px 30px -5px rgba(0, 240, 255, 0.2);
 }
 
 body.light .size-btn.glass, 
@@ -825,18 +803,18 @@ body.light .color-btn span,
 body.light #quantity-display,
 body.light #product-description,
 body.light #avg-rating-text {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .size-btn:hover,
 body.light .color-btn:hover {
     border-color: var(--cyan) !important;
-    background: rgba(201, 179, 156, 0.05 ) !important;
+    background: rgba(0, 240, 255, 0.05) !important;
 }
 
 body.light .size-btn.bg-primary-cyan\/10,
 body.light .color-btn.bg-primary-cyan\/10 {
-    background-color: rgba(201, 179, 156, 0.12 ) !important;
+    background-color: rgba(0, 240, 255, 0.15) !important;
     border-color: var(--cyan) !important;
 }
 
@@ -847,12 +825,12 @@ body.light #designer-card.glass {
 }
 
 body.light #designer-card h3 {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #designer-card #designer-asset-count,
 body.light #designer-card #designer-avg-rating {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #designer-modal .glass {
@@ -864,12 +842,12 @@ body.light #designer-modal h2,
 body.light #designer-modal h3,
 body.light #designer-modal p,
 body.light #designer-modal span:not(.text-primary-cyan):not(.text-primary-magenta) {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #checkout-modal h2,
 body.light #checkout-modal h3 {
-    color: #14110E !important;
+    color: #050505 !important;
     font-weight: 900 !important;
     letter-spacing: -0.02em !important;
     border-bottom: 2px solid rgba(0, 0, 0, 0.05);
@@ -878,12 +856,12 @@ body.light #checkout-modal h3 {
 }
 body.light #checkout-modal #checkout-total,
 body.light #checkout-modal #modal-total-amount {
-    color: #14110E !important;
+    color: #050505 !important;
     font-weight: 800 !important;
 }
 
 body.light #checkout-modal span:not(.text-primary-cyan):not(.text-primary-magenta):not(.text-gray-500):not(.text-gray-400) {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #designer-modal .bg-dark-bg {
@@ -894,11 +872,11 @@ body.light #designer-modal .bg-dark-bg {
 body.light #feedback-comment {
     background: #ffffff !important;
     border: 1px solid rgba(0, 0, 0, 0.1) !important;
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #submit-feedback-btn {
-    background: #14110E !important;
+    background: #050505 !important;
     color: #ffffff !important;
 }
 
@@ -922,14 +900,14 @@ body.light #designer-portal-nav button span,
 body.light #designer-portal-nav a span,
 body.light #admin-portal-nav button span,
 body.light #admin-portal-nav a span {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .sidebar-scroll button i,
 body.light .sidebar-scroll a i,
 body.light nav i[data-lucide],
 body.light nav a.font-bold {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 /* --- Product Card Light Mode Improvements --- */
@@ -941,11 +919,11 @@ body.light .product-card {
 
 body.light .product-card:hover {
     border-color: var(--cyan) !important;
-    box-shadow: 0 20px 40px -10px rgba(201, 179, 156, 0.12 ) !important;
+    box-shadow: 0 20px 40px -10px rgba(0, 240, 255, 0.15) !important;
 }
 
 body.light .product-card h3 {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .product-card .text-gray-500 {
@@ -963,7 +941,7 @@ body.light .product-card .bg-white\/5 {
 body.light .product-card .glass {
     background: rgba(255, 255, 255, 0.9) !important;
     border-color: rgba(0, 0, 0, 0.05) !important;
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .product-card .glass:hover {
@@ -976,20 +954,20 @@ body.light .product-card .group-hover\:opacity-100 {
 }
 
 body.light .product-card .group-hover\:opacity-100 p {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 /* Badge Fix */
 body.light .bg-primary-cyan\/20 {
-    background-color: rgba(201, 179, 156, 0.1 ) !important;
+    background-color: rgba(0, 240, 255, 0.1) !important;
     color: #008fa0 !important;
-    border-color: rgba(201, 179, 156, 0.12 ) !important;
+    border-color: rgba(0, 240, 255, 0.2) !important;
 }
 
 /* Button Fixes */
 body.light .product-card a.glass {
     background: #f1f5f9 !important;
-    color: #14110E !important;
+    color: #050505 !important;
     border: 1px solid rgba(0, 0, 0, 0.05) !important;
 }
 
@@ -998,7 +976,7 @@ body.light .product-card a.glass:hover {
 }
 
 body.light .product-card .btn-premium.bg-white {
-    background-color: #14110E !important;
+    background-color: #050505 !important;
     color: #ffffff !important;
 }
 
@@ -1009,7 +987,7 @@ body.light .product-card .btn-premium.bg-white:hover {
 
 /* Favorite button fix */
 body.light .product-card button.glass i[data-lucide="heart"] {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .product-card button.glass i.fill-primary-magenta {
@@ -1031,13 +1009,13 @@ body.light .glass.bg-white\/5 {
 }
 
 body.light .glass.bg-white\/5 span {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 /* Ticker Fix */
 body.light .fixed.top-16.md\:top-24.bg-primary-cyan\/10 {
-    background-color: rgba(201, 179, 156, 0.05 ) !important;
-    border-color: rgba(201, 179, 156, 0.1 ) !important;
+    background-color: rgba(0, 240, 255, 0.05) !important;
+    border-color: rgba(0, 240, 255, 0.1) !important;
 }
 
 body.light .animate-marquee span.text-white\/40 {
@@ -1048,13 +1026,13 @@ body.light .animate-marquee span.text-white\/40 {
 body.light #main-search {
     background: #f1f5f9 !important;
     border-color: rgba(0, 0, 0, 0.05) !important;
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #main-search:focus {
     background: #ffffff !important;
     border-color: var(--cyan) !important;
-    box-shadow: 0 0 20px rgba(201, 179, 156, 0.1 ) !important;
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.1) !important;
 }
 
 /* Footer & Global Elements */
@@ -1070,12 +1048,12 @@ body.light .border-t.border-white\/5 {
 /* Product Detail Page Specifics */
 body.light #product-origin-badge.glass {
     background: rgba(255, 255, 255, 0.9) !important;
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #gallery-nav button.glass {
     background: rgba(255, 255, 255, 0.8) !important;
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #gallery-nav button.glass:hover {
@@ -1089,16 +1067,16 @@ body.light #gallery-thumbnails .glass {
 
 body.light #gallery-thumbnails .border-primary-cyan {
     border-color: var(--cyan) !important;
-    box-shadow: 0 0 15px rgba(201, 179, 156, 0.12 );
+    box-shadow: 0 0 15px rgba(0, 240, 255, 0.2);
 }
 
 body.light .luxury-subtitle.bg-primary-cyan\/10 {
-    background-color: rgba(201, 179, 156, 0.1 ) !important;
+    background-color: rgba(0, 240, 255, 0.1) !important;
     color: #008fa0 !important;
 }
 
 body.light #product-price.luxury-title {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .w-full.h-px.bg-white\/5 {
@@ -1127,7 +1105,7 @@ body.light #toast-container .bg-white\/5 {
 }
 
 body.light #toast-container span.text-white {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light nav a.font-bold:hover {
@@ -1150,25 +1128,25 @@ body.light .color-btn:hover {
 
 body.light .size-btn.bg-primary-cyan\/10,
 body.light .color-btn.bg-primary-cyan\/10 {
-    background-color: rgba(201, 179, 156, 0.12 ) !important;
+    background-color: rgba(0, 240, 255, 0.15) !important;
     border-color: var(--cyan) !important;
 }
 
 body.light #quantity-display {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .btn-premium.glass span {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .product-card .glass.py-2\.5,
 body.light .product-card a.glass.py-2\.5 {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .product-card .btn-premium.bg-white {
-    background-color: #14110E !important;
+    background-color: #050505 !important;
     color: #ffffff !important;
 }
 
@@ -1182,7 +1160,7 @@ body.light .text-primary-magenta i[data-lucide] { color: var(--magenta) !importa
 
 /* Fix for AI Studio & AR Fitting buttons specifically */
 body.light .glass.rounded-2xl.md\:rounded-3xl.border-white\/5 span {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .glass.rounded-2xl.md\:rounded-3xl.border-white\/5:hover {
@@ -1190,9 +1168,9 @@ body.light .glass.rounded-2xl.md\:rounded-3xl.border-white\/5:hover {
 }
 
 /* Fix for specific elements in light mode */
-body.light .bg-primary-cyan\/10 { background-color: rgba(201, 179, 156, 0.05 ); }
-body.light .bg-primary-magenta\/10 { background-color: rgba(138, 106, 82, 0.05 ); }
-body.light .bg-primary-gold\/10 { background-color: rgba(91, 70, 54, 0.05 ); }
+body.light .bg-primary-cyan\/10 { background-color: rgba(0, 240, 255, 0.05); }
+body.light .bg-primary-magenta\/10 { background-color: rgba(255, 0, 170, 0.05); }
+body.light .bg-primary-gold\/10 { background-color: rgba(255, 215, 0, 0.05); }
 body.light .bg-white\/5 { background-color: rgba(0, 0, 0, 0.03) !important; }
 body.light .bg-white\/10 { background-color: rgba(0, 0, 0, 0.05) !important; }
 body.light .border-white\/5 { border-color: rgba(0, 0, 0, 0.08) !important; }
@@ -1233,7 +1211,7 @@ body.light .star-btn i.fill-primary-gold {
 body.light #feedback-comment {
     background: rgba(0, 0, 0, 0.03) !important;
     border: 1px solid rgba(0, 0, 0, 0.08) !important;
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #feedback-comment:focus {
@@ -1242,7 +1220,7 @@ body.light #feedback-comment:focus {
 }
 
 body.light #submit-feedback-btn {
-    background: #14110E !important;
+    background: #050505 !important;
     color: #ffffff !important;
 }
 
@@ -1252,7 +1230,7 @@ body.light #submit-feedback-btn:hover {
 }
 
 body.light #avg-rating-text {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 /* Ticker Fix */
@@ -1276,7 +1254,7 @@ body.light .glass.flex.items-center.gap-4.p-4.rounded-2xl.border-white\/5 span,
 body.light .glass.flex.items-center.gap-4.p-4.rounded-2xl.border-white\/5 i,
 body.light .glass.flex.items-center.gap-4.p-4.rounded-2xl span,
 body.light .glass.flex.items-center.gap-4.p-4.rounded-2xl i {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light .glass.flex.items-center.gap-4.p-4.rounded-2xl.border-white\/5:hover span {
@@ -1327,7 +1305,7 @@ body.light #checkout-modal .text-gray-500 {
 body.light #checkout-modal input {
     background: rgba(0, 0, 0, 0.03) !important;
     border: 1px solid rgba(0, 0, 0, 0.1) !important;
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #checkout-modal input:focus {
@@ -1346,7 +1324,7 @@ body.light #checkout-modal button.glass:hover {
 /* Specific fix for cart items text in light mode */
 body.light #cart-items-list span,
 body.light #cart-items-list p {
-    color: #14110E !important;
+    color: #050505 !important;
 }
 
 body.light #cart-items-list .text-primary-cyan {
@@ -1381,7 +1359,7 @@ body.light .premium-select {
 
 body.light .premium-select option {
     background: #fff;
-    color: #14110E;
+    color: #050505;
 }
 
 /* Sidebar Scroll for Admin/Designer Portals */

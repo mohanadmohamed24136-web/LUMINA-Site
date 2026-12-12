@@ -28,7 +28,7 @@
     <script>
         tailwind.config = {
             darkMode: 'class',
-            theme: { extend: { colors: { primary: { cyan: "#8A6A52", magenta: "#5B4636", gold: "#C9B79C" }, dark: { bg: "#14110E", card: "rgba(20, 20, 20, 0.7)", border: "rgba(255, 255, 255, 0.1)" } } } }
+            theme: { extend: { colors: { primary: { cyan: "#00F0FF", magenta: "#FF00AA", gold: "#FFD700" }, dark: { bg: "#050505", card: "rgba(20, 20, 20, 0.7)", border: "rgba(255, 255, 255, 0.1)" } } } }
         }
     </script>
 </head>
@@ -42,7 +42,7 @@
                 <div class="w-8 h-8 md:w-10 md:h-10 bg-gradient-to-br from-primary-cyan to-primary-magenta rounded-lg md:rounded-xl flex items-center justify-center">
                     <i data-lucide="sparkles" class="w-4 h-4 md:w-6 md:h-6 text-white"></i>
                 </div>
-                <span class="text-lg md:text-2xl font-black text-white tracking-tighter uppercase block">LUMINA</span>
+                <span class="text-lg md:text-2xl font-black bg-gradient-to-r from-primary-cyan via-primary-magenta to-primary-gold bg-clip-text text-transparent tracking-tighter uppercase block">LUMINA</span>
             </a>
 
             <div class="flex-1 max-w-xl relative group hidden lg:block">
@@ -179,7 +179,7 @@
                         </div>
                         
                         <div class="md:col-span-2 flex justify-end relative">
-                            <button onclick="commitChanges()" class="w-full md:w-auto bg-primary-cyan text-black px-12 md:px-16 py-4 md:py-5 rounded-xl md:rounded-2xl font-black text-[11px] md:text-xs uppercase tracking-[0.3em] hover:scale-105 active:scale-95 transition-all shadow-[0_15px_40px_rgba(201, 179, 156, 0.12 )] hover:shadow-[0_20px_50px_rgba(201, 179, 156, 0.12 )]">
+                            <button onclick="commitChanges()" class="w-full md:w-auto bg-primary-cyan text-black px-12 md:px-16 py-4 md:py-5 rounded-xl md:rounded-2xl font-black text-[11px] md:text-xs uppercase tracking-[0.3em] hover:scale-105 active:scale-95 transition-all shadow-[0_15px_40px_rgba(0,240,255,0.2)] hover:shadow-[0_20px_50px_rgba(0,240,255,0.3)]">
                                 Commit Changes
                             </button>
                         </div>
@@ -330,7 +330,7 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-16 mb-20">
                 <!-- Brand Info -->
                 <div class="space-y-8 text-left">
-                    <a href="index.html" class="text-3xl font-black text-white tracking-tighter uppercase">LUMINA</a>
+                    <a href="index.html" class="text-3xl font-black bg-gradient-to-r from-primary-cyan via-primary-magenta to-primary-gold bg-clip-text text-transparent tracking-tighter uppercase">LUMINA</a>
                     <p class="text-gray-500 text-sm font-medium leading-relaxed">
                         Clothing designed and made by independent designers. LUMINA is where the two of you meet.
                     </p>

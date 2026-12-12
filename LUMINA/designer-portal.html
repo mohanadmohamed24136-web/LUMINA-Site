@@ -54,7 +54,7 @@
     <script>
         tailwind.config = {
             darkMode: 'class',
-            theme: { extend: { colors: { primary: { cyan: "#8A6A52", magenta: "#5B4636", gold: "#C9B79C" }, dark: { bg: "#14110E", card: "rgba(20, 20, 20, 0.7)", border: "rgba(255, 255, 255, 0.1)" } } } }
+            theme: { extend: { colors: { primary: { cyan: "#00F0FF", magenta: "#FF00AA", gold: "#FFD700" }, dark: { bg: "#050505", card: "rgba(20, 20, 20, 0.7)", border: "rgba(255, 255, 255, 0.1)" } } } }
         }
     </script>
 </head>
@@ -63,7 +63,7 @@
 
     <nav class="sticky top-0 z-50 glass py-3 md:py-4 px-4 md:px-6 mx-2 md:mx-4 mt-4 rounded-2xl md:rounded-3xl border-white/5">
         <div class="container mx-auto flex justify-between items-center gap-4 md:gap-8">
-            <a href="index.html" class="text-xl md:text-2xl font-black text-white tracking-tighter hover:scale-105 transition-transform shrink-0">
+            <a href="index.html" class="text-xl md:text-2xl font-black bg-gradient-to-r from-primary-cyan via-primary-magenta to-primary-gold bg-clip-text text-transparent tracking-tighter hover:scale-105 transition-transform shrink-0">
                 LUMINA
             </a>
 
@@ -140,7 +140,7 @@
                                 <i data-lucide="crown" class="w-5 h-5"></i>
                             </div>
                         </div>
-                        <button id="upgrade-btn" onclick="showUpgradeModal()" class="btn-premium w-full bg-primary-cyan text-black py-4 rounded-xl font-black text-[10px] uppercase tracking-[0.2em] active:scale-[0.98] transition-all shadow-[0_15px_30px_rgba(201, 179, 156, 0.12 )] hidden">
+                        <button id="upgrade-btn" onclick="showUpgradeModal()" class="btn-premium w-full bg-primary-cyan text-black py-4 rounded-xl font-black text-[10px] uppercase tracking-[0.2em] active:scale-[0.98] transition-all shadow-[0_15px_30px_rgba(0,240,255,0.2)] hidden">
                             Upgrade to Premium
                         </button>
                     </div>
@@ -148,7 +148,7 @@
                     <nav class="w-full overflow-x-auto lg:overflow-visible scrollbar-hide relative">
                         <ul class="flex lg:flex-col gap-3 min-w-max lg:min-w-0">
                             <li class="shrink-0 lg:w-full">
-                                <button onclick="showUploadModal()" class="btn-premium w-full flex items-center justify-center gap-4 px-6 py-5 rounded-2xl bg-primary-cyan text-black active:scale-[0.98] transition-all group/upload shadow-[0_10px_30px_rgba(201, 179, 156, 0.12 )] mb-4">
+                                <button onclick="showUploadModal()" class="btn-premium w-full flex items-center justify-center gap-4 px-6 py-5 rounded-2xl bg-primary-cyan text-black active:scale-[0.98] transition-all group/upload shadow-[0_10px_30px_rgba(0,240,255,0.2)] mb-4">
                                     <i data-lucide="plus-circle" class="w-5 h-5 group-hover/upload:rotate-90 transition-transform"></i>
                                     <span class="text-[12px] font-black uppercase tracking-[0.2em]">Upload design</span>
                                 </button>
@@ -259,7 +259,7 @@
                         </div>
                         
                         <div class="md:col-span-2 flex justify-end relative">
-                            <button onclick="commitChanges()" class="btn-premium w-full md:w-auto bg-primary-cyan text-black px-12 md:px-16 py-4 md:py-5 rounded-xl md:rounded-2xl font-black text-[11px] md:text-xs uppercase tracking-[0.3em] active:scale-[0.98] transition-all shadow-[0_15px_40px_rgba(201, 179, 156, 0.12 )] hover:shadow-[0_20px_50px_rgba(201, 179, 156, 0.12 )]">
+                            <button onclick="commitChanges()" class="btn-premium w-full md:w-auto bg-primary-cyan text-black px-12 md:px-16 py-4 md:py-5 rounded-xl md:rounded-2xl font-black text-[11px] md:text-xs uppercase tracking-[0.3em] active:scale-[0.98] transition-all shadow-[0_15px_40px_rgba(0,240,255,0.2)] hover:shadow-[0_20px_50px_rgba(0,240,255,0.3)]">
                                 Commit Changes
                             </button>
                         </div>
@@ -624,7 +624,7 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-16 mb-20">
                 <!-- Brand Info -->
                 <div class="space-y-8 text-left">
-                    <a href="index.html" class="text-3xl font-black text-white tracking-tighter uppercase">LUMINA</a>
+                    <a href="index.html" class="text-3xl font-black bg-gradient-to-r from-primary-cyan via-primary-magenta to-primary-gold bg-clip-text text-transparent tracking-tighter uppercase">LUMINA</a>
                     <p class="text-gray-500 text-sm font-medium leading-relaxed">
                         Clothing designed and made by independent designers. LUMINA is where the two of you meet.
                     </p>
