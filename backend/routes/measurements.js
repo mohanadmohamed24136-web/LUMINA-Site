@@ -201,10 +201,20 @@ const TABLES = [
 // The last run's report. A failed ALTER used to disappear into the boot log,
 // which nobody reads on a serverless host, so the outcome is kept where an
 // administrator can ask for it and summarised on /api/health.
-let lastSchemaReport = null;
+let lastSchemaReport = { state: 'pending', startedAt: null, applied: [], present: [], failed: [] };
+
+// Called by the boot block when it fails before or during this check, so the
+// reason survives the catch that keeps the API alive.
+function noteSchemaFailure(err) {
+    lastSchemaReport.state = 'error';
+    lastSchemaReport.errorCode = (err && (err.code || err.errno)) || 'unknown';
+    lastSchemaReport.errorMessage = err && err.message ? String(err.message).slice(0, 300) : 'unknown';
+    lastSchemaReport.finishedAt = new Date().toISOString();
+}
 
 async function ensureMeasurementSchema(connection) {
-    const report = { checkedAt: new Date().toISOString(), applied: [], present: [], failed: [] };
+    const report = { state: 'running', startedAt: new Date().toISOString(), applied: [], present: [], failed: [] };
+    lastSchemaReport = report;
     for (const [table, columns] of COLUMN_GROUPS) {
         let present = [];
         try {
@@ -240,6 +250,8 @@ async function ensureMeasurementSchema(connection) {
             console.error('measurements: could not create ' + name + ': ' + err.message);
         }
     }
+    report.state = report.failed.length === 0 ? 'done' : 'partial';
+    report.finishedAt = new Date().toISOString();
     lastSchemaReport = report;
     return report;
 }
@@ -287,6 +299,7 @@ module.exports = {
     router,
     ensureMeasurementSchema,
     schemaReport,
+    noteSchemaFailure,
     measurementReady,
     garmentOrNull,
     GARMENTS

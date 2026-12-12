@@ -58,7 +58,12 @@ app.get(['/health', '/api/health'], (req, res) => {
     res.json({
         ok: true,
         path: req.url,
-        measurements: report ? { applied: report.applied.length, failed: report.failed.length } : null
+        measurements: {
+            state: report.state,
+            applied: report.applied.length,
+            failed: report.failed.length,
+            errorCode: report.errorCode || null
+        }
     });
 });
 

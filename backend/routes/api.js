@@ -14,7 +14,7 @@ const stripe = (stripeKey && stripeKey.trim() !== '') ? require('stripe')(stripe
 const { requireAuth, requireAdmin, requireDesigner, setSessionCookie, clearSessionCookie, isSecretConfigured } = require('../middleware/auth');
 // Measurement sheets: the schema, the field list and the rule that a
 // made-to-measure piece needs a sheet before it can be ordered.
-const { ensureMeasurementSchema, measurementReady } = require('./measurements');
+const { ensureMeasurementSchema, measurementReady, noteSchemaFailure } = require('./measurements');
 const crypto = require('crypto');
 
 // The owner of a user-scoped path is the session user. An administrator may act
@@ -371,6 +371,9 @@ async function initializeDatabase() {
             console.log('--- Schema Migration Completed ---');
         } catch (migrationErr) {
             console.error('Schema Migration Error:', migrationErr);
+            // Keep the reason where the health check and the admin route can see
+            // it: a serverless host keeps no log to read after the fact.
+            noteSchemaFailure(migrationErr);
         }
 
         console.log('--- Database Tables Initialized Successfully ---');
