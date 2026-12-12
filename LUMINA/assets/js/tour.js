@@ -284,8 +284,11 @@
                 if (clicked) clicked.click();
             }
             state.i += 1;
-            save(state);
             var nextStep = steps[state.i];
+            // Pressing Next is the only thing that may carry the tour to another page,
+            // so the crossing is recorded before the page changes.
+            state.advancing = nextStep.page !== pageName();
+            save(state);
             // Following a click that navigates: the next step renders on the new page.
             if (clicked && nextStep.page !== pageName()) return;
             if (nextStep.page !== pageName()) {
@@ -312,8 +315,8 @@
     }
 
     function start(role, email) {
-        var state = { role: role, i: 0, active: true, email: email || '' };
         var first = TOURS[role][0];
+        var state = { role: role, i: 0, active: true, email: email || '', advancing: first.page !== pageName() };
         if (first.page !== pageName()) {
             save(state);
             window.location.href = first.page;
@@ -360,7 +363,17 @@
             if (state && state.active && state.role === role) {
                 var step = TOURS[role][state.i];
                 if (step && step.page === pageName()) { draw(state, role); addHelp(role); return; }
-                if (step) { window.location.href = step.page; return; }
+                // Only a press of Next carries the tour to another page. A page load on
+                // its own never moves a customer off the page they asked for: an
+                // unfinished tour used to send every product page back to the home page.
+                if (step && state.advancing) {
+                    state.advancing = false;
+                    save(state);
+                    window.location.href = step.page;
+                    return;
+                }
+                // Saved mid-tour and not advancing: stay put. The tour waits on its own
+                // page and the help control brings the customer back to it.
             }
 
             if (pages.indexOf(pageName()) === -1) return;
