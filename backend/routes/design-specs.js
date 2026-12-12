@@ -264,12 +264,14 @@ router.post('/design-specs/product/:id', requireDesigner, async (req, res) => {
         let specId;
         let version;
         if (existing.length === 0) {
+            // The first save is version 1 and is the current version: a spec whose
+            // current_version stayed at 0 has a version row nobody can publish.
+            version = rules.nextVersion(0);
             const [inserted] = await connection.execute(
-                'INSERT INTO design_specs (product_id, designer_email, garment_type, title, current_version, status) VALUES (?, ?, ?, ?, 0, ?)',
-                [product.id, product.designerEmail, product.garment_type || 'tshirt', title, 'draft']
+                'INSERT INTO design_specs (product_id, designer_email, garment_type, title, current_version, status) VALUES (?, ?, ?, ?, ?, ?)',
+                [product.id, product.designerEmail, product.garment_type || 'tshirt', title, version, 'draft']
             );
             specId = inserted.insertId;
-            version = rules.nextVersion(0);
         } else {
             specId = existing[0].id;
             version = rules.nextVersion(existing[0].current_version);
