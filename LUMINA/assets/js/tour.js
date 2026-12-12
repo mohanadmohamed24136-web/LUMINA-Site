@@ -352,7 +352,7 @@
             // The tour's place in the browser belongs to the account that reached it.
             // Another account on the same browser must not be dragged into it, and a
             // half-finished tour from a different sign-in is dropped.
-            if (state && state.email && user.email && state.email !== user.email) {
+            if (state && (!state.email || !user.email || state.email !== user.email)) {
                 clear();
                 state = null;
             }
