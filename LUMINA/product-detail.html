@@ -234,6 +234,7 @@
                     </div>
 
                     <div id="product-facts" class="hidden flex-wrap items-center gap-2 md:gap-3 mb-4"></div>
+                    <div id="design-spec-card" class="hidden mb-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5"></div>
                     <div id="product-description-container" class="hidden items-start gap-4 md:gap-6 bg-white/5 p-6 md:p-8 rounded-[2rem] border border-white/5 group/desc hover:border-primary-cyan/20 transition-all">
                         <div class="w-12 h-12 md:w-14 md:h-14 glass rounded-2xl flex items-center justify-center text-primary-cyan shrink-0 group-hover/desc:scale-110 transition-transform">
                             <i data-lucide="info" class="w-6 h-6"></i>
@@ -1009,7 +1010,7 @@
                     var fitAction = document.getElementById('fit-action');
                     if (fitAction) {
                         if (product.product_type === 'made_to_measure') {
-                            fitAction.href = 'measure.html?garment=tshirt&product=' + encodeURIComponent(product.id || productId);
+                            fitAction.href = 'measure.html?garment=' + encodeURIComponent(product.garment_type || 'tshirt') + '&product=' + encodeURIComponent(product.id || productId);
                             fitAction.hidden = false;
                             fitAction.classList.add('flex');
                         } else {
@@ -1055,6 +1056,70 @@
                     if (product.architect) {
                         facts.push((currentLang === 'ar' ? 'من ' : 'By ') + product.architect);
                     }
+                    loadDesignSpec(product);
+
+    // The production specification behind a made-to-measure piece: what the
+    // customer is actually approving, and the one button that records it.
+    async function loadDesignSpec(product) {
+        var card = document.getElementById('design-spec-card');
+        if (!card || !product || product.product_type !== 'made_to_measure') return;
+        var API = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+            ? window.location.origin + '/api' : window.location.origin + '/api';
+        var res;
+        try {
+            res = await fetch(API + '/design-specs/product/' + encodeURIComponent(product.id), { credentials: 'include' });
+        } catch (err) {
+            return;
+        }
+        if (res.status === 401) return;
+        if (!res.ok) return;
+        var data = await res.json();
+        if (!data.spec) return;
+        var spec = data.spec;
+        var fields = spec.fields || {};
+        var approved = data.my_approval && Number(data.my_approval.version) === Number(spec.current_version);
+        var rows = [
+            ['Fabric', fields.fabric], ['Colour', fields.colour], ['Construction', fields.construction],
+            ['Stitching and finishing', fields.finishing], ['Fit notes', fields.fit_notes],
+            ['Production complexity', fields.complexity], ['Care', fields.care], ['Your instructions', fields.customer_notes]
+        ].filter(function (pair) { return pair[1]; }).map(function (pair) {
+            return '<div style="margin-bottom:10px"><div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#8a8a8a">' + pair[0] + '</div>'
+                + '<div style="font-size:13px;color:#e8e8e8;line-height:1.5">' + String(pair[1]).replace(/[<>&]/g, '') + '</div></div>';
+        }).join('');
+        var head = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">'
+            + '<div style="font-size:13px;font-weight:900;color:#fff;letter-spacing:.04em">Production specification</div>'
+            + '<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:' + (approved ? '#00F0C8' : '#c9b39c') + '">'
+            + (approved ? 'You approved version ' + spec.current_version : (spec.status === 'published' ? 'Version ' + spec.current_version + ' needs your approval' : 'Designer is still writing version ' + spec.current_version))
+            + '</div></div>';
+        var body = spec.status === 'draft'
+            ? '<p style="font-size:12px;color:#9a9a9a">The designer is still writing this specification. You will be able to review it before it goes to production.</p>'
+            : '<p style="font-size:12px;color:#9a9a9a;margin-bottom:12px">This is what the workshop will be told to make. Approve it before you order, and you will be asked again if the designer changes it.</p>' + rows;
+        var button = (spec.status === 'published' && !approved)
+            ? '<button type="button" id="design-spec-approve" style="margin-top:8px;width:100%;padding:12px;border-radius:14px;background:#00F0C8;color:#000;font-weight:900;font-size:11px;letter-spacing:.12em;text-transform:uppercase">Approve version ' + spec.current_version + '</button>'
+            : '';
+        card.innerHTML = head + body + button;
+        card.classList.remove('hidden');
+        var btn = document.getElementById('design-spec-approve');
+        if (btn) {
+            btn.addEventListener('click', async function () {
+                btn.disabled = true;
+                var out = await fetch(API + '/design-specs/product/' + encodeURIComponent(product.id) + '/approve', {
+                    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}'
+                });
+                var answer = await out.json().catch(function () { return {}; });
+                if (!out.ok) {
+                    btn.disabled = false;
+                    btn.textContent = answer.error || 'Could not record the approval';
+                    return;
+                }
+                btn.textContent = 'Approved';
+                btn.style.background = '#1f3b36';
+                btn.style.color = '#00F0C8';
+            });
+        }
+    }
+
+
                     var factsHost = document.getElementById('product-facts');
                     if (factsHost) {
                         factsHost.innerHTML = facts.map(function (fact) {

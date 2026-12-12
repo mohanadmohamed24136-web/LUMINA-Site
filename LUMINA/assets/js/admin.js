@@ -1223,16 +1223,30 @@
             html += table('<th>Customer</th><th>Garment</th><th>Method</th><th>Waiting</th><th>Estimator</th><th class="adm-num">Actions</th>',
                 sheets.map(function (sheet) {
                     var values = sheet.values || {};
-                    var numbers = Object.keys(values).map(function (k) { return k + ' ' + values[k]; }).join(' · ');
-                    var riskPill = sheet.risk === 'flagged' ? pill('pending', 'check ' + (sheet.questions || []).length)
-                        : (sheet.risk === 'no-photos' ? pill('neutral', 'no photos') : pill('approved', 'quiet'));
+                    // What the customer sees, shown to the reviewer: each number with
+                    // the status it carries and the reason behind it, so the decision
+                    // is made on the same facts.
+                    var conf = (sheet.confidence && sheet.confidence.fields) || [];
+                    var numbers = conf.length
+                        ? conf.map(function (f) {
+                            return esc(f.label_en) + ' ' + (f.value === null || f.value === undefined ? '—' : esc(String(f.value)))
+                                + ' <span class="adm-cell-sub">' + esc(f.status_en) + '</span>';
+                        }).join(' · ')
+                        : Object.keys(values).map(function (k) { return k + ' ' + values[k]; }).join(' · ');
+                    var toCheck = conf.filter(function (f) { return f.status === 'needs_confirmation' || f.status === 'recheck_recommended'; });
+                    var confReasons = toCheck.map(function (f) {
+                        return '<div class="adm-cell-sub">' + esc(f.label_en) + ': ' + esc(f.reason_en || '') + '</div>';
+                    }).join('');
+                    var riskPill = toCheck.length > 0 ? pill('pending', toCheck.length + ' to check')
+                        : (sheet.risk === 'flagged' ? pill('pending', 'check ' + (sheet.questions || []).length)
+                            : (sheet.risk === 'no-photos' ? pill('neutral', 'no photos') : pill('approved', 'quiet')));
                     var questions = (sheet.questions || []).map(function (q) {
                         return '<div class="adm-cell-sub">' + esc(q.field) + ': read ' + esc(String(q.estimate)) + ', entered ' + esc(String(q.entered)) + '</div>';
                     }).join('');
                     var contested = (sheet.contested || []).length ? '<div class="adm-cell-sub">Customer is sure about: ' + esc((sheet.contested || []).join(', ')) + '</div>' : '';
                     return '<tr>' +
                         '<td><div class="adm-cell-main">' + esc(sheet.username || sheet.user_email) + '</div><div class="adm-cell-sub">' + esc(sheet.user_email) + '</div></td>' +
-                        '<td>' + esc(sheet.garment_type) + '<div class="adm-cell-sub">' + esc(numbers) + '</div></td>' +
+                        '<td>' + esc(sheet.garment_type) + '<div class="adm-cell-sub">' + numbers + '</div>' + confReasons + '</td>' +
                         '<td class="adm-hint">' + esc(sheet.method) + '</td>' +
                         '<td class="adm-hint">' + num(sheet.waiting_minutes) + ' min</td>' +
                         '<td>' + riskPill + questions + contested + '</td>' +

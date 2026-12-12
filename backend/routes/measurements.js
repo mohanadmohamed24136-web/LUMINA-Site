@@ -636,10 +636,12 @@ router.post('/measurements', requireAuth, async (req, res) => {
         await ensureSchemaOnce();
         connection = await pool.getConnection();
         const [result] = await connection.execute(
-            'INSERT INTO measurement_profiles (user_email, garment_type, method, unit, values_json, fit_preference, height_cm, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO measurement_profiles (user_email, garment_type, method, unit, values_json, fit_preference, height_cm, status, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)',
             [req.user.email, garment.key, method, UNIT, JSON.stringify({}), fit, height, 'draft']
         );
-        res.status(201).json({ id: result.insertId, status: 'draft', version: 1 });
+        // Version 0 means nothing saved yet: the first save is version 1, the
+        // number a customer expects to see against their own sheet.
+        res.status(201).json({ id: result.insertId, status: 'draft', version: 0 });
     } catch (err) {
         console.error('Create sheet error:', err.message);
         res.status(500).json({ error: 'Could not start the measurement sheet' });
@@ -676,7 +678,7 @@ router.put('/measurements/:id', requireAuth, async (req, res) => {
             }
         }
 
-        const nextVersion = Number(sheet.version || 1) + 1;
+        const nextVersion = Number(sheet.version || 0) + 1;
         await connection.execute(
             'UPDATE measurement_profiles SET values_json = ?, fit_preference = ?, height_cm = ?, version = ?, source = ?, updated_at = NOW() WHERE id = ?',
             [JSON.stringify(checked.values), fit, height, nextVersion, versionSource(sheet), sheet.id]
@@ -809,7 +811,7 @@ router.post('/measurements/:id/submit', requireAuth, async (req, res) => {
                 outOfRange: checked.outOfRange
             });
         }
-        const nextVersion = Number(sheet.version || 1) + 1;
+        const nextVersion = Number(sheet.version || 0) + 1;
         const source = versionSource(sheet);
         await connection.execute(
             "UPDATE measurement_profiles SET status = 'submitted', values_json = ?, version = ?, source = ?, confirmed_at = NOW(), updated_at = NOW() WHERE id = ?",
