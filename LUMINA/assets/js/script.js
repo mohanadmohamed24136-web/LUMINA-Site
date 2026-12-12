@@ -2974,8 +2974,26 @@ function chatEl(tag, className, text) {
     return el;
 }
 
+// The panel is a column: a header, a list that scrolls, and a composer pinned under it.
+// On a phone that needs three things a fixed height does not give: a list that is allowed
+// to shrink (min-height:0, or it pushes the composer off screen), a height that follows the
+// browser bar (dvh, not vh), and room at the bottom for the home indicator.
+function ensureChatCss() {
+    if (document.getElementById('lumina-chat-css')) return;
+    const style = document.createElement('style');
+    style.id = 'lumina-chat-css';
+    style.textContent =
+        '#lumina-chat-panel{height:100vh;height:100dvh;max-height:100vh;max-height:100dvh;}' +
+        '#lumina-chat-body{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;}' +
+        '#lumina-chat-compose{flex:0 0 auto;padding-bottom:calc(0.75rem + env(safe-area-inset-bottom,0px));}' +
+        '@media (min-width:640px){#lumina-chat-panel{height:560px;max-height:560px;padding-bottom:0;}' +
+        '#lumina-chat-compose{padding-bottom:0.75rem;}}';
+    document.head.appendChild(style);
+}
+
 function ensureChatDom() {
     if (document.getElementById('lumina-chat-launcher')) return;
+    ensureChatCss();
     const launcher = chatEl('button', 'fixed z-[120] bottom-5 right-5 w-14 h-14 rounded-full bg-primary-cyan text-black font-black shadow-2xl flex items-center justify-center', '');
     launcher.id = 'lumina-chat-launcher';
     launcher.setAttribute('aria-label', 'Messages');
