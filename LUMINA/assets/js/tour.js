@@ -234,9 +234,12 @@
             card.style.top = Math.max(12, top) + 'px';
         }
 
+        // Images and fonts land after the first paint and move the control, so the card
+        // is placed again as the page settles rather than trusting one measurement.
         target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        setTimeout(place, 260);
         place();
+        [120, 400, 900].forEach(function (delay) { setTimeout(place, delay); });
+        window.addEventListener('load', place, { once: true });
 
         var onResize = function () { place(); };
         window.addEventListener('resize', onResize);
