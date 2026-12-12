@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="assets/js/auth-return.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Luxury AI Fashion Design | LUMINA Product Detail</title>
@@ -508,7 +509,7 @@
         async function contactDesigner(designerId) {
             if (!currentUser) {
                 showToast(currentLang === 'ar' ? 'سجّل الدخول أولاً للتواصل مع المصمم' : 'Sign in first to contact the designer', 'error');
-                window.location.href = 'login.html';
+                LuminaReturn.signIn();
                 return;
             }
             try {
@@ -518,7 +519,7 @@
                     body: JSON.stringify({})
                 });
                 if (response.status === 401) {
-                    window.location.href = 'login.html';
+                    LuminaReturn.signIn();
                     return;
                 }
                 const data = await response.json().catch(() => ({}));

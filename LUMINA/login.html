@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="assets/js/auth-return.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login | LUMINA</title>
@@ -112,10 +113,12 @@
     <script src="assets/js/script.js"></script>
     <script>
         lucide.createIcons();
+        const returnTo = LuminaReturn.requested();
+        LuminaReturn.wire('signup.html');
 
         // Redirect if already signed in
         if (getCookie('lumina_session_hint')) {
-            window.location.href = 'index.html';
+            window.location.href = returnTo || 'index.html';
         }
 
         // Live Validation
@@ -146,7 +149,7 @@
                 const response = await fetch(`${API_BASE}/auth/resend-verification`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email })
+                    body: JSON.stringify({ email, returnTo })
                 });
                 const data = await response.json().catch(() => ({}));
                 if (response.ok) {
@@ -209,7 +212,7 @@
                 if (response.ok) {
                     showToast(data.message || 'Password updated. You can sign in now.');
                     document.getElementById('reset-panel').classList.add('hidden');
-                    window.history.replaceState({}, '', 'login.html');
+                    window.history.replaceState({}, '', LuminaReturn.link('login.html', returnTo));
                 } else {
                     showToast(data.error || 'Could not set the new password.', 'error');
                 }
@@ -237,7 +240,7 @@
                     // The server sets the HttpOnly session cookie itself; nothing
                     // about the identity is stored where JavaScript can edit it.
                     showToast('Welcome back.');
-                    setTimeout(() => window.location.href = 'index.html', 1500);
+                    setTimeout(() => window.location.href = returnTo || 'index.html', 1500);
                 } else {
                     // An unverified account gets a way to ask for the mail again
                     // instead of being stuck at the sign-in screen.

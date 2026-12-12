@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
+    <script src="assets/js/auth-return.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!-- Primary Meta Tags -->
@@ -48,7 +49,7 @@
 
         if (!getCookie('lumina_session_hint')) {
             alert('You must be registered first to access the Designer Portal');
-            window.location.href = 'login.html';
+            LuminaReturn.signIn();
         }
     </script>
     <script>

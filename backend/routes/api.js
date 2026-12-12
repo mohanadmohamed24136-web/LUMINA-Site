@@ -8,6 +8,7 @@ const cloudinary = require('cloudinary').v2;
 const path = require('path');
 const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
+const authReturn = require('../../LUMINA/assets/js/auth-return');
 const nodemailer = require('nodemailer');
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = (stripeKey && stripeKey.trim() !== '') ? require('stripe')(stripeKey) : null;
@@ -1026,6 +1027,11 @@ router.get('/finance/me', requireAuth, async (req, res) => {
 // --- AUTH ROUTES ---
 // One verification email, used by signup and by the resend route, so the two
 // cannot drift apart.
+function verificationReturn(value) {
+    const path = authReturn.target(value);
+    return path ? '&return=' + encodeURIComponent(path) : '';
+}
+
 function verificationMail(username, email, verificationLink) {
     return {
             from: `"LUMINA Protocol" <${process.env.EMAIL_USER}>`,
@@ -1123,7 +1129,7 @@ router.post('/auth/signup', async (req, res) => {
         
         const protocol = req.protocol;
         const host = req.get('host');
-        const verificationLink = `${protocol}://${host}/api/auth/verify?token=${verificationToken}`;
+        const verificationLink = `${protocol}://${host}/api/auth/verify?token=${verificationToken}${verificationReturn(req.body.returnTo)}`;
         
         const mailOptions = verificationMail(username, email, verificationLink);
 
@@ -1286,7 +1292,8 @@ router.get('/auth/verify', async (req, res) => {
 
         await connection.execute('UPDATE users SET isVerified = 1, verificationToken = NULL WHERE verificationToken = ?', [token]);
         
-        res.send('<h1>Account Verified!</h1><p>Your LUMINA account has been activated. You can now <a href="/login.html">Log In</a>.</p>');
+        const login = authReturn.link('/login.html', req.query.return);
+        res.send('<h1>Account Verified!</h1><p>Your LUMINA account has been activated. You can now <a href="' + login + '">Log In</a>.</p>');
     } catch (err) {
         console.error('Verification Error:', err);
         res.status(500).send('Internal Server Error');
@@ -1314,7 +1321,7 @@ router.post('/auth/resend-verification', async (req, res) => {
         const token = uuidv4();
         await connection.execute('UPDATE users SET verificationToken = ? WHERE id = ?', [token, users[0].id]);
 
-        const verificationLink = `${req.protocol}://${req.get('host')}/api/auth/verify?token=${token}`;
+        const verificationLink = `${req.protocol}://${req.get('host')}/api/auth/verify?token=${token}${verificationReturn(req.body.returnTo)}`;
         try {
             await transporter.sendMail(verificationMail(users[0].username, email, verificationLink));
         } catch (mailErr) {

@@ -146,7 +146,7 @@
             body: opts.body ? JSON.stringify(opts.body) : undefined
         }).then(function (res) {
             if (res.status === 401) {
-                window.location.href = 'login.html';
+                LuminaReturn.signIn();
                 throw new Error('Not signed in');
             }
             return res.text().then(function (text) {
@@ -1748,7 +1748,7 @@
                 render(state.view);
             });
         }).catch(function () {
-            window.location.href = 'login.html';
+            LuminaReturn.signIn();
         });
     }
 

@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="assets/js/auth-return.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Signup | LUMINA</title>
@@ -253,6 +254,9 @@
             });
         };
 
+        const returnTo = LuminaReturn.requested();
+        LuminaReturn.wire('login.html');
+
         // Form Submission Logic
         document.querySelector('form').addEventListener('submit', async function(e) {
             e.preventDefault();
@@ -272,7 +276,7 @@
             }
 
             try {
-                const signupData = { username, email, password, role, address, latitude, longitude };
+                const signupData = { username, email, password, role, address, latitude, longitude, returnTo };
                 
                 const response = await fetch(`${API_BASE}/auth/signup`, {
                     method: 'POST',
@@ -309,7 +313,7 @@
                     }
 
                     setTimeout(() => {
-                        if (!data.devLink) window.location.href = 'login.html';
+                        if (!data.devLink) window.location.href = LuminaReturn.link('login.html', returnTo);
                     }, 4000);
                 } else {
                     showToast(data.error || 'Identity Verification Failed', 'error');

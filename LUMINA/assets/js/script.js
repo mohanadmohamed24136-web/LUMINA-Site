@@ -7,6 +7,11 @@ if (window.location.protocol === 'file:') {
 }
 window.API_BASE = API_BASE;
 
+function goToSignIn() {
+    if (window.LuminaReturn) window.LuminaReturn.signIn();
+    else window.location.href = 'login.html';
+}
+
 // Shipping and tax are read from the server, which is also what processOrder
 // charges. One source, so the cart cannot show one number and charge another.
 let orderConfig = null;
@@ -581,7 +586,7 @@ function updateUserArea() {
         `;
     } else {
         navUserArea.innerHTML = `
-            <a href="login.html" class="bg-primary-cyan text-black px-4 md:px-8 py-2.5 md:py-4 rounded-xl md:rounded-2xl font-black text-[9px] md:text-[10px] uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary-cyan/20" data-i18n="nav_login">
+            <a href="${window.LuminaReturn?.loginLink() || 'login.html'}" class="bg-primary-cyan text-black px-4 md:px-8 py-2.5 md:py-4 rounded-xl md:rounded-2xl font-black text-[9px] md:text-[10px] uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary-cyan/20" data-i18n="nav_login">
                 Join
             </a>
         `;
@@ -628,7 +633,7 @@ function logout() {
 async function contactDesigner(designerId) {
     if (!currentUser) {
         showToast(currentLang === 'ar' ? 'سجّل الدخول للتواصل مع المصمم' : 'Sign in to contact the designer', 'error');
-        window.location.href = 'login.html';
+        goToSignIn();
         return;
     }
     if (!designerId) {
@@ -645,7 +650,7 @@ async function contactDesigner(designerId) {
         if (!response.ok || !data.whatsapp_url) {
             if (response.status === 401) {
                 showToast(currentLang === 'ar' ? 'سجّل الدخول للتواصل مع المصمم' : 'Sign in to contact the designer', 'error');
-                window.location.href = 'login.html';
+                goToSignIn();
                 return;
             }
             showToast(data.error || 'This designer cannot be reached right now.', 'error');
@@ -667,7 +672,7 @@ function authCheck(event, targetUrl) {
             event.stopPropagation();
         }
         showToast(currentLang === 'ar' ? 'يجب أن تكون مسجلاً أولاً للقيام بهذا الإجراء' : 'You must be registered first for this action', 'error');
-        window.location.href = 'login.html';
+        goToSignIn();
         return false;
     }
     if (targetUrl) {
@@ -871,7 +876,7 @@ function updateFavBadge() {
 async function toggleFavorite(prodId) {
     if (!currentUser) {
         showToast(currentLang === 'ar' ? 'يجب أن تكون مسجلاً أولاً للقيام بهذا الإجراء' : 'You must be registered first for this action', 'error');
-        window.location.href = 'login.html';
+        goToSignIn();
         return;
     }
 
@@ -975,7 +980,7 @@ async function processPremiumPayment() {
     // moment one is.
     if (!currentUser) {
         showToast(currentLang === 'ar' ? 'يرجى تسجيل الدخول أولاً' : 'Please Sign In First', 'error');
-        window.location.href = 'login.html';
+        goToSignIn();
         return;
     }
     try {
@@ -1083,7 +1088,7 @@ function showToast(message, type = 'success') {
 async function openFavoritesModal() {
     if (!currentUser) {
         showToast(currentLang === 'ar' ? 'يجب أن تكون مسجلاً أولاً لرؤية المفضلات' : 'You must be registered first to view favorites', 'error');
-        window.location.href = 'login.html';
+        goToSignIn();
         return;
     }
     const modal = document.getElementById('favorites-modal');
@@ -1456,7 +1461,7 @@ function showUploadModal() {
     const user = currentUser;
     if (!user) {
         showToast(currentLang === 'ar' ? 'يجب تسجيل الدخول أولاً' : 'Please login first', 'error');
-        window.location.href = 'login.html';
+        goToSignIn();
         return;
     }
 
@@ -2404,7 +2409,7 @@ function updateCartBadge() {
 async function addToCart(id, name, price, img, architect, quantity = 1, size = null, color = null, measurementProfileId = null) {
     if (!currentUser) {
         showToast(currentLang === 'ar' ? 'يجب أن تكون مسجلاً أولاً للقيام بهذا الإجراء' : 'You must be registered first for this action', 'error');
-        window.location.href = 'login.html';
+        goToSignIn();
         return;
     }
 
@@ -2565,7 +2570,7 @@ async function updateCartUI() {
 function checkout() {
     if (!currentUser) {
         showToast(currentLang === 'ar' ? 'يجب أن تكون مسجلاً أولاً' : 'You must be registered first', 'error');
-        window.location.href = 'login.html';
+        goToSignIn();
         return;
     }
 
@@ -2784,7 +2789,7 @@ function closeOrderSuccess() {
 async function openOrderTracking() {
     if (!currentUser) {
         showToast(currentLang === 'ar' ? 'يجب أن تكون مسجلاً أولاً' : 'You must be registered first', 'error');
-        window.location.href = 'login.html';
+        goToSignIn();
         return;
     }
 
@@ -2801,7 +2806,7 @@ function closeOrderTracking() {
 async function renderOrdersList() {
     if (!currentUser) {
         showToast(currentLang === 'ar' ? 'يجب تسجيل الدخول أولاً' : 'Please login first', 'error');
-        window.location.href = 'login.html';
+        goToSignIn();
         return;
     }
 
@@ -3278,7 +3283,7 @@ async function openChatWithDesigner(designerId, designerName) {
     }
     if (!currentUser) {
         showToast('Sign in to message the designer', 'info');
-        window.location.href = 'login.html';
+        goToSignIn();
         return;
     }
     ensureChatDom();
@@ -3707,7 +3712,7 @@ function renderPremiumStatus() {
 async function upgradeToPremium() {
     if (!currentUser) {
         showToast(currentLang === 'ar' ? 'يرجى تسجيل الدخول أولاً' : 'Please Sign In First', 'error');
-        window.location.href = 'login.html';
+        goToSignIn();
         return;
     }
     // Directly trigger Stripe payment instead of showing a modal with manual card input
