@@ -1088,7 +1088,7 @@
             var ready = rows.filter(function (g) { return g.consent === 'yes' && g.review === 'pending'; }).length;
             var html = '<div class="adm-note" style="margin-bottom:12px">' + icon('info') + '<span>' +
                 (ready ? ready + ' piece' + (ready === 1 ? '' : 's') + ' the customer agreed to show, waiting for your approval.' : 'Nothing is waiting for approval.') + '</span></div>';
-            html += '<div class="adm-card">' + table('<th>Piece</th><th>Designer</th><th>Customer said</th><th>Review</th><th class="adm-num">Actions</th>',
+            html += '<div class="adm-card">' + table('<th>Piece</th><th>Designer</th><th>Ordered</th><th>Customer said</th><th>Review</th><th class="adm-num">Actions</th>',
                 rows.map(function (g) {
                     var said = g.consent === 'yes' ? pill('approved', 'Yes') : (g.consent === 'no' ? pill('neutral', 'No') : pill('pending', 'Not asked'));
                     var review = g.review === 'approved' ? pill('approved', 'Shown') : (g.review === 'rejected' ? pill('neutral', 'Not shown') : pill('pending', 'Waiting'));
@@ -1096,7 +1096,7 @@
                     if (g.consent === 'yes' && g.review !== 'approved') actions += '<button class="adm-btn adm-btn--sm adm-btn--primary" data-gallery-review="' + esc(g.id) + '" data-review="approved">' + icon('check') + 'Show</button>';
                     if (g.review === 'approved') actions += '<button class="adm-btn adm-btn--sm" data-gallery-review="' + esc(g.id) + '" data-review="rejected">' + icon('x') + 'Hide</button>';
                     if (g.consent === 'yes' && g.review === 'pending') actions += '<button class="adm-btn adm-btn--sm adm-btn--danger" data-gallery-review="' + esc(g.id) + '" data-review="rejected">' + icon('x') + 'Reject</button>';
-                    return '<tr><td class="adm-cell-main">' + esc(g.name) + '</td><td>' + esc(g.designer_name || '') + '</td><td>' + said + '</td><td>' + review + '</td><td class="adm-num">' + (actions || '—') + '</td></tr>';
+                    return '<tr><td class="adm-cell-main">' + esc(g.name) + ' <span class="adm-cell-sub">#' + esc(g.id) + '</span></td><td>' + esc(g.designer_name || '') + '</td><td class="adm-cell-sub">' + esc(g.delivered_at ? new Date(g.delivered_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '') + '</td><td>' + said + '</td><td>' + review + '</td><td class="adm-num">' + (actions || (g.consent === 'yes' ? '—' : '<span class="adm-cell-sub">Waiting for the customer</span>')) + '</td></tr>';
                 }).join('')) + '</div>';
             host.innerHTML = html;
         }).catch(function (err) {
