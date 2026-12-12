@@ -1677,6 +1677,13 @@ async function initializeAsset() {
     formData.append('quantity', document.getElementById('prod-quantity')?.value || '1');
     formData.append('colors', document.getElementById('prod-colors')?.value || '');
     formData.append('description', description);
+    // A made-to-measure piece is cut from the customer's sheet, so it carries a
+    // lead time and no sizes to pick. The server refuses one without a lead time.
+    const productType = document.getElementById('prod-type')?.value === 'made_to_measure' ? 'made_to_measure' : 'stock';
+    formData.append('product_type', productType);
+    if (productType === 'made_to_measure') {
+        formData.append('lead_time_days', document.getElementById('prod-lead')?.value || '');
+    }
 
     const submitBtn = document.getElementById('initialize-asset-btn');
     const originalBtnContent = submitBtn ? submitBtn.innerHTML : '';
@@ -2499,6 +2506,22 @@ async function updateCartUI() {
     if (taxEl) taxEl.textContent = `${formatPrice(tax.toFixed(2))}`;
     if (taxLabelEl && orderConfig) taxLabelEl.textContent = `Tax (${Math.round(orderConfig.taxRate * 100)}%)`;
     if (totalEl) totalEl.textContent = `${formatPrice(total.toFixed(2))}`;
+
+    // A made-to-measure line is paid in two parts: half before the workshop cuts,
+    // half before it ships. The line appears only when one is in the cart, and it
+    // says what is taken now rather than adding a second total.
+    const depositEl = document.getElementById('summary-deposit');
+    if (depositEl) {
+        const mtm = (cart || []).filter(item => item.product_type === 'made_to_measure');
+        const mtmSubtotal = mtm.reduce((sum, item) => sum + (parseFloat(item.price) * (item.quantity || 1)), 0);
+        if (mtmSubtotal > 0) {
+            const deposit = mtmSubtotal * 0.5;
+            depositEl.textContent = `${formatPrice(deposit.toFixed(2))} now, ${formatPrice((total - deposit).toFixed(2))} before it ships`;
+            document.getElementById('summary-deposit-row')?.classList.remove('hidden');
+        } else {
+            document.getElementById('summary-deposit-row')?.classList.add('hidden');
+        }
+    }
     // No rates, no checkout: the customer is not sent to a total the server may
     // not agree with.
     if (checkoutBtn) checkoutBtn.disabled = cart.length === 0 || !orderConfig;

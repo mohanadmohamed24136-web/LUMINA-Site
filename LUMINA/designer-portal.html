@@ -538,6 +538,21 @@
                         </div>
                     </div>
 
+                    <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="space-y-1.5">
+                            <label class="text-[8px] font-black uppercase tracking-widest text-gray-500 ml-3">How it is sold</label>
+                            <select id="prod-type" class="w-full bg-white/5 border border-white/5 rounded-xl py-3 px-5 text-xs font-bold text-white outline-none focus:border-primary-cyan/30 transition-all">
+                                <option value="stock">Stock piece, in sizes</option>
+                                <option value="made_to_measure">Made to measure</option>
+                            </select>
+                        </div>
+                        <div class="space-y-1.5">
+                            <label class="text-[8px] font-black uppercase tracking-widest text-gray-500 ml-3">Lead time, days</label>
+                            <input type="number" id="prod-lead" min="1" max="120" placeholder="10" class="w-full bg-white/5 border border-white/5 rounded-xl py-3 px-5 text-xs font-bold text-white outline-none focus:border-primary-cyan/30 transition-all">
+                            <p class="text-[8px] font-bold uppercase tracking-widest text-gray-600 ml-3">Needed for a made-to-measure piece</p>
+                        </div>
+                    </div>
+
                     <div class="md:col-span-2 space-y-1.5">
                         <label class="text-[8px] font-black uppercase tracking-widest text-gray-500 ml-3">Description <span class="text-primary-cyan">*</span></label>
                         <textarea id="prod-description" rows="2" placeholder="Notes..." class="w-full bg-white/5 border border-white/5 rounded-xl py-3 px-5 text-xs font-bold text-white outline-none focus:border-primary-cyan/30 transition-all resize-none"></textarea>
