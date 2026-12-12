@@ -295,7 +295,8 @@ async function measurementReady(connection, userEmail, profileId, garmentType) {
         return { ok: false, error: 'This piece is cut to your measurements, so it needs a measurement sheet first.' };
     }
     const [rows] = await connection.execute(
-        'SELECT id, user_email, garment_type, status FROM measurement_profiles WHERE id = ?',
+        // The caller snapshots the numbers and the fit, so they come back with the row.
+        'SELECT id, user_email, garment_type, status, values_json, fit_preference FROM measurement_profiles WHERE id = ?',
         [id]
     );
     if (rows.length === 0) return { ok: false, error: 'That measurement sheet was not found.' };
