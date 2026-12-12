@@ -454,6 +454,16 @@ body.light .glass {
     box-shadow: 0 15px 35px -5px rgba(0, 0, 0, 0.05);
 }
 
+/* Type over a photograph gets a soft shadow so it holds against a bright fold of
+   fabric as well as a dark one. */
+.photo-hero h1,
+.photo-hero h2,
+.photo-hero p,
+.photo-hero .luxury-title,
+.photo-hero .luxury-subtitle {
+    text-shadow: 0 1px 30px rgba(20, 17, 14, 0.55);
+}
+
 /* A section that opens on a photograph keeps light text in both modes. The picture is
    the surface there, not the page background, so ink text would sink into it. */
 body.light .photo-hero .text-white,
