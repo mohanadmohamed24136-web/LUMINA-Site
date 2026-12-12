@@ -3111,11 +3111,17 @@ async function openChatWithDesigner(designerId, designerName) {
     ensureChatDom();
     toggleChatPanel(true);
     try {
+        // An administrator has a direct thread with each designer rather than a
+        // customer thread, so the same button opens the conversation they can
+        // actually use. Without this it answered "an administrator opens a direct
+        // thread with the designer" and went nowhere.
+        const payload = { designerId: designerId };
+        if (currentUser && currentUser.role === 'admin') payload.kind = 'admin_designer';
         const res = await fetch(`${API_BASE}/chat/conversations`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: JSON.stringify({ designerId: designerId })
+            body: JSON.stringify(payload)
         });
         const data = await res.json().catch(function () { return {}; });
         if (!res.ok) { showToast(data.error || 'Could not open the conversation', 'error'); return; }
