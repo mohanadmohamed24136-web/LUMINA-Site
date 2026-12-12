@@ -1032,7 +1032,7 @@ function showToast(message, type = 'success') {
             <i data-lucide="${icon}" class="w-5 h-5 ${iconColor}"></i>
         </div>
         <div class="flex flex-col">
-            <span class="text-[8px] font-black uppercase tracking-[0.3em] text-gray-500">${type === 'error' ? 'Something went wrong' : 'System Message'}</span>
+            <span class="text-[8px] font-black uppercase tracking-[0.3em] text-gray-500">${type === 'error' ? 'That did not work' : 'Message'}</span>
             <span class="text-[10px] font-black uppercase tracking-widest text-white">${message}</span>
         </div>
     `;
@@ -1747,7 +1747,7 @@ async function initializeAsset() {
                 errorMsg = data.error;
             }
             
-            showToast('Error: ' + errorMsg, 'error');
+            showToast(errorMsg, 'error');
             console.error('Upload Failed:', data);
             
             if (submitBtn) {
@@ -2166,7 +2166,7 @@ async function deleteProduct(productId) {
             }
         } else {
             const error = await response.json();
-            showToast(error.error || (currentLang === 'ar' ? 'فشل حذف المنتج' : 'Failed to purge asset'), 'error');
+            showToast(error.error || (currentLang === 'ar' ? 'فشل حذف المنتج' : 'That piece did not delete'), 'error');
         }
     } catch (err) {
         console.error('Delete error:', err);

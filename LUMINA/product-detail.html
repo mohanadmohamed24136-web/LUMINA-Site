@@ -671,7 +671,7 @@
                 if (window.lucide) lucide.createIcons();
             } catch (err) {
                 console.error('Load Designer Works Error:', err);
-                container.innerHTML = '<p class="col-span-full text-center text-red-500 text-[10px] font-black uppercase tracking-widest py-10">Failed to load portfolio.</p>';
+                container.innerHTML = '<p class="col-span-full text-center text-red-500 text-[10px] font-black uppercase tracking-widest py-10">We could not load the rest of this designer's pieces.</p>';
             }
         }
 
@@ -1367,7 +1367,7 @@
             } catch (err) {
                 console.error('Error loading product:', err);
                 document.getElementById('product-name').textContent = 'Piece not found';
-                document.getElementById('product-architect').textContent = 'Something went wrong';
+                document.getElementById('product-architect').textContent = 'This piece did not load';
                 document.getElementById('product-price').textContent = '---';
                 showToast(currentLang === 'ar' ? 'فشل تحميل بيانات المنتج' : 'Could not load this piece', 'error');
             }
