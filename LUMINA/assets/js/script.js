@@ -1212,6 +1212,114 @@ function showAllProducts() {
     renderHomeProducts();
 }
 
+
+// --- Design-to-Make: the production specification behind a made-to-measure piece.
+// A designer writes it here, the customer approves a numbered version on the
+// product page, and production cannot start on a version nobody approved.
+var TECH_PACK_FIELDS = [
+    { key: 'fabric', label: 'Fabric', hint: 'Composition and weight, for example cotton 180 gsm', required: true },
+    { key: 'colour', label: 'Colour', hint: 'The colour the piece is cut in', required: true },
+    { key: 'construction', label: 'Construction', hint: 'Seams, closures, pockets, lining', required: true, area: true },
+    { key: 'finishing', label: 'Stitching and finishing', hint: 'Stitch type, topstitching, hems, pressing', required: true, area: true },
+    { key: 'fit_notes', label: 'Fit notes', hint: 'Ease, length changes, anything beyond the measurements', area: true },
+    { key: 'complexity', label: 'Production complexity', hint: 'simple, moderate or complex', required: true },
+    { key: 'care', label: 'Care instructions', hint: 'Wash and iron', area: true },
+    { key: 'customer_notes', label: 'Customer instructions', hint: 'What the customer asked for, in their words', area: true }
+];
+
+async function toggleTechPack(productId) {
+    var host = document.getElementById('tech-pack-' + productId);
+    if (!host) return;
+    if (!host.classList.contains('hidden')) {
+        host.classList.add('hidden');
+        host.innerHTML = '';
+        return;
+    }
+    host.classList.remove('hidden');
+    host.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-gray-500">Loading the tech pack...</p>';
+    try {
+        var res = await fetch(API_BASE + '/design-specs/product/' + encodeURIComponent(productId), { credentials: 'include' });
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok) {
+            host.innerHTML = '<p class="text-[11px] font-bold text-red-400">' + (data.error || 'Could not load the tech pack') + '</p>';
+            return;
+        }
+        var spec = data.spec;
+        var fields = (spec && spec.fields) || {};
+        var status = spec ? spec.status : 'none';
+        var version = spec ? spec.current_version : 0;
+        var head = '<div class="flex flex-wrap items-center justify-between gap-3 mb-4">'
+            + '<p class="text-[10px] font-black uppercase tracking-[0.25em] text-primary-cyan">Production specification</p>'
+            + '<p class="text-[10px] font-black uppercase tracking-widest text-gray-500">'
+            + (spec ? 'Version ' + version + ' · ' + status : 'Not written yet') + '</p></div>';
+        var rows = TECH_PACK_FIELDS.map(function (f) {
+            var value = fields[f.key] || '';
+            var label = '<label class="block text-[9px] font-black uppercase tracking-[0.2em] text-gray-500 mb-1">' + f.label + (f.required ? ' *' : '') + '</label>';
+            var input = f.area
+                ? '<textarea data-tech="' + f.key + '" rows="2" placeholder="' + f.hint + '" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs font-bold text-white outline-none focus:border-primary-cyan/40">' + value.replace(/[<>&]/g, '') + '</textarea>'
+                : '<input data-tech="' + f.key + '" type="text" value="' + value.replace(/[<>&"]/g, '') + '" placeholder="' + f.hint + '" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs font-bold text-white outline-none focus:border-primary-cyan/40">';
+            return '<div class="mb-3">' + label + input + '</div>';
+        }).join('');
+        var approvals = (data.approvals || []).length
+            ? '<p class="text-[10px] text-gray-500 mt-2">Approved by ' + (data.approvals || []).length + ' customer(s). Latest version approved: '
+                + Math.max.apply(null, (data.approvals || []).map(function (a) { return Number(a.spec_version); })) + '</p>'
+            : '';
+        var buttons = '<div class="flex flex-wrap gap-2 mt-3">'
+            + '<button onclick="saveTechPack(\'' + productId + '\')" class="px-6 py-3 bg-white/5 text-white border border-white/10 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-white/10">Save new version</button>'
+            + (spec ? '<button onclick="publishTechPack(\'' + productId + '\')" class="px-6 py-3 bg-primary-cyan text-black rounded-xl text-[10px] font-black uppercase tracking-widest hover:scale-105">Publish for approval</button>' : '')
+            + '</div>';
+        host.innerHTML = '<div class="rounded-2xl border border-white/10 bg-white/[0.02] p-5">' + head + rows + buttons
+            + '<p id="tech-pack-status-' + productId + '" class="text-[10px] font-bold text-gray-500 mt-3"></p>' + approvals + '</div>';
+    } catch (err) {
+        host.innerHTML = '<p class="text-[11px] font-bold text-red-400">Could not load the tech pack</p>';
+    }
+}
+
+function techPackBody(productId) {
+    var body = {};
+    document.querySelectorAll('#tech-pack-' + productId + ' [data-tech]').forEach(function (input) {
+        body[input.getAttribute('data-tech')] = input.value;
+    });
+    return body;
+}
+
+async function saveTechPack(productId) {
+    var status = document.getElementById('tech-pack-status-' + productId);
+    if (status) status.textContent = 'Saving...';
+    try {
+        var res = await fetch(API_BASE + '/design-specs/product/' + encodeURIComponent(productId), {
+            method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(techPackBody(productId))
+        });
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok) {
+            if (status) status.textContent = data.error || 'Could not save';
+            return;
+        }
+        if (status) status.textContent = 'Saved as version ' + data.version + (data.missing && data.missing.length ? ' · still missing: ' + data.missing.join(', ') : '');
+    } catch (err) {
+        if (status) status.textContent = 'Could not save';
+    }
+}
+
+async function publishTechPack(productId) {
+    var status = document.getElementById('tech-pack-status-' + productId);
+    if (status) status.textContent = 'Publishing...';
+    try {
+        var res = await fetch(API_BASE + '/design-specs/product/' + encodeURIComponent(productId) + '/publish', {
+            method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}'
+        });
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok) {
+            if (status) status.textContent = data.error || 'Could not publish';
+            return;
+        }
+        if (status) status.textContent = 'Published version ' + data.version + '. The customer can approve it now.';
+    } catch (err) {
+        if (status) status.textContent = 'Could not publish';
+    }
+}
+
 async function renderDesignerInventory(query = "") {
     const list = document.getElementById('my-products-list');
     if (!list) return;
@@ -1372,6 +1480,13 @@ async function renderDesignerInventory(query = "") {
                             <i data-lucide="trash-2" class="w-4 h-4 group-hover/del:rotate-12 transition-transform"></i>
                             ${t.terminate_asset}
                         </button>
+                        ${p.product_type === 'made_to_measure' ? `
+                        <button onclick="toggleTechPack('${p.id}')" class="flex-1 lg:flex-none px-10 py-4 bg-primary-cyan/10 text-primary-cyan border border-primary-cyan/30 rounded-2xl text-[11px] font-black uppercase tracking-[0.2em] hover:bg-primary-cyan hover:text-black transition-all flex items-center justify-center gap-3">
+                            <i data-lucide="file-text" class="w-4 h-4"></i>
+                            ${currentLang === 'ar' ? 'ملف التصنيع' : 'Tech pack'}
+                        </button>
+                        ` : ''}
+                        <div id="tech-pack-${p.id}" class="hidden w-full"></div>
                     </div>
                 </div>
             </div>`;

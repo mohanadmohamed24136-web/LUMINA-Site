@@ -706,12 +706,24 @@ router.put('/admin/orders/:id/status', async (req, res) => {
 // cleared and the deposit is paid. Both stage routes ask this before they move a
 // piece into production; a stock piece has nothing to gate.
 async function cutBlockedReason(connection, itemId) {
-    const [rows] = await connection.execute(
-        `SELECT i.measurement_profile_id, i.sheet_status, o.deposit_paid
-         FROM order_items i JOIN orders o ON o.id = i.order_id
-         WHERE i.id = ?`,
-        [itemId]
-    );
+    let rows;
+    try {
+        [rows] = await connection.execute(
+            `SELECT i.measurement_profile_id, i.sheet_status, i.design_spec_id, i.design_spec_version, o.deposit_paid, o.user_email
+             FROM order_items i JOIN orders o ON o.id = i.order_id
+             WHERE i.id = ?`,
+            [itemId]
+        );
+    } catch (err) {
+        // The specification columns arrive with the design-specs schema guard. Until
+        // it has run, the older query is the whole check rather than a failed one.
+        [rows] = await connection.execute(
+            `SELECT i.measurement_profile_id, i.sheet_status, o.deposit_paid, o.user_email
+             FROM order_items i JOIN orders o ON o.id = i.order_id
+             WHERE i.id = ?`,
+            [itemId]
+        );
+    }
     if (rows.length === 0) return null;
     const row = rows[0];
     if (row.measurement_profile_id === null || row.measurement_profile_id === undefined) return null;
@@ -721,7 +733,49 @@ async function cutBlockedReason(connection, itemId) {
     if (!Number(row.deposit_paid)) {
         return 'This piece cannot go into production until the deposit is paid.';
     }
+    if (row.design_spec_id) {
+        const approved = await specApproved(connection, row.design_spec_id, row.design_spec_version, row.user_email);
+        if (!approved) {
+            return 'This piece cannot go into production until the customer approves the production specification it was ordered against.';
+        }
+    }
     return null;
+}
+
+// Whether this customer approved this exact specification version.
+async function specApproved(connection, specId, specVersion, userEmail) {
+    try {
+        const [rows] = await connection.execute(
+            'SELECT id FROM design_spec_approvals WHERE spec_id = ? AND spec_version = ? AND user_email = ? LIMIT 1',
+            [specId, specVersion, userEmail]
+        );
+        return rows.length > 0;
+    } catch (err) {
+        console.error('Specification approval check failed:', err.message);
+        return false;
+    }
+}
+
+// The published specification a customer must have approved before ordering. No
+// published specification means the listing behaves as it always has.
+async function approvedSpecFor(connection, productId, userEmail) {
+    try {
+        const [specs] = await connection.execute(
+            'SELECT id, current_version, status FROM design_specs WHERE product_id = ? LIMIT 1',
+            [productId]
+        );
+        if (specs.length === 0 || specs[0].status !== 'published') return {};
+        const spec = specs[0];
+        const approved = await specApproved(connection, spec.id, spec.current_version, userEmail);
+        if (!approved) {
+            return { error: 'Review and approve the production specification for this piece before ordering it.' };
+        }
+        return { spec_id: spec.id, version: spec.current_version };
+    } catch (err) {
+        // Before the design-specs schema exists there is nothing to approve.
+        console.error('Could not read the production specification, continuing without it:', err.message);
+        return {};
+    }
 }
 
 // The admin keeps oversight of the production stages and can set any of them,
@@ -2482,11 +2536,18 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
         // The sheet is held under the same transaction as the order, so the numbers
         // that get cut are the ones that were checked here.
         const sheetsByItem = {};
+        const specsByItem = {};
         for (const item of resolvedItems) {
             if (item.product_type !== 'made_to_measure') continue;
             const ready = await measurementReady(connection, user_email, item.measurement_profile_id, item.garment_type);
             if (!ready.ok) throw badRequest(ready.error);
             sheetsByItem[item.id] = ready.sheet;
+            // A piece with a published production specification can only be ordered
+            // against a version this customer approved. Listings without one behave
+            // exactly as before, so nothing already on sale is blocked by this.
+            const spec = await approvedSpecFor(connection, item.id, user_email);
+            if (spec.error) throw badRequest(spec.error);
+            if (spec.spec_id) specsByItem[item.id] = spec;
         }
 
         // Half now, half before the balance is due. Recorded as money owed, not
@@ -2532,6 +2593,20 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
                     item.measurement_profile_id || null,
                     item.product_type === 'made_to_measure' ? 'pending' : 'cleared']
             );
+
+            // Which specification version this piece was ordered against. Written
+            // after the row exists, and only when the columns are there, so an order
+            // never fails on a deployment that has not run the schema guard yet.
+            if (specsByItem[item.id]) {
+                try {
+                    await connection.execute(
+                        'UPDATE order_items SET design_spec_id = ?, design_spec_version = ? WHERE id = ?',
+                        [specsByItem[item.id].spec_id, specsByItem[item.id].version, itemResult.insertId]
+                    );
+                } catch (specErr) {
+                    console.error('Could not record the specification version on item ' + itemResult.insertId + ':', specErr.message);
+                }
+            }
 
             // The frozen sheet: the numbers the customer confirmed, copied so a later
             // edit to the profile cannot change what the workshop was told to cut.

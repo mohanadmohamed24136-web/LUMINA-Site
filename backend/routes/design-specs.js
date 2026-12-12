@@ -1,0 +1,354 @@
+// Design-to-Make: the production specification behind a made-to-measure listing.
+//
+// A specification is its own versioned record, deliberately separate from the AI
+// image and from the product listing. A designer writes it, the customer approves
+// a numbered version, and production cannot start on a version nobody approved.
+//
+// Shape follows the measurements module: its own router mounted at /api, tables
+// created on boot, a schema report, and additive columns only.
+
+const express = require('express');
+const router = express.Router();
+const pool = require('../config/db');
+const { requireAuth, requireDesigner } = require('../middleware/auth');
+const rules = require('../lib/design-spec');
+
+let schemaPromise = null;
+let lastReport = { state: 'pending', applied: [], present: [], failed: [] };
+
+const TABLES = [
+    `CREATE TABLE IF NOT EXISTS design_specs (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        product_id INT NOT NULL,
+        designer_email VARCHAR(255) NOT NULL,
+        garment_type VARCHAR(32) NOT NULL DEFAULT 'tshirt',
+        title VARCHAR(160),
+        current_version INT NOT NULL DEFAULT 0,
+        status VARCHAR(16) NOT NULL DEFAULT 'draft',
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_product (product_id),
+        INDEX idx_designer (designer_email, status)
+    )`,
+    `CREATE TABLE IF NOT EXISTS design_spec_versions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        spec_id INT NOT NULL,
+        version INT NOT NULL,
+        fields_json JSON NOT NULL,
+        note TEXT,
+        created_by VARCHAR(255) NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_spec_version (spec_id, version),
+        FOREIGN KEY (spec_id) REFERENCES design_specs(id) ON DELETE CASCADE
+    )`,
+    `CREATE TABLE IF NOT EXISTS design_spec_approvals (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        spec_id INT NOT NULL,
+        spec_version INT NOT NULL,
+        user_email VARCHAR(255) NOT NULL,
+        approved_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_approval (spec_id, spec_version, user_email),
+        FOREIGN KEY (spec_id) REFERENCES design_specs(id) ON DELETE CASCADE
+    )`
+];
+
+const ORDER_ITEM_COLUMNS = [
+    ['design_spec_id', 'INT DEFAULT NULL'],
+    ['design_spec_version', 'INT DEFAULT NULL']
+];
+
+async function ensureSchema(connection) {
+    const report = { state: 'running', applied: [], present: [], failed: [] };
+    for (const ddl of TABLES) {
+        const name = (ddl.match(/CREATE TABLE IF NOT EXISTS\s+(\w+)/) || [])[1] || 'table';
+        try {
+            await connection.execute(ddl);
+            report.present.push(name);
+        } catch (err) {
+            report.failed.push({ target: name, error: err.message });
+            console.error('design-specs: could not create ' + name + ': ' + err.message);
+        }
+    }
+    try {
+        const [columns] = await connection.execute('SHOW COLUMNS FROM `order_items`');
+        const present = columns.map((row) => row.Field);
+        for (const [name, definition] of ORDER_ITEM_COLUMNS) {
+            if (present.includes(name)) {
+                report.present.push('order_items.' + name);
+                continue;
+            }
+            try {
+                await connection.execute('ALTER TABLE `order_items` ADD COLUMN `' + name + '` ' + definition);
+                report.applied.push('order_items.' + name);
+            } catch (err) {
+                report.failed.push({ target: 'order_items.' + name, error: err.message });
+                console.error('design-specs: could not add order_items.' + name + ': ' + err.message);
+            }
+        }
+    } catch (err) {
+        report.failed.push({ target: 'order_items', error: err.message });
+    }
+    report.state = report.failed.length === 0 ? 'done' : 'partial';
+    lastReport = report;
+    return report;
+}
+
+function ensureSchemaOnce() {
+    if (!schemaPromise) {
+        schemaPromise = (async () => {
+            const connection = await pool.getConnection();
+            try {
+                return await ensureSchema(connection);
+            } finally {
+                connection.release();
+            }
+        })().catch((err) => {
+            schemaPromise = null;
+            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }] };
+            throw err;
+        });
+    }
+    return schemaPromise;
+}
+
+function schemaReport() {
+    return lastReport;
+}
+
+function parseJson(value) {
+    if (!value) return null;
+    if (typeof value === 'object') return value;
+    try {
+        return JSON.parse(value);
+    } catch (err) {
+        return null;
+    }
+}
+
+async function productOr404(connection, productId) {
+    const id = parseInt(productId, 10);
+    if (!Number.isInteger(id) || id <= 0) return { error: 'Unknown listing' };
+    const [rows] = await connection.execute(
+        'SELECT id, name, designerEmail, product_type, garment_type FROM products WHERE id = ?',
+        [id]
+    );
+    if (rows.length === 0) return { error: 'That listing was not found.' };
+    return { product: rows[0] };
+}
+
+function specView(spec, versionRow) {
+    return {
+        id: spec.id,
+        product_id: spec.product_id,
+        designer_email: spec.designer_email,
+        garment_type: spec.garment_type,
+        title: spec.title,
+        status: spec.status,
+        current_version: Number(spec.current_version) || 0,
+        updated_at: spec.updated_at,
+        fields: versionRow ? parseJson(versionRow.fields_json) || {} : {},
+        version_note: versionRow ? versionRow.note : null
+    };
+}
+
+// Public: the field list the designer form is built from.
+router.get('/design-specs/fields', (req, res) => {
+    res.json({ fields: rules.SPEC_FIELDS, complexity: rules.COMPLEXITY, garments: rules.GARMENT_TYPES });
+});
+
+// The specification behind a listing, its versions, and whether the caller has
+// approved the current one. Any signed-in account can read it: the customer has
+// to be able to read what they are approving.
+router.get('/design-specs/product/:id', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const found = await productOr404(connection, req.params.id);
+        if (found.error) return res.status(404).json({ error: found.error });
+        const product = found.product;
+
+        const [specs] = await connection.execute('SELECT * FROM design_specs WHERE product_id = ?', [product.id]);
+        if (specs.length === 0) {
+            return res.json({ product: { id: product.id, name: product.name, product_type: product.product_type }, spec: null });
+        }
+        const spec = specs[0];
+        const [versions] = await connection.execute(
+            'SELECT * FROM design_spec_versions WHERE spec_id = ? ORDER BY version DESC LIMIT 30',
+            [spec.id]
+        );
+        const current = versions.find((row) => Number(row.version) === Number(spec.current_version)) || versions[0] || null;
+
+        const [mine] = await connection.execute(
+            'SELECT spec_version, approved_at FROM design_spec_approvals WHERE spec_id = ? AND user_email = ? ORDER BY spec_version DESC LIMIT 1',
+            [spec.id, req.user.email]
+        );
+
+        const payload = {
+            product: { id: product.id, name: product.name, product_type: product.product_type },
+            spec: specView(spec, current),
+            versions: versions.map((row) => ({ version: row.version, created_at: row.created_at, created_by: row.created_by, note: row.note })),
+            missing: rules.missingFields(parseJson(current ? current.fields_json : null) || {}),
+            my_approval: mine.length > 0 ? { version: mine[0].spec_version, approved_at: mine[0].approved_at } : null,
+            can_edit: req.user.role === 'admin' || String(req.user.email).toLowerCase() === String(spec.designer_email).toLowerCase()
+        };
+
+        if (payload.can_edit) {
+            const [approvals] = await connection.execute(
+                'SELECT user_email, spec_version, approved_at FROM design_spec_approvals WHERE spec_id = ? ORDER BY approved_at DESC LIMIT 50',
+                [spec.id]
+            );
+            payload.approvals = approvals;
+        }
+        res.json(payload);
+    } catch (err) {
+        console.error('Read design spec error:', err.message);
+        res.status(500).json({ error: 'Could not read the specification' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// Save a new version of the specification. Every save is a new version, and a
+// save takes the specification out of published until the designer publishes it
+// again, so an approved version can never change underneath a customer.
+router.post('/design-specs/product/:id', requireDesigner, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const found = await productOr404(connection, req.params.id);
+        if (found.error) return res.status(404).json({ error: found.error });
+        const product = found.product;
+
+        const isOwner = String(product.designerEmail).toLowerCase() === String(req.user.email).toLowerCase();
+        if (!isOwner && req.user.role !== 'admin') {
+            return res.status(403).json({ error: 'This listing belongs to another designer.' });
+        }
+        if (String(product.product_type || 'stock') !== 'made_to_measure') {
+            return res.status(400).json({ error: 'A production specification only applies to a made-to-measure piece.' });
+        }
+
+        const checked = rules.validateSpec(req.body || {});
+        if (checked.errors.length > 0) {
+            return res.status(400).json({ error: checked.errors[0], errors: checked.errors });
+        }
+
+        const note = req.body && req.body.note ? String(req.body.note).slice(0, 500) : null;
+        const title = req.body && req.body.title ? String(req.body.title).slice(0, 160) : product.name;
+
+        const [existing] = await connection.execute('SELECT * FROM design_specs WHERE product_id = ?', [product.id]);
+        let specId;
+        let version;
+        if (existing.length === 0) {
+            const [inserted] = await connection.execute(
+                'INSERT INTO design_specs (product_id, designer_email, garment_type, title, current_version, status) VALUES (?, ?, ?, ?, 0, ?)',
+                [product.id, product.designerEmail, product.garment_type || 'tshirt', title, 'draft']
+            );
+            specId = inserted.insertId;
+            version = rules.nextVersion(0);
+        } else {
+            specId = existing[0].id;
+            version = rules.nextVersion(existing[0].current_version);
+            await connection.execute(
+                'UPDATE design_specs SET current_version = ?, status = ?, title = ?, updated_at = NOW() WHERE id = ?',
+                [version, 'draft', title, specId]
+            );
+        }
+
+        await connection.execute(
+            'INSERT INTO design_spec_versions (spec_id, version, fields_json, note, created_by) VALUES (?, ?, ?, ?, ?)',
+            [specId, version, JSON.stringify(checked.values), note, req.user.email]
+        );
+
+        res.status(201).json({
+            spec_id: specId,
+            version: version,
+            status: 'draft',
+            missing: rules.missingFields(checked.values)
+        });
+    } catch (err) {
+        console.error('Save design spec error:', err.message);
+        res.status(500).json({ error: 'Could not save the specification' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// Publish the current version so customers can read and approve it.
+router.post('/design-specs/product/:id/publish', requireDesigner, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const found = await productOr404(connection, req.params.id);
+        if (found.error) return res.status(404).json({ error: found.error });
+        const product = found.product;
+        const isOwner = String(product.designerEmail).toLowerCase() === String(req.user.email).toLowerCase();
+        if (!isOwner && req.user.role !== 'admin') {
+            return res.status(403).json({ error: 'This listing belongs to another designer.' });
+        }
+
+        const [specs] = await connection.execute('SELECT * FROM design_specs WHERE product_id = ?', [product.id]);
+        if (specs.length === 0) return res.status(404).json({ error: 'Write the specification first.' });
+        const spec = specs[0];
+        const [versions] = await connection.execute(
+            'SELECT * FROM design_spec_versions WHERE spec_id = ? AND version = ?',
+            [spec.id, spec.current_version]
+        );
+        if (versions.length === 0) return res.status(409).json({ error: 'The current version is missing.' });
+
+        const missing = rules.missingFields(parseJson(versions[0].fields_json) || {});
+        if (missing.length > 0) {
+            return res.status(400).json({ error: 'Still missing: ' + missing.join(', '), missing: missing });
+        }
+
+        await connection.execute("UPDATE design_specs SET status = 'published', updated_at = NOW() WHERE id = ?", [spec.id]);
+        res.json({ spec_id: spec.id, version: spec.current_version, status: 'published' });
+    } catch (err) {
+        console.error('Publish design spec error:', err.message);
+        res.status(500).json({ error: 'Could not publish the specification' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// The customer approves one numbered version. A later version needs its own yes.
+router.post('/design-specs/product/:id/approve', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const found = await productOr404(connection, req.params.id);
+        if (found.error) return res.status(404).json({ error: found.error });
+        const product = found.product;
+
+        const [specs] = await connection.execute('SELECT * FROM design_specs WHERE product_id = ?', [product.id]);
+        if (specs.length === 0) return res.status(409).json({ error: 'This piece has no production specification yet.' });
+        const spec = specs[0];
+        if (spec.status !== 'published') {
+            return res.status(409).json({ error: 'The designer is still editing this specification.' });
+        }
+        if (String(spec.designer_email).toLowerCase() === String(req.user.email).toLowerCase()) {
+            return res.status(403).json({ error: 'A designer cannot approve their own specification as the customer.' });
+        }
+
+        await connection.execute(
+            'INSERT INTO design_spec_approvals (spec_id, spec_version, user_email) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE approved_at = NOW()',
+            [spec.id, spec.current_version, req.user.email]
+        );
+        res.json({ success: true, spec_id: spec.id, version: spec.current_version });
+    } catch (err) {
+        console.error('Approve design spec error:', err.message);
+        res.status(500).json({ error: 'Could not record the approval' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+module.exports = {
+    router,
+    ensureSchemaOnce,
+    schemaReport,
+    rules
+};

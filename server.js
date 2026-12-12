@@ -6,6 +6,7 @@ require('dotenv').config(); // Automatically looks for .env in root
 const apiRoutes = require('./backend/routes/api');
 const measurementRoutes = require('./backend/routes/measurements');
 const galleryRoutes = require('./backend/routes/gallery');
+const designSpecRoutes = require('./backend/routes/design-specs');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -13,6 +14,10 @@ const { attachSession, isSecretConfigured } = require('./backend/middleware/auth
 // ones that never touch a session, and the rewrites served the static index.html
 // for /api instead of JSON. It is reported loudly and the session routes fail
 // closed instead: no cookie can be verified, and sign-in answers 503.
+designSpecRoutes.ensureSchemaOnce().catch((err) => {
+    console.error('Design specification schema failed; the module will retry on its next request:', err && err.message);
+});
+
 if (!isSecretConfigured()) {
     console.error('SESSION_SECRET is missing or shorter than 32 characters. Sign-in and sessions are disabled until it is set; the rest of the site keeps serving.');
 }
@@ -56,6 +61,7 @@ app.get(['/health', '/api/health'], (req, res) => {
     // landed on this deployment, without putting database internals on a public
     // endpoint. The detail is behind the admin route.
     const report = measurementRoutes.schemaReport();
+    const specReport = designSpecRoutes.schemaReport();
     res.json({
         ok: true,
         path: req.url,
@@ -64,6 +70,11 @@ app.get(['/health', '/api/health'], (req, res) => {
             applied: report.applied.length,
             failed: report.failed.length,
             errorCode: report.errorCode || null
+        },
+        designSpecs: {
+            state: specReport.state,
+            applied: specReport.applied.length,
+            failed: specReport.failed.length
         }
     });
 });
@@ -87,6 +98,7 @@ app.use('/uploads', express.static(path.join(__dirname, 'backend/uploads'), {
 app.use('/api', measurementRoutes.router);
 // The gallery of finished pieces: public list, customer consent, admin review.
 app.use('/api', galleryRoutes.router);
+app.use('/api', designSpecRoutes.router);
 app.use('/api', apiRoutes);
 
 // An API path that no route matched answers in JSON for every method. Only GET
