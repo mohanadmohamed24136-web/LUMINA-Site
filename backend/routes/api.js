@@ -12,6 +12,9 @@ const nodemailer = require('nodemailer');
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = (stripeKey && stripeKey.trim() !== '') ? require('stripe')(stripeKey) : null;
 const { requireAuth, requireAdmin, requireDesigner, setSessionCookie, clearSessionCookie, isSecretConfigured } = require('../middleware/auth');
+// Measurement sheets: the schema, the field list and the rule that a
+// made-to-measure piece needs a sheet before it can be ordered.
+const { ensureMeasurementSchema, measurementReady } = require('./measurements');
 const crypto = require('crypto');
 
 // The owner of a user-scoped path is the session user. An administrator may act
@@ -360,6 +363,10 @@ async function initializeDatabase() {
                 console.log('Adding payment_simulated column to transactions...');
                 await connection.execute('ALTER TABLE transactions ADD COLUMN payment_simulated TINYINT(1) DEFAULT 0');
             }
+
+            // Measurement sheets. Idempotent like everything above: the columns
+            // are read first, so a second boot changes nothing.
+            await ensureMeasurementSchema(connection);
 
             console.log('--- Schema Migration Completed ---');
         } catch (migrationErr) {
@@ -2889,8 +2896,22 @@ router.post('/cart', async (req, res) => {
     let connection;
     try {
         const user_email = req.user.email;
-        const { product_id, name, price, img, architect, quantity, selected_size, selected_color } = req.body;
+        const { product_id, name, price, img, architect, quantity, selected_size, selected_color, measurement_profile_id } = req.body;
         connection = await pool.getConnection();
+
+        // A made-to-measure piece needs a submitted sheet before it can even sit in
+        // the cart. The order path checks again; this stops the row that the order
+        // path would otherwise be trusting.
+        const [cartProduct] = await connection.execute('SELECT id, product_type FROM products WHERE id = ?', [product_id]);
+        if (cartProduct.length === 0) {
+            return res.status(404).json({ error: 'Product not found' });
+        }
+        let sheetId = null;
+        if (cartProduct[0].product_type === 'made_to_measure') {
+            const ready = await measurementReady(connection, user_email, measurement_profile_id, 'tshirt');
+            if (!ready.ok) return res.status(400).json({ error: ready.error });
+            sheetId = ready.sheet.id;
+        }
 
         // Check if item already in cart with same size and color. <=> compares
         // NULLs as equal: with = , a piece with no size or colour never matched its
@@ -2903,14 +2924,14 @@ router.post('/cart', async (req, res) => {
         if (existing.length > 0) {
             // Update quantity
             await connection.execute(
-                'UPDATE cart_items SET quantity = quantity + ? WHERE id = ?',
-                [quantity || 1, existing[0].id]
+                'UPDATE cart_items SET quantity = quantity + ?, measurement_profile_id = COALESCE(?, measurement_profile_id) WHERE id = ?',
+                [quantity || 1, sheetId, existing[0].id]
             );
         } else {
             // Insert new item
             await connection.execute(
-                'INSERT INTO cart_items (user_email, product_id, name, price, img, architect, quantity, selected_size, selected_color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [user_email, product_id, name, price, img || null, architect || null, quantity || 1, selected_size || null, selected_color || null]
+                'INSERT INTO cart_items (user_email, product_id, name, price, img, architect, quantity, selected_size, selected_color, measurement_profile_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [user_email, product_id, name, price, img || null, architect || null, quantity || 1, selected_size || null, selected_color || null, sheetId]
             );
         }
 

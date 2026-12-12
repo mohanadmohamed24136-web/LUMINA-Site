@@ -1132,6 +1132,12 @@
                         buyBtn.onclick = () => {
                             // Protocol Check: Verify Size Selection if applicable
                             const hasSizes = product.size_s || product.size_m || product.size_l || product.size_xl || product.size_xxl;
+                            if (product.product_type === 'made_to_measure') {
+                                showToast(currentLang === 'ar'
+                                    ? 'القطعة دي محتاجة ورقة مقاسات الأول'
+                                    : 'This piece needs a measurement sheet first', 'error');
+                                return;
+                            }
                             if (hasSizes && !selectedSize) {
                                 showToast(currentLang === 'ar' ? 'يرجى اختيار المقاس المناسب أولاً' : 'Please choose your size first', 'error');
                                 highlightSelection('size-selection-container');
@@ -1218,6 +1224,26 @@
                     if (offeredSizes === 0) {
                         const sizeSection = document.getElementById('size-selection-container');
                         if (sizeSection) sizeSection.classList.add('hidden');
+                    }
+
+                    // A made-to-measure piece has no sizes to pick: it is cut from the
+                    // customer's own sheet. Until that sheet exists the piece cannot be
+                    // bought, and the panel says so instead of adding it to the cart
+                    // unmeasured. No listing is made to measure yet, so nothing changes
+                    // on the site until one is.
+                    if (product.product_type === 'made_to_measure') {
+                        const sizeSection = document.getElementById('size-selection-container');
+                        if (sizeSection) {
+                            const title = currentLang === 'ar' ? 'مقاس خاص' : 'Made to measure';
+                            const body = currentLang === 'ar'
+                                ? 'القطعة دي بتتفصل على مقاسك، ومحتاجة ورقة مقاسات قبل ما تتحط في السلة.'
+                                : 'This piece is cut to your measurements, so it needs a measurement sheet before it can go in the cart.';
+                            sizeSection.innerHTML = '<div class="space-y-2">'
+                                + '<h3 class="luxury-subtitle">' + title + '</h3>'
+                                + '<p class="text-sm text-gray-400 leading-relaxed">' + body + '</p>'
+                                + '</div>';
+                            sizeSection.classList.remove('hidden');
+                        }
                     }
 
                     // Load description

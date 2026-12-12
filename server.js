@@ -4,6 +4,7 @@ const cors = require('cors');
 require('dotenv').config(); // Automatically looks for .env in root
 
 const apiRoutes = require('./backend/routes/api');
+const measurementRoutes = require('./backend/routes/measurements');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -67,6 +68,9 @@ app.use('/uploads', express.static(path.join(__dirname, 'backend/uploads'), {
 }));
 
 // API Routes
+// The measurement routes are mounted first: they own /api/measurements and
+// nothing in api.js answers those paths.
+app.use('/api', measurementRoutes.router);
 app.use('/api', apiRoutes);
 
 // An API path that no route matched answers in JSON for every method. Only GET
