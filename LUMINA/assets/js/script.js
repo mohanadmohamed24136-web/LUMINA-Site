@@ -1004,7 +1004,10 @@ async function processPremiumPayment() {
 // Prices are in Egyptian pounds. One formatter so the storefront, the studio and the
 // dashboards all print the same thing: "EGP 1,500" with thousands separators.
 function formatPrice(value) {
-    const n = Number(value || 0);
+    // A value that already carries thousands separators ("1,500") is not a number,
+    // and Number() turned it into NaN, which is what the designer's own collection
+    // printed next to every piece. Strip them before parsing.
+    const n = Number(String(value === undefined || value === null ? 0 : value).replace(/,/g, '')) || 0;
     const amount = n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
     return 'EGP ' + amount;
 }
@@ -1362,7 +1365,7 @@ async function renderDesignerInventory(query = "") {
                                 <h3 id="product-title-${p.id}" class="text-3xl font-black tracking-tighter uppercase text-white group-hover:text-primary-magenta transition-colors">${p.name}</h3>
                                 <p class="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em]">${p.date || (currentLang === 'ar' ? 'تاريخ غير معروف' : 'Neural Date Unknown')}</p>
                             </div>
-                            <span class="text-3xl font-black text-primary-cyan tracking-tighter group-hover:scale-110 transition-transform">${formatPrice(parseFloat(p.price).toLocaleString())}</span>
+                            <span class="text-3xl font-black text-primary-cyan tracking-tighter group-hover:scale-110 transition-transform">${formatPrice(p.price)}</span>
                         </div>
 
                         <div id="rename-row-${p.id}" class="hidden items-center gap-3">
@@ -1853,7 +1856,7 @@ async function initFinance() {
         
         // Update Stats
         const totalSpent = myTransactions.reduce((sum, t) => sum + parseFloat(t.amount), 0);
-        document.getElementById('finance-total-spent').textContent = `${formatPrice(totalSpent.toLocaleString())}`;
+        document.getElementById('finance-total-spent').textContent = `${formatPrice(totalSpent)}`;
         document.getElementById('finance-trans-count').textContent = myTransactions.length;
         
         // Update Tier Display
@@ -1956,7 +1959,7 @@ async function initAnalytics() {
     const totalSold = mySalesItems.reduce((sum, item) => sum + (item.quantity || 1), 0);
     const successRate = myProducts.length > 0 ? (myProducts.filter(p => p.isSold).length / myProducts.length * 100).toFixed(1) : 0;
 
-    document.getElementById('stat-revenue').textContent = `${formatPrice(totalRevenue.toLocaleString())}`;
+    document.getElementById('stat-revenue').textContent = `${formatPrice(totalRevenue)}`;
     document.getElementById('stat-sold').textContent = totalSold;
     document.getElementById('stat-rate').textContent = `${successRate}%`;
 

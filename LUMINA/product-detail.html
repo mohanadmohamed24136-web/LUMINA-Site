@@ -1264,7 +1264,7 @@
                                     var status = document.getElementById('mtm-sheet-status');
                                     var link = document.getElementById('mtm-measure-link');
                                     if (sheet) {
-                                        if (status) status.textContent = (currentLang === 'ar' ? 'مقاساتك محفوظة' : 'Your measurements are on file') + ' (#" + sheet.id + ")';
+                                        if (status) status.textContent = (currentLang === 'ar' ? 'مقاساتك محفوظة' : 'Your measurements are on file') + ' (#' + sheet.id + ')';
                                         if (link) link.textContent = currentLang === 'ar' ? 'تعديل المقاسات' : 'Update your measurements';
                                     } else if (status) {
                                         status.textContent = currentLang === 'ar' ? 'لسه مفيش ورقة مقاسات' : 'No measurement sheet yet';
