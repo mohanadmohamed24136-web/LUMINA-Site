@@ -45,7 +45,11 @@ function stripPrivateProductFields(products) {
 // the cart reads them from /order-config, so the amount on screen and the amount
 // charged are the same number by construction.
 const SHIPPING_FLAT = 50;
-const TAX_RATE = 0.10;
+// Zero until the business's tax position is settled: the site was charging a 10%
+// "tax" that is not Egyptian VAT (14%), so customers were paying an invented charge.
+// The field stays, and both the cart and the order read it from here, so setting the
+// real rate later is one number.
+const TAX_RATE = 0;
 
 // Simulated payment. Off unless the deployment turns it on, so a deployment with
 // real Stripe keys behaves exactly as before and this can never become the live
