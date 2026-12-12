@@ -2227,66 +2227,6 @@ async function saveProductName(id) {
     }
 }
 
-// ---------- first-run guide ----------
-// One short guide per account, on the page where the account does its work. It
-// is skippable, and the server records that it was seen so it does not come back
-// on another browser.
-var GUIDE_COPY = {
-    customer: {
-        title: 'How LUMINA works',
-        steps: [
-            ['Find your piece', 'The collection shows what designers have published. A made-to-measure piece asks for your measurements before it goes in the cart.'],
-            ['Order it, then follow it', 'You pay a deposit when you order. The dashboard follows the piece through production, quality check and delivery.'],
-            ['Ask the designer', 'Every order has a thread with the designer. Fits, fabric, timing: ask there and the answer stays with the order.']
-        ]
-    },
-    designer: {
-        title: 'How the studio works',
-        steps: [
-            ['Publish a piece', 'A photo, a name, a price in EGP and a description of at least 20 characters. It appears in the store once it is approved.'],
-            ['Read the measurements', 'A made-to-measure order arrives as a sheet. Clearing it is what releases the piece to be cut.'],
-            ['Move the order along', 'In production, quality check, delivery. The customer sees the same stage you set.']
-        ]
-    }
-};
-
-function maybeShowGuide(user) {
-    var kind = document.body.getAttribute('data-guide');
-    if (!kind || !GUIDE_COPY[kind] || user.guide_seen_at) return;
-    if (document.getElementById('first-run-guide')) return;
-    var copy = GUIDE_COPY[kind];
-    var host = document.createElement('div');
-    host.id = 'first-run-guide';
-    host.setAttribute('role', 'dialog');
-    host.setAttribute('aria-modal', 'true');
-    host.setAttribute('aria-label', copy.title);
-    host.className = 'fixed inset-0 z-[300] flex items-end sm:items-center justify-center p-4 bg-black/70 backdrop-blur-sm';
-    var steps = copy.steps.map(function (step, i) {
-        return '<li class="flex gap-4">' +
-            '<span class="shrink-0 w-7 h-7 rounded-full border border-primary-gold/60 text-primary-gold text-[11px] font-black flex items-center justify-center mt-0.5">' + (i + 1) + '</span>' +
-            '<div><p class="text-sm font-bold text-white">' + step[0] + '</p>' +
-            '<p class="text-xs text-gray-400 leading-relaxed mt-1">' + step[1] + '</p></div>' +
-            '</li>';
-    }).join('');
-    host.innerHTML = '<div class="w-full max-w-md bg-dark-bg border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl">' +
-        '<p class="text-[10px] font-black uppercase tracking-[0.3em] text-gray-500">First time here</p>' +
-        '<h2 class="text-2xl font-black text-white mt-2">' + copy.title + '</h2>' +
-        '<ul class="space-y-5 mt-6">' + steps + '</ul>' +
-        '<div class="flex items-center gap-4 mt-8">' +
-        '<button type="button" id="guide-done" class="flex-1 bg-white text-black text-xs font-black uppercase tracking-[0.2em] py-3 rounded-xl">Got it</button>' +
-        '<button type="button" id="guide-skip" class="text-xs font-bold text-gray-500 uppercase tracking-[0.2em]">Skip</button>' +
-        '</div></div>';
-    document.body.appendChild(host);
-    if (window.lucide) lucide.createIcons();
-    function close() {
-        host.remove();
-        user.guide_seen_at = new Date().toISOString();
-        fetch(API_BASE + '/auth/guide-seen', { method: 'POST', credentials: 'include' }).catch(function () {});
-    }
-    document.getElementById('guide-done').addEventListener('click', close);
-    document.getElementById('guide-skip').addEventListener('click', close);
-}
-
 document.addEventListener('DOMContentLoaded', async () => {
     if (window.lucide) lucide.createIcons();
     await initApp();
@@ -2301,7 +2241,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const user = currentUser;
     if (user && user.id) {
-        maybeShowGuide(user);
         // The chat launcher only exists for a signed-in visitor.
         if (typeof initChat === 'function') initChat();
         // Dashboard specific UI updates
