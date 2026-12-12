@@ -1150,7 +1150,7 @@
                 toast(decision === 'clear' ? 'Sheet cleared, its pieces can be cut' : 'Sheet marked ' + decision);
                 return load('measurements', true);
             })
-            .then(function () { render(currentView()); })
+            .then(function () { render(state.view); })
             .catch(function (err) { toast(err.message || 'Could not save the review', 'error'); });
     }
 
@@ -1555,6 +1555,9 @@
             try { history.replaceState(null, '', hash); } catch (e) { /* file:// */ }
         }
         $('#adm-sidebar').classList.remove('is-open');
+        // A drawer belongs to the section that opened it. Leaving it open over the
+        // next section showed one view's details on top of another's.
+        drawer.close();
         render(view);
         window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
     }
@@ -1599,7 +1602,7 @@
                 var sheetId = target.getAttribute('data-sheet-delete');
                 request('/admin/measurements/' + sheetId, { method: 'DELETE' })
                     .then(function () { toast('Sheet deleted'); return load('measurements', true); })
-                    .then(function () { render(currentView()); })
+                    .then(function () { render(state.view); })
                     .catch(function (err) { toast(err.message || 'Could not delete the sheet', 'error'); });
                 return;
             }

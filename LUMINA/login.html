@@ -57,14 +57,14 @@
                         <label class="luxury-subtitle ml-3 md:ml-4 group-focus-within/input:text-primary-cyan transition-colors">Email</label>
                         <input type="email" id="email" placeholder="Enter your email" required 
                             class="w-full bg-white/5 border border-white/5 rounded-xl md:rounded-2xl py-3.5 md:py-4 px-5 md:px-6 focus:bg-white/10 focus:border-primary-cyan/30 transition-all outline-none text-xs md:text-sm font-bold placeholder:text-white/20">
-                        <p id="email-hint" class="text-[7px] md:text-[8px] font-bold text-red-500/0 ml-3 md:ml-4 uppercase tracking-widest transition-all">Invalid email format</p>
+                        <p id="email-hint" hidden class="text-[7px] md:text-[8px] font-bold text-red-500 ml-3 md:ml-4 uppercase tracking-widest transition-all">Invalid email format</p>
                     </div>
                     
                     <div class="space-y-1.5 md:space-y-2 group/input">
                         <label class="luxury-subtitle ml-3 md:ml-4 group-focus-within/input:text-primary-cyan transition-colors">Password</label>
                         <input type="password" id="password" placeholder="Enter your password" required 
                             class="w-full bg-white/5 border border-white/5 rounded-xl md:rounded-2xl py-3.5 md:py-4 px-5 md:px-6 focus:bg-white/10 focus:border-primary-cyan/30 transition-all outline-none text-xs md:text-sm font-bold placeholder:text-white/20">
-                        <p id="pass-hint" class="text-[7px] md:text-[8px] font-bold text-red-500/0 ml-3 md:ml-4 uppercase tracking-widest transition-all">Identity key too short</p>
+                        <p id="pass-hint" hidden class="text-[7px] md:text-[8px] font-bold text-red-500 ml-3 md:ml-4 uppercase tracking-widest transition-all">Identity key too short</p>
                     </div>
                 </div>
 
@@ -122,24 +122,14 @@
         emailInput.addEventListener('input', () => {
             const isValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput.value);
             const hint = document.getElementById('email-hint');
-            if (emailInput.value && !isValid) {
-                hint.classList.remove('text-red-500/0');
-                hint.classList.add('text-red-500');
-            } else {
-                hint.classList.add('text-red-500/0');
-                hint.classList.remove('text-red-500');
-            }
+            // Hidden until it is true: the message used to sit under the field in red
+            // from the moment the page opened, before anything was typed.
+            hint.hidden = !(emailInput.value && !isValid);
         });
 
         passInput.addEventListener('input', () => {
             const hint = document.getElementById('pass-hint');
-            if (passInput.value && passInput.value.length < 6) {
-                hint.classList.remove('text-red-500/0');
-                hint.classList.add('text-red-500');
-            } else {
-                hint.classList.add('text-red-500/0');
-                hint.classList.remove('text-red-500');
-            }
+            hint.hidden = !(passInput.value && passInput.value.length < 6);
         });
 
         // --- Resend verification ---

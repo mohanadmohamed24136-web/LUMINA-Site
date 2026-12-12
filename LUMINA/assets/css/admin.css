@@ -226,7 +226,7 @@
 .adm-table .adm-num { text-align: right; font-variant-numeric: tabular-nums; }
 .adm-table .adm-nowrap { white-space: nowrap; }
 .adm-cell-main { font-weight: 600; }
-.adm-cell-sub { font-size: 11.5px; color: var(--dim); margin-top: 1px; }
+.adm-cell-sub { font-size: 11.5px; color: var(--dim); margin-top: 1px; overflow-wrap: anywhere; word-break: break-word; }
 .adm-cell-sub a { color: var(--muted); }
 .adm-cell-sub a:hover { color: var(--cyan); }
 .adm-thumb { width: 34px; height: 44px; border-radius: 6px; object-fit: cover; background: var(--panel-3); border: 1px solid var(--line); display: block; }

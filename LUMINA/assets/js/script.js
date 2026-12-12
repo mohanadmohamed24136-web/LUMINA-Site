@@ -1539,9 +1539,24 @@ function assetGateMissing() {
     if (!files || files.length === 0) missing.push('at least one image');
     const description = value('prod-description');
     if (description.length < 20) missing.push(`a description of at least 20 characters (${description.length}/20)`);
+    // A made-to-measure piece is cut from the customer's sheet, so it has no sizes
+    // to pick and no size to demand from the designer.
+    const isMtm = value('prod-type') === 'made_to_measure';
     const sizes = ['size-s', 'size-m', 'size-l', 'size-xl', 'size-xxl'].map(value);
-    if (!sizes.some(v => v && v.toLowerCase() !== '-' && v.toLowerCase() !== 'n/a')) missing.push('at least one size');
+    if (!isMtm && !sizes.some(v => v && v.toLowerCase() !== '-' && v.toLowerCase() !== 'n/a')) missing.push('at least one size');
     return missing;
+}
+
+// The size fields belong to a stock piece. Choosing made to measure hides them,
+// and shows the lead time the piece then needs.
+function syncProductTypeFields() {
+    const type = document.getElementById('prod-type');
+    const sizes = document.getElementById('prod-sizes-block');
+    if (!type) return;
+    const mtm = type.value === 'made_to_measure';
+    if (sizes) sizes.hidden = mtm;
+    const lead = document.getElementById('prod-lead');
+    if (lead && lead.parentElement) lead.parentElement.hidden = !mtm;
 }
 
 function refreshAssetGate() {
@@ -1549,6 +1564,7 @@ function refreshAssetGate() {
     const message = document.getElementById('asset-gate-msg');
     if (!button || !message) return;
 
+    syncProductTypeFields();
     const missing = assetGateMissing();
     button.disabled = missing.length > 0;
     button.classList.toggle('opacity-40', missing.length > 0);
@@ -1651,9 +1667,11 @@ async function initializeAsset() {
     if (!imageFiles || imageFiles.length === 0) errors.push(currentLang === 'ar' ? 'صورة واحدة على الأقل' : 'At least one image');
     if (!description || description.length < 20) errors.push(currentLang === 'ar' ? 'وصف مفصل (20 حرف على الأقل)' : 'Detailed Description (min 20 chars)');
     
-    // Check if at least one size has "Available" or a value
+    // Check if at least one size has "Available" or a value. A made-to-measure
+    // piece is cut from the customer's sheet, so it carries no sizes at all.
+    const isMtm = document.getElementById('prod-type')?.value === 'made_to_measure';
     const hasSize = Object.values(sizes).some(v => v && v.toLowerCase() !== '-' && v.toLowerCase() !== 'n/a');
-    if (!hasSize) errors.push(currentLang === 'ar' ? 'تحديد مقاس واحد متاح على الأقل' : 'At least one available size');
+    if (!hasSize && !isMtm) errors.push(currentLang === 'ar' ? 'تحديد مقاس واحد متاح على الأقل' : 'At least one available size');
 
     if (errors.length > 0) {
         showToast(currentLang === 'ar' ? `البيانات ناقصة: ${errors.join('، ')}` : `Missing data: ${errors.join(', ')}`, 'error');
@@ -3183,6 +3201,15 @@ async function renderOrdersInDashboard() {
                         </span>
                         ${Number(order.payment_simulated) === 1 ? `<span class="ml-2 px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/30">${currentLang === 'ar' ? 'دفعة تجريبية' : 'Test payment'}</span>` : ''}
                         <p class="text-2xl font-black text-white mt-2">${formatPrice(order.total_amount)}</p>
+                        ${Number(order.deposit_amount) > 0 ? `
+                        <div class="mt-3 space-y-1">
+                            <p class="text-[10px] font-black uppercase tracking-widest ${Number(order.deposit_paid) ? 'text-green-400' : 'text-amber-400'}">
+                                ${Number(order.deposit_paid) ? (currentLang === 'ar' ? 'تم دفع العربون' : 'Deposit paid') : (currentLang === 'ar' ? 'العربون مستحق' : 'Deposit due')} ${formatPrice(order.deposit_amount)}
+                            </p>
+                            <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">
+                                ${formatPrice(order.balance_amount)} ${currentLang === 'ar' ? 'قبل الشحن' : 'before it ships'}
+                            </p>
+                        </div>` : ''}
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-3 pt-4 border-t border-white/5">

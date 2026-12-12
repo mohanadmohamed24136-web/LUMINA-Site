@@ -780,7 +780,7 @@ router.put('/admin/orders/:id/manual-payment', async (req, res) => {
         // cannot disagree.
         const [[orderRow]] = await connection.execute('SELECT deposit_amount, deposit_paid FROM orders WHERE id = ?', [orderId]);
         if (orderRow && Number(orderRow.deposit_amount) > 0 && !Number(orderRow.deposit_paid)) {
-            await connection.execute('UPDATE orders SET deposit_paid = 1, deposit_paid_at = NOW() WHERE id = ?', [orderId]);
+            await connection.execute("UPDATE orders SET deposit_paid = 1, deposit_paid_at = NOW(), deposit_method = 'manual' WHERE id = ?", [orderId]);
             await connection.execute('UPDATE order_items SET deposit_paid = 1 WHERE order_id = ?', [orderId]);
         }
         res.json({ success: true, method: method, status: nextStatus });
@@ -1075,11 +1075,13 @@ router.post('/auth/signup', async (req, res) => {
         const verificationToken = uuidv4();
 
         // Enforce Admin Role only for Master Admins
-        let finalRole = role || 'user';
+        // The form creates a customer; the API used to create a "user", so the same
+        // signup produced two different roles depending on where it came from.
+        let finalRole = role === 'designer' ? 'designer' : 'customer';
         if (MASTER_ADMINS.includes(email.toLowerCase())) {
             finalRole = 'admin';
-        } else if (finalRole === 'admin') {
-            finalRole = 'user'; // Demote any attempt to signup as admin if not in list
+        } else if (role === 'admin') {
+            finalRole = 'customer'; // Demote any attempt to signup as admin if not in list
         }
 
         const newUser = {
@@ -2494,6 +2496,19 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
                 'INSERT INTO transactions (user_email, amount, payment_method, transaction_type, payment_simulated) VALUES (?, ?, ?, ?, ?)',
                 [user_email, total_amount, paymentMethod, 'order', simulated ? 1 : 0]
             );
+        }
+
+        // A completed payment is money in hand, so it pays the deposit it was asked
+        // for. Until now only an admin recording a manual payment set this flag, so an
+        // order paid through the gateway sat confirmed with the deposit unpaid and the
+        // piece could not go into production. How it was taken is recorded with it;
+        // the admin override stays for the transfer and cash case.
+        if ((paid || simulated) && deposit_amount > 0) {
+            await connection.execute(
+                'UPDATE orders SET deposit_paid = 1, deposit_paid_at = NOW(), deposit_method = ? WHERE id = ?',
+                [simulated ? 'simulated' : 'card', internalOrderId]
+            );
+            await connection.execute('UPDATE order_items SET deposit_paid = 1 WHERE order_id = ?', [internalOrderId]);
         }
 
         // 4. Clear User Cart

@@ -108,6 +108,7 @@ const COLUMN_GROUPS = [
         ['deposit_amount', 'DECIMAL(10,2) DEFAULT NULL'],
         ['deposit_paid', 'TINYINT(1) NOT NULL DEFAULT 0'],
         ['deposit_paid_at', 'DATETIME DEFAULT NULL'],
+        ['deposit_method', 'VARCHAR(24) DEFAULT NULL'],
         ['balance_amount', 'DECIMAL(10,2) DEFAULT NULL'],
         ['delivered_at', 'DATETIME DEFAULT NULL']
     ]],
