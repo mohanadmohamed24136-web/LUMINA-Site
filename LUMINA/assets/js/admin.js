@@ -904,6 +904,14 @@
                 ? '<button class="adm-btn adm-btn--sm" data-product-status="' + esc(p.id) + '" data-status="approved" title="Approve">' + icon('check') + '</button>' +
                   '<button class="adm-btn adm-btn--sm" data-product-status="' + esc(p.id) + '" data-status="rejected" title="Reject">' + icon('x') + '</button>'
                 : '') +
+            // A live listing can be taken off the storefront, and put back later,
+            // without deleting the designer's work.
+            (String(p.status) === 'approved'
+                ? '<button class="adm-btn adm-btn--sm" data-product-status="' + esc(p.id) + '" data-status="rejected" title="Take off the storefront">' + icon('x') + 'Unpublish</button>'
+                : '') +
+            (String(p.status) === 'rejected'
+                ? '<button class="adm-btn adm-btn--sm" data-product-status="' + esc(p.id) + '" data-status="approved" title="Put back on the storefront">' + icon('check') + 'Publish</button>'
+                : '') +
             '<button class="adm-btn adm-btn--sm adm-btn--danger adm-btn--icon" data-delete-product="' + esc(p.id) + '" title="Delete">' + icon('trash') + '</button>' +
             '</div></td></tr>';
     }
@@ -977,11 +985,14 @@
 
     function setProductStatus(productId, status) {
         var product = productsList().filter(function (p) { return String(p.id) === String(productId); })[0];
-        var label = status === 'approved' ? 'Approve' : 'Reject';
+        var current = product ? String(product.status) : '';
+        var label = status === 'approved'
+            ? (current === 'rejected' ? 'Publish' : 'Approve')
+            : (current === 'approved' ? 'Unpublish' : 'Reject');
         confirmDialog({
             title: label + ' this listing?',
             body: '<p><strong>' + esc(product ? product.name : '#' + productId) + '</strong> will be marked <strong>' + status + '</strong>.</p>' +
-                (status === 'rejected' ? '<p style="margin-top:8px">A rejected listing disappears from the storefront. The designer keeps it in their portal.</p>' : ''),
+                (status === 'rejected' ? '<p style="margin-top:8px">The listing disappears from the storefront. The designer keeps it in their portal, and you can publish it again from here.</p>' : ''),
             confirmLabel: label,
             danger: status !== 'approved',
             onConfirm: function () {
