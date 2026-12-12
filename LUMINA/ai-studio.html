@@ -384,8 +384,20 @@
             lucide.createIcons();
         }
 
-        document.addEventListener('DOMContentLoaded', () => {
-            // User state is managed by script.js via cookies
+        // Publishing a listing is a designer action. Anyone can play in the studio,
+        // but the Publish control only exists for a designer or an admin, and the
+        // server refuses the rest anyway.
+        let aiCanPublish = false;
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                const response = await fetch(`${API_BASE}/auth/profile`, { credentials: 'include' });
+                if (response.ok) {
+                    const user = await response.json();
+                    aiCanPublish = user && (user.role === 'designer' || user.role === 'admin');
+                }
+            } catch (err) {
+                aiCanPublish = false;
+            }
         });
         
         function setPrompt(text) {
@@ -460,7 +472,7 @@
                             </div>
                             <div class="flex gap-3">
                                 <button type="button" onclick="selectGeneration(${i}); openGenerationImage()" class="text-xs text-primary-cyan">Open image</button>
-                                <button type="button" onclick="selectGeneration(${i}); publishDesign()" class="text-xs text-white">Publish</button>
+                                ${aiCanPublish ? `<button type="button" onclick="selectGeneration(${i}); publishDesign()" class="text-xs text-white">Publish</button>` : ''}
                                 <button type="button" onclick="selectGeneration(${i}); openDesignerSelection()" class="text-xs text-white">Contact</button>
                             </div>
                         </div>

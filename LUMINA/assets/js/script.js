@@ -442,9 +442,9 @@ async function renderAIProducts() {
                     <a ${contactAction} class="flex-1 glass py-2.5 md:py-3.5 rounded-xl md:rounded-2xl text-[8px] md:text-[10px] font-black uppercase tracking-widest text-center hover:bg-white/10 transition-all border-white/5 flex items-center justify-center">
                         Contact
                     </a>
-                    <button ${addToCartAttr} class="btn-premium flex-1 bg-white text-black py-3.5 rounded-xl md:rounded-2xl text-[8px] md:text-[10px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all">
-                        Acquire
-                    </button>
+                    ${p.product_type === 'made_to_measure'
+                        ? `<a href="measure.html?product=${p.id}" class="btn-premium flex-1 bg-white text-black py-3.5 rounded-xl md:rounded-2xl text-[8px] md:text-[10px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all flex items-center justify-center">Check your fit</a>`
+                        : `<button ${addToCartAttr} class="btn-premium flex-1 bg-white text-black py-3.5 rounded-xl md:rounded-2xl text-[8px] md:text-[10px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all">Add to cart</button>`}
                 </div>
             </div>`;
         }).join('');
@@ -1255,9 +1255,9 @@ async function renderHomeProducts(filterQuery = "") {
                 <a ${contactAction} class="flex-1 glass py-2.5 md:py-3.5 rounded-xl md:rounded-2xl text-[8px] md:text-[10px] font-black uppercase tracking-widest text-center hover:bg-white/10 transition-all border-white/5 flex items-center justify-center">
                     Contact
                 </a>
-                <button ${addToCartAttr} class="btn-premium flex-1 bg-white text-black py-2.5 md:py-3.5 rounded-xl md:rounded-2xl text-[8px] md:text-[10px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all">
-                    Acquire
-                </button>
+                ${p.product_type === 'made_to_measure'
+                    ? `<a href="measure.html?product=${p.id}" class="btn-premium flex-1 bg-white text-black py-2.5 md:py-3.5 rounded-xl md:rounded-2xl text-[8px] md:text-[10px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all flex items-center justify-center">Check your fit</a>`
+                    : `<button ${addToCartAttr} class="btn-premium flex-1 bg-white text-black py-2.5 md:py-3.5 rounded-xl md:rounded-2xl text-[8px] md:text-[10px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all">Add to cart</button>`}
             </div>
         </div>`;
     }).join('');
@@ -2859,6 +2859,13 @@ async function renderOrdersList() {
                         <div class="flex flex-col items-end gap-2">
                             <p class="text-gray-500 text-[10px] font-black uppercase tracking-widest mb-1">Total</p>
                             <p class="text-2xl font-black text-primary-cyan">${formatPrice(parseFloat(order.total_amount).toFixed(2))}</p>
+                            ${Number(order.deposit_amount) > 0 ? `
+                            <div class="mt-2 space-y-1">
+                                <p class="text-[10px] font-black uppercase tracking-widest ${Number(order.deposit_paid) ? 'text-green-400' : 'text-amber-400'}">
+                                    ${Number(order.deposit_paid) ? 'Deposit paid' : 'Deposit due'} ${formatPrice(order.deposit_amount)}
+                                </p>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">${formatPrice(order.balance_amount)} before it ships</p>
+                            </div>` : ''}
                             <a href="https://wa.me/201040777944?text=Hello, I have a question about my order #${order.order_id}" target="_blank" class="flex items-center gap-2 px-4 py-2 bg-green-500/10 text-green-400 border border-green-500/20 rounded-xl text-[8px] font-black uppercase tracking-widest hover:bg-green-500/20 transition-all">
                                 <i data-lucide="message-circle" class="w-3 h-3"></i>
                                 Contact Support
