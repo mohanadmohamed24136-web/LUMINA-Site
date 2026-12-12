@@ -77,7 +77,11 @@
         <div class="msr-card p-5 mb-6">
             <p class="text-white font-bold text-sm mb-1">Check it with a photo (optional)</p>
             <p class="text-xs text-gray-500 mb-4">Stand a few steps back in good light, whole body in the frame. The photo is read on your phone and never leaves it. It can only check your shoulder width; the tape decides everything else, and it never changes a number you typed without asking.</p>
-            <button type="button" id="msr-photo-start" class="px-5 py-3 rounded-xl bg-white/5 text-white text-[10px] font-black uppercase tracking-widest">Use the camera</button>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" id="msr-photo-start" class="px-5 py-3 rounded-xl bg-white/5 text-white text-[10px] font-black uppercase tracking-widest">Use the camera</button>
+                <button type="button" id="msr-photo-pick" class="px-5 py-3 rounded-xl bg-white/5 text-white text-[10px] font-black uppercase tracking-widest">Use my phone's camera app</button>
+            </div>
+            <input type="file" id="msr-photo-file" accept="image/*" capture="environment" class="hidden">
             <div id="msr-photo-stage" hidden>
                 <video id="msr-photo-video" playsinline muted class="w-full rounded-xl mt-4 mb-3 bg-black"></video>
                 <button type="button" id="msr-photo-shot" class="px-5 py-3 rounded-xl bg-primary-cyan text-black text-[10px] font-black uppercase tracking-widest">Take the photo</button>
@@ -100,6 +104,8 @@
     var API = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
         ? window.location.origin + '/api' : window.location.origin + '/api';
     var state = { garment: 'tshirt', method: 'tape', fit: 'regular', height: '', values: {}, fields: [], sheetId: null, index: 0 };
+    // measure.html?photo=1 opens straight on the photo check.
+    var wantsPhoto = /[?&]photo=1(&|$)/.test(window.location.search);
 
     function $(id) { return document.getElementById(id); }
     function show(step) {
@@ -264,10 +270,19 @@
         if (stage) stage.hidden = true;
     }
 
+    // When the camera cannot open, the phone's own camera app still can: the file
+    // input above opens it and the same check reads the picture it hands back.
+    function offerFileInstead(message) {
+        stopCamera();
+        photoNote(message, true);
+        var pick = $('msr-photo-pick');
+        if (pick) pick.textContent = 'Use my phone\'s camera app instead';
+    }
+
     function startCamera() {
         photoNote('');
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            photoNote('This browser cannot open the camera. Your tape numbers are all we need.', true);
+            offerFileInstead('This browser cannot open the camera. Use your phone\'s camera app instead, or keep the tape numbers.');
             return;
         }
         navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } }, audio: false })
@@ -278,9 +293,11 @@
                 return video.play().catch(function () { return null; });
             })
             .then(function () { $('msr-photo-stage').hidden = false; })
-            .catch(function () {
-                stopCamera();
-                photoNote('We could not open the camera. Allow camera access in your browser, or skip this and keep the tape numbers.', true);
+            .catch(function (err) {
+                var blocked = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError' || err.name === 'NotReadableError');
+                offerFileInstead(blocked
+                    ? 'The camera is blocked. Allow it in your browser settings, or use your phone\'s camera app instead.'
+                    : 'We could not open the camera. Use your phone\'s camera app instead, or keep the tape numbers.');
             });
     }
 
@@ -338,23 +355,71 @@
 
     function takePhoto() {
         if (camera.busy) return;
-        camera.busy = true;
-        photoNote('Reading the photo...');
         var video = $('msr-photo-video');
-        var canvas = document.createElement('canvas');
         var width = video.videoWidth || 0;
         var height = video.videoHeight || 0;
         if (!width || !height) {
-            camera.busy = false;
             photoNote('The camera has not started yet. Give it a second and try again.', true);
             return;
         }
         var scale = Math.min(1, 720 / Math.max(width, height));
+        var canvas = document.createElement('canvas');
         canvas.width = Math.round(width * scale);
         canvas.height = Math.round(height * scale);
         canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        runCheck(canvas);
+    }
 
-        loadLandmarker()
+    // A photo from the phone's own camera app, drawn down to the size a camera
+    // frame would be, so one check reads both.
+    function photoToCanvas(file) {
+        var bitmap = window.createImageBitmap
+            ? createImageBitmap(file, { imageOrientation: 'from-image' }).catch(function () { return createImageBitmap(file); })
+            : Promise.reject(new Error('no bitmap'));
+        return bitmap.catch(function () {
+            return new Promise(function (resolve, reject) {
+                var img = new Image();
+                img.onload = function () { resolve(img); };
+                img.onerror = function () { reject(new Error('unreadable')); };
+                img.src = URL.createObjectURL(file);
+            });
+        }).then(function (source) {
+            var w = source.width || source.naturalWidth || 0;
+            var h = source.height || source.naturalHeight || 0;
+            if (!w || !h) throw new Error('unreadable');
+            var scale = Math.min(1, 720 / Math.max(w, h));
+            var canvas = document.createElement('canvas');
+            canvas.width = Math.round(w * scale);
+            canvas.height = Math.round(h * scale);
+            canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+            if (source.close) source.close();
+            return canvas;
+        });
+    }
+
+    function onPhotoChosen(event) {
+        var input = event.target;
+        var file = input.files && input.files[0];
+        if (!file) return;
+        camera.busy = true;
+        photoNote('Reading the photo...');
+        photoToCanvas(file)
+            .then(runCheck)
+            .catch(function () {
+                camera.busy = false;
+                photoNote('That photo could not be read. Try another one, or keep the tape numbers.', true);
+            })
+            .then(function () { input.value = ''; });
+    }
+
+    function runCheck(canvas) {
+        camera.busy = true;
+        photoNote('Reading the photo...');
+        // The height typed on this screen is what turns pixels into centimetres,
+        // so read it here rather than only when the sheet is submitted.
+        var heightField = $('msr-height');
+        if (heightField && heightField.value) state.height = heightField.value;
+        return loadLandmarker()
             .then(function (landmarker) { return landmarker.detect(canvas); })
             .then(function (result) {
                 var pose = result && result.landmarks && result.landmarks[0];
@@ -375,14 +440,21 @@
                     photoNote('The photo gave an unlikely shoulder, so we are ignoring it. Your tape numbers stand.', true);
                     return null;
                 }
-                return ensureSheet().then(function (sheetId) {
-                    return api('/measurements/' + sheetId + '/analyse', {
-                        method: 'POST',
-                        body: JSON.stringify({ estimates: { shoulder: estimate.cm }, model: 'mediapipe-pose-lite' })
-                    }).then(function (body) { askAbout(estimate.cm, body); });
-                });
+                // A sheet that is already submitted will not take an estimate, and
+                // that must not cost the customer the answer: the same comparison is
+                // made here when the server cannot record it.
+                return ensureSheet()
+                    .then(function (sheetId) {
+                        return api('/measurements/' + sheetId + '/analyse', {
+                            method: 'POST',
+                            body: JSON.stringify({ estimates: { shoulder: estimate.cm }, model: 'mediapipe-pose-lite' })
+                        });
+                    })
+                    .catch(function () { return null; })
+                    .then(function (body) { askAbout(estimate.cm, body); });
             })
-            .catch(function () {
+            .catch(function (err) {
+                if (window.console) console.error('Photo check failed:', err && (err.message || err));
                 photoNote('The photo check is not available right now. Nothing is lost: your tape numbers are all we need.', true);
             })
             .then(function () { camera.busy = false; stopCamera(); });
@@ -392,8 +464,15 @@
     function askAbout(estimate, body) {
         var shoulderField = state.fields.filter(function (f) { return f.key === 'shoulder'; })[0];
         var mine = shoulderField ? effective(shoulderField) : undefined;
-        var contested = (body && body.questions || []).filter(function (q) { return q.field === 'shoulder'; })[0];
-        if (!contested || mine === undefined) {
+        var gap = mine === undefined ? null : Math.round((estimate - Number(mine)) * 10) / 10;
+        var contested = (body && body.questions || []).filter(function (q) { return q.field === 'shoulder'; })[0]
+            || (gap !== null && Math.abs(gap) > 5 ? { field: 'shoulder', estimate: estimate, entered: Number(mine), gap: gap } : null);
+        // Nothing typed yet: the photo can fill the one number it can see.
+        if (mine === undefined) {
+            offerUse(estimate, 'The photo suggests ' + estimate + ' cm at the shoulder. You have no shoulder number yet. ');
+            return;
+        }
+        if (!contested) {
             photoNote('The photo agrees with your numbers. Nothing to change.');
             return;
         }
@@ -406,22 +485,41 @@
         keep.className = 'ml-2 px-3 py-2 rounded-lg bg-white/10 text-white text-[10px] font-black uppercase tracking-widest';
         keep.textContent = 'Keep mine';
         keep.addEventListener('click', function () { photoNote('Keeping your tape number.'); });
+        host.appendChild(keep);
+        offerUse(estimate, null);
+    }
+
+    function offerUse(estimate, message) {
+        var host = $('msr-photo-status');
+        if (message) {
+            host.textContent = '';
+            host.className = 'text-xs mt-3 text-gray-400';
+            host.appendChild(document.createTextNode(message));
+        }
         var use = document.createElement('button');
         use.type = 'button';
         use.className = 'ml-2 px-3 py-2 rounded-lg bg-primary-cyan text-black text-[10px] font-black uppercase tracking-widest';
         use.textContent = 'Use ' + estimate + ' cm';
         use.addEventListener('click', function () {
-            state.values.shoulder = estimate;
+            var shoulderField = state.fields.filter(function (f) { return f.key === 'shoulder'; })[0];
+            if (shoulderField) {
+                state.values[shoulderField.key] = (state.method === 'garment' && shoulderField.kind === 'circumference')
+                    ? Math.round(estimate * 5) / 10 : estimate;
+            }
             renderSummary();
             photoNote('Shoulder changed to ' + estimate + ' cm. Everything else is as you entered it.');
         });
-        host.appendChild(keep);
         host.appendChild(use);
     }
 
     document.addEventListener('click', function (event) {
         if (event.target.closest('#msr-photo-start')) { startCamera(); return; }
         if (event.target.closest('#msr-photo-shot')) { takePhoto(); return; }
+        if (event.target.closest('#msr-photo-pick')) { photoNote(''); $('msr-photo-file').click(); return; }
+    });
+
+    document.addEventListener('change', function (event) {
+        if (event.target && event.target.id === 'msr-photo-file') onPhotoChosen(event);
     });
 
     function boot() {
@@ -433,7 +531,7 @@
             })
             .then(function (me) {
                 var sheet = (me.sheets || []).filter(function (s) { return s.garment_type === 'tshirt'; })[0];
-                if (sheet && sheet.status !== 'draft' && sheet.status !== 're_measure') {
+                if (!wantsPhoto && sheet && sheet.status !== 'draft' && sheet.status !== 're_measure') {
                     show('done');
                     $('msr-done-text').textContent = 'Your measurements were submitted on '
                         + new Date(sheet.updated_at).toLocaleDateString() + '. We will come back to you within 24 hours if anything needs a second look.';
@@ -449,8 +547,17 @@
                 }
                 // A slow boot must not throw away a form the customer already
                 // started: only show the first step if nothing has been entered.
-                if (state.index === 0 && Object.keys(state.values).length === 0) show('method');
-                note('Signed in. We keep these numbers for your next order.');
+                if (wantsPhoto) {
+                    // A link that opens straight on the photo check.
+                    renderSummary();
+                    show('review');
+                    var startBtn = $('msr-photo-start');
+                    if (startBtn && startBtn.scrollIntoView) startBtn.scrollIntoView({ block: 'center' });
+                    note('Photo check only. Nothing you typed changes unless you tap the number the photo suggests.');
+                } else {
+                    if (state.index === 0 && Object.keys(state.values).length === 0) show('method');
+                    note('Signed in. We keep these numbers for your next order.');
+                }
             })
             .catch(function (err) { note(err.message, true); });
     }
