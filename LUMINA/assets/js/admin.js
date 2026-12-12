@@ -12,7 +12,7 @@
         ? 'http://localhost:3000/api'
         : window.location.origin + '/api';
 
-    var VIEWS = ['overview', 'orders', 'products', 'measurements', 'moderation', 'designers', 'customers', 'conversations', 'feedback', 'money'];
+    var VIEWS = ['overview', 'orders', 'products', 'measurements', 'moderation', 'gallery', 'designers', 'customers', 'conversations', 'feedback', 'money'];
     // The sidebar calls the last screen "Revenue", so that is the name people put
     // in the URL. The view is keyed "money" internally: accept either name, and
     // keep the address bar on the one people expect.
@@ -1072,6 +1072,38 @@
         host.innerHTML = html;
     }
 
+    /* ---------- finished-pieces gallery ---------- */
+
+    // A piece can be shown only when the customer said yes and it is approved here.
+    // Approving is refused by the server while the customer has not said yes.
+    function renderGallery() {
+        var host = $('#gallery-body');
+        if (!host) return;
+        host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">Loading pieces…</div></div>';
+        request('/admin/gallery').then(function (rows) {
+            if (!Array.isArray(rows) || !rows.length) {
+                host.innerHTML = '<div class="adm-card">' + emptyState('No delivered pieces yet', 'A piece appears here after a customer answers yes to showing a delivered order.') + '</div>';
+                return;
+            }
+            var ready = rows.filter(function (g) { return g.consent === 'yes' && g.review === 'pending'; }).length;
+            var html = '<div class="adm-note" style="margin-bottom:12px">' + icon('info') + '<span>' +
+                (ready ? ready + ' piece' + (ready === 1 ? '' : 's') + ' the customer agreed to show, waiting for your approval.' : 'Nothing is waiting for approval.') + '</span></div>';
+            html += '<div class="adm-card">' + table('<th>Piece</th><th>Designer</th><th>Customer said</th><th>Review</th><th class="adm-num">Actions</th>',
+                rows.map(function (g) {
+                    var said = g.consent === 'yes' ? pill('approved', 'Yes') : (g.consent === 'no' ? pill('neutral', 'No') : pill('pending', 'Not asked'));
+                    var review = g.review === 'approved' ? pill('approved', 'Shown') : (g.review === 'rejected' ? pill('neutral', 'Not shown') : pill('pending', 'Waiting'));
+                    var actions = '';
+                    if (g.consent === 'yes' && g.review !== 'approved') actions += '<button class="adm-btn adm-btn--sm adm-btn--primary" data-gallery-review="' + esc(g.id) + '" data-review="approved">' + icon('check') + 'Show</button>';
+                    if (g.review === 'approved') actions += '<button class="adm-btn adm-btn--sm" data-gallery-review="' + esc(g.id) + '" data-review="rejected">' + icon('x') + 'Hide</button>';
+                    if (g.consent === 'yes' && g.review === 'pending') actions += '<button class="adm-btn adm-btn--sm adm-btn--danger" data-gallery-review="' + esc(g.id) + '" data-review="rejected">' + icon('x') + 'Reject</button>';
+                    return '<tr><td class="adm-cell-main">' + esc(g.name) + '</td><td>' + esc(g.designer_name || '') + '</td><td>' + said + '</td><td>' + review + '</td><td class="adm-num">' + (actions || '—') + '</td></tr>';
+                }).join('')) + '</div>';
+            host.innerHTML = html;
+        }).catch(function (err) {
+            host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">' + esc(err.message || 'Could not load the gallery.') + '</div></div>';
+        });
+    }
+
     /* ---------- designers ---------- */
 
     function renderDesigners() {
@@ -1465,6 +1497,7 @@
         orders: renderOrders,
         products: renderProducts,
         moderation: renderModeration,
+        gallery: renderGallery,
         designers: renderDesigners,
         customers: renderCustomers,
         conversations: renderConversations,
@@ -1473,7 +1506,7 @@
     };
 
     var TITLES = {
-        overview: 'Overview', orders: 'Orders', products: 'Products', moderation: 'Moderation',
+        overview: 'Overview', orders: 'Orders', products: 'Products', moderation: 'Moderation', gallery: 'Gallery',
         designers: 'Designers', customers: 'Customers', feedback: 'Feedback', money: 'Revenue',
         conversations: 'Conversations' };
 
@@ -1660,6 +1693,16 @@
                     .then(function () { render(state.view); })
                     .catch(function (err) { toast(err.message, 'err'); });
             }
+        });
+
+        document.addEventListener('click', function (event) {
+            var b = event.target.closest ? event.target.closest('[data-gallery-review]') : null;
+            if (!b) return;
+            var review = b.getAttribute('data-review');
+            b.disabled = true;
+            request('/admin/gallery/' + b.getAttribute('data-gallery-review') + '/review', { method: 'PUT', body: { review: review } })
+                .then(function () { toast(review === 'approved' ? 'Piece is now shown' : 'Piece is not shown'); renderGallery(); })
+                .catch(function (err) { b.disabled = false; toast(err.message || 'That did not work', 'err'); });
         });
 
         document.addEventListener('change', function (event) {

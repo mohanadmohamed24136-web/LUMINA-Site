@@ -132,6 +132,13 @@
                                     <span class="text-[11px] font-black uppercase tracking-widest">My Orders</span>
                                 </button>
                             </li>
+                            <li class="shrink-0 lg:w-full">
+                                <button onclick="showTab('share')" class="nav-btn w-full flex items-center gap-4 px-6 py-4 rounded-2xl bg-white/5 text-gray-400 hover:text-white hover:bg-white/10 transition-all group/btn">
+                                    <i data-lucide="images" class="w-4 h-4 group-hover/btn:scale-110 transition-transform"></i>
+                                    <span class="text-[11px] font-black uppercase tracking-widest">Share a piece</span>
+                                    <span id="share-badge" class="hidden ml-auto bg-primary-cyan text-black text-[9px] font-black min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full">0</span>
+                                </button>
+                            </li>
                             <li class="shrink-0 lg:w-full pt-4 border-t border-white/5">
                                 <button onclick="logout()" class="w-full flex items-center gap-4 px-6 py-4 rounded-2xl bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 transition-all group/btn">
                                     <i data-lucide="log-out" class="w-4 h-4 group-hover/btn:scale-110 transition-transform"></i>
@@ -301,6 +308,17 @@
                         </div>
                     </div>
                 </div>
+                <!-- Share a piece -->
+                <div id="tab-share" class="hidden space-y-8">
+                    <header class="space-y-2">
+                        <h1 class="text-5xl font-black tracking-tighter uppercase text-white">Share a <span class="text-primary-magenta">piece</span></h1>
+                        <p class="text-gray-500 text-[10px] font-black uppercase tracking-[0.3em]">Only if you want to</p>
+                    </header>
+                    <p class="text-sm text-gray-400 leading-relaxed max-w-2xl">Once an order is delivered you can let LUMINA show the piece on the finished pieces page, with its designer credited. Your name is never shown. Nothing is shown unless you say yes, and you can change your mind here at any time.</p>
+                    <div id="share-list" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="py-10 text-gray-500 font-black uppercase text-[10px] tracking-widest">Loading your delivered pieces...</div>
+                    </div>
+                </div>
             </div>
         </div>
     </main>
@@ -347,6 +365,7 @@
                     <ul class="space-y-4">
                         <li><a href="ai-studio.html" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">Design your own piece</a></li>
                         <li><a href="how-it-works.html" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">How it works</a></li>
+                        <li><a href="gallery.html" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">Finished pieces</a></li>
                         <li><a href="index.html#designer-products-grid" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">Designers</a></li>
                         <li><a href="designer-portal.html" class="text-sm font-bold text-gray-500 hover:text-primary-magenta transition-colors">Designer Portal</a></li>
                     </ul>
@@ -415,6 +434,58 @@
     </footer>
 
     <script src="assets/js/script.js"></script>
+    <script>
+        // Delivered pieces and the customer's answer on showing each one.
+        // The default is not shown; only a clear yes here makes a piece eligible.
+        function loadSharePieces() {
+            var host = document.getElementById('share-list');
+            if (!host) return Promise.resolve();
+            return fetch(API_BASE + '/gallery/mine', { credentials: 'same-origin' }).then(function (r) {
+                if (!r.ok) throw new Error('unavailable');
+                return r.json();
+            }).then(function (pieces) {
+                var open = pieces.filter(function (p) { return p.consent === 'unasked'; }).length;
+                var badge = document.getElementById('share-badge');
+                if (badge) { badge.textContent = open; badge.classList.toggle('hidden', !open); }
+                if (!pieces.length) {
+                    host.innerHTML = '<p class="text-sm text-gray-400 leading-relaxed">Nothing to share yet. A piece shows up here once its order is delivered.</p>';
+                    return;
+                }
+                host.innerHTML = pieces.map(function (p) {
+                    var img = designerMediaUrl(p.img);
+                    var state = p.shown ? 'Shown on the finished pieces page'
+                        : (p.waiting_review ? 'You said yes. Waiting for LUMINA to check it' : (p.consent === 'unasked' ? 'Not shown until you answer' : 'Not shown'));
+                    return '<div class="glass rounded-[2rem] overflow-hidden border border-white/5">' +
+                        '<div class="aspect-[4/3] bg-white/5 overflow-hidden">' + (img ? '<img src="' + escapeHtml(img) + '" alt="' + escapeHtml(p.name || '') + '" onerror="this.onerror=null;this.src=\'assets/img/product-placeholder.svg\'" class="w-full h-full object-cover">' : '') + '</div>' +
+                        '<div class="p-6 space-y-4">' +
+                        '<div><h3 class="text-sm font-black uppercase tracking-widest text-white">' + escapeHtml(p.name || '') + '</h3>' +
+                        '<p class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 mt-2">By ' + escapeHtml(p.designer_name || 'the designer') + '</p></div>' +
+                        '<p class="text-xs text-gray-400" data-share-state="' + p.id + '">' + state + '</p>' +
+                        (p.consent === 'unasked' ? '<p class="text-sm font-bold text-white">Show this piece on the finished pieces page?</p>' : '') +
+                        '<div class="flex flex-wrap gap-3">' +
+                        (p.consent !== 'yes' ? '<button type="button" data-share="' + p.id + '" data-answer="yes" class="btn-premium glass border border-white/10 px-5 py-3 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em]">Yes, show it</button>' : '') +
+                        (p.consent !== 'no' ? '<button type="button" data-share="' + p.id + '" data-answer="no" class="btn-premium glass border border-white/10 px-5 py-3 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em]">' + (p.consent === 'yes' ? 'Stop showing it' : 'No, keep it private') + '</button>' : '') +
+                        '</div></div></div>';
+                }).join('');
+                if (window.lucide) lucide.createIcons();
+            }).catch(function () {
+                host.innerHTML = '<p class="text-sm text-gray-400 leading-relaxed">Your delivered pieces could not be loaded. Please try again in a moment.</p>';
+            });
+        }
+        document.addEventListener('click', function (event) {
+            var b = event.target.closest ? event.target.closest('[data-share]') : null;
+            if (!b) return;
+            b.disabled = true;
+            fetch(API_BASE + '/gallery/mine/' + encodeURIComponent(b.getAttribute('data-share')) + '/consent', {
+                method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ consent: b.getAttribute('data-answer') })
+            }).then(function (r) { if (!r.ok) throw new Error('failed'); return loadSharePieces(); })
+              .catch(function () { b.disabled = false; if (typeof showToast === 'function') showToast('Could not save your answer. Please try again.', 'error'); });
+        });
+        // The count of unanswered pieces shows on the menu as soon as the page opens.
+        window.addEventListener('load', function () { setTimeout(function () { if (document.getElementById('share-badge')) loadSharePieces(); }, 600); });
+    </script>
+
     <script src="assets/js/tour.js" defer></script>
 </body>
 </html>

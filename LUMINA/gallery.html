@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script src="assets/js/auth-return.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Finished pieces | LUMINA</title>
+    <meta name="description" content="Pieces made on LUMINA and delivered to customers who chose to share them, each with its designer.">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: {
+                            cyan: "#8A6A52",
+                            magenta: "#5B4636",
+                            gold: "#C9B79C",
+                        },
+                        dark: {
+                            bg: "#14110E",
+                            card: "rgba(20, 20, 20, 0.7)",
+                            border: "rgba(255, 255, 255, 0.1)",
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="LUMINA">
+    <meta property="og:title" content="Finished pieces | LUMINA">
+    <meta property="og:description" content="Pieces made on LUMINA and delivered to customers who chose to share them.">
+    <meta property="og:url" content="https://lumina-site-chi.vercel.app/gallery.html">
+    <meta property="og:image" content="https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&q=80&w=1200">
+    <meta property="og:image:alt" content="A rail of clothing in warm neutral tones">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Finished pieces | LUMINA">
+    <meta name="twitter:description" content="Pieces made on LUMINA and delivered to customers who chose to share them.">
+    <meta name="twitter:image" content="https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&q=80&w=1200">
+    <link rel="canonical" href="https://lumina-site-chi.vercel.app/gallery.html">
+</head>
+<body class="dark overflow-x-hidden">
+    <div class="bg-mesh"></div>
+
+<!-- Navigation -->
+    <nav class="fixed top-0 left-0 right-0 z-50 glass border-b border-white/5 backdrop-blur-xl">
+        <div class="container mx-auto px-4 md:px-6 h-16 md:h-24 flex items-center justify-between gap-4 md:gap-8">
+            <a href="index.html" class="flex items-center gap-2 md:gap-3 shrink-0">
+                <div class="w-8 h-8 md:w-10 md:h-10 bg-gradient-to-br from-primary-cyan to-primary-magenta rounded-lg md:rounded-xl flex items-center justify-center">
+                    <i data-lucide="sparkles" class="w-4 h-4 md:w-6 md:h-6 text-white"></i>
+                </div>
+                <span class="text-lg md:text-2xl font-black text-white tracking-tighter uppercase block">LUMINA</span>
+            </a>
+            <div class="flex items-center gap-1.5 md:gap-4 shrink-0">
+                <button onclick="toggleTheme()" class="w-9 h-9 md:w-12 md:h-12 flex items-center justify-center rounded-lg md:rounded-2xl bg-white/5 border border-white/10 text-gray-400 hover:text-primary-gold hover:border-primary-gold/30 transition-all group">
+                    <i data-lucide="sun" class="theme-icon w-3.5 h-3.5 md:w-5 md:h-5 group-hover:rotate-90 transition-transform"></i>
+                </button>
+                <a href="index.html" class="w-9 h-9 md:w-12 md:h-12 flex items-center justify-center rounded-lg md:rounded-2xl bg-white/5 border border-white/10 text-gray-400 hover:text-primary-cyan hover:border-primary-cyan/30 transition-all group">
+                    <i data-lucide="home" class="w-3.5 h-3.5 md:w-5 md:h-5 group-hover:scale-110 transition-transform"></i>
+                </a>
+                <a href="cart.html" class="relative w-9 h-9 md:w-12 md:h-12 flex items-center justify-center rounded-lg md:rounded-2xl bg-white/5 border border-white/10 text-gray-400 hover:text-primary-cyan hover:border-primary-cyan/30 transition-all group">
+                    <i data-lucide="shopping-bag" class="w-3.5 h-3.5 md:w-5 md:h-5 group-hover:scale-110 transition-transform"></i>
+                    <span id="cart-badge" class="hidden absolute -top-1 -right-1 bg-primary-cyan text-black text-[8px] font-black w-3.5 h-3.5 flex items-center justify-center rounded-full border-2 border-dark-bg">0</span>
+                </a>
+                <div id="nav-user-area">
+                    <a href="login.html" class="bg-primary-cyan text-black px-3 md:px-8 py-2 md:py-4 rounded-lg md:rounded-2xl font-black text-[8px] md:text-[10px] uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary-cyan/20">
+                        Join
+                    </a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container mx-auto px-4 md:px-6 pt-28 md:pt-40 pb-24 md:pb-32 max-w-6xl">
+        <p class="text-[10px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-3">Finished pieces</p>
+        <h1 class="luxury-title text-4xl md:text-6xl font-black text-white leading-none">Made, delivered, worn.</h1>
+        <p class="text-sm md:text-base text-gray-400 leading-relaxed mt-5 max-w-2xl">Pieces that were made on LUMINA and delivered. Each one is here because the customer who received it said yes, and each is credited to the designer who made it.</p>
+
+        <div class="mt-12 md:mt-16">
+            <div id="gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8"></div>
+            <p id="gallery-empty" class="text-sm text-gray-400 leading-relaxed" hidden></p>
+        </div>
+    </main>
+
+    <script src="assets/js/script.js"></script>
+    <script>
+        (function () {
+            const gridEl = document.getElementById('gallery-grid');
+            const emptyEl = document.getElementById('gallery-empty');
+
+            function month(value) {
+                const d = new Date(value);
+                if (isNaN(d.getTime())) return '';
+                return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+            }
+
+            function card(p) {
+                const img = designerMediaUrl(p.img);
+                const request = p.request_product_id
+                    ? 'product-detail.html?id=' + encodeURIComponent(p.request_product_id)
+                    : 'designer.html?id=' + encodeURIComponent(p.designer.id);
+                const requestLabel = p.request_product_id ? 'Request something like this' : 'See this designer\'s pieces';
+                return '<article class="glass rounded-[2rem] overflow-hidden border border-white/5 flex flex-col">' +
+                    '<div class="aspect-[4/5] bg-white/5 overflow-hidden">' +
+                        (img ? '<img src="' + escapeHtml(img) + '" alt="' + escapeHtml(p.name || '') + '" loading="lazy" onerror="this.onerror=null;this.src=\'assets/img/product-placeholder.svg\'" class="w-full h-full object-cover">' : '') +
+                    '</div>' +
+                    '<div class="p-6 flex flex-col gap-4 flex-1">' +
+                        '<div>' +
+                            '<h2 class="text-sm font-black uppercase tracking-widest text-white">' + escapeHtml(p.name || '') + '</h2>' +
+                            '<p class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 mt-3">By <a href="designer.html?id=' + encodeURIComponent(p.designer.id) + '" class="text-primary-gold hover:underline">' + escapeHtml(p.designer.name || 'Designer') + '</a></p>' +
+                            '<p class="text-[9px] font-black uppercase tracking-[0.3em] text-gray-500 mt-2">' + (p.made_to_measure ? 'Made to measure' : 'Ready to wear') + (month(p.delivered_at) ? ' · ordered ' + escapeHtml(month(p.delivered_at)) : '') + '</p>' +
+                        '</div>' +
+                        '<a href="' + request + '" class="btn-premium glass border border-white/10 mt-auto px-5 py-4 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em] text-center">' + requestLabel + '</a>' +
+                    '</div>' +
+                '</article>';
+            }
+
+            fetch(API_BASE + '/gallery').then(function (r) {
+                if (!r.ok) throw new Error('Gallery unavailable');
+                return r.json();
+            }).then(function (pieces) {
+                if (!Array.isArray(pieces) || !pieces.length) {
+                    emptyEl.hidden = false;
+                    emptyEl.textContent = 'No finished pieces have been shared yet. When a customer receives an order and chooses to share it, it will appear here.';
+                    return;
+                }
+                gridEl.innerHTML = pieces.map(card).join('');
+            }).catch(function (err) {
+                console.error('Gallery error:', err);
+                emptyEl.hidden = false;
+                emptyEl.textContent = 'The pieces could not be loaded. Please try again in a moment.';
+            });
+        })();
+    </script>
+</body>
+</html>

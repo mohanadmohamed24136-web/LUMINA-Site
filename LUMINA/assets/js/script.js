@@ -1787,6 +1787,10 @@ function showTab(tabId) {
         renderDesignerOrders();
     }
 
+    if (tabId === 'share' && typeof loadSharePieces === 'function') {
+        loadSharePieces();
+    }
+
     if (tabId === 'my-products') {
         renderDesignerProducts();
     }
