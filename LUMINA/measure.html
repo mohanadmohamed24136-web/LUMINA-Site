@@ -159,6 +159,24 @@
         return true;
     }
 
+    // Measured flat on a garment, a circumference is half of what the body needs,
+    // so it is doubled here rather than trusting the customer to do it.
+    function effective(field) {
+        var value = state.values[field.key];
+        if (value === undefined) return undefined;
+        return (state.method === 'garment' && field.kind === 'circumference')
+            ? Math.round(value * 20) / 10 : value;
+    }
+
+    function effectiveValues() {
+        var out = {};
+        state.fields.forEach(function (field) {
+            var value = effective(field);
+            if (value !== undefined) out[field.key] = value;
+        });
+        return out;
+    }
+
     function renderSummary() {
         var host = $('msr-summary');
         host.innerHTML = '';
@@ -166,8 +184,11 @@
             var row = document.createElement('button');
             row.type = 'button';
             row.className = 'w-full flex items-center justify-between px-5 py-4 text-left';
+            var shown = effective(field);
+            var sub = (state.method === 'garment' && field.kind === 'circumference' && shown !== undefined)
+                ? '<span class="block text-[10px] text-gray-500">' + state.values[field.key] + ' cm across</span>' : '';
             row.innerHTML = '<span class="text-sm text-gray-300">' + field.label_en + '</span>'
-                + '<span class="text-sm font-black text-white">' + (state.values[field.key] === undefined ? '—' : state.values[field.key] + ' cm') + '</span>';
+                + '<span class="text-sm font-black text-white text-right">' + (shown === undefined ? '—' : shown + ' cm') + sub + '</span>';
             row.addEventListener('click', function () { state.index = i; renderField(); show('numbers'); });
             host.appendChild(row);
         });
@@ -178,13 +199,13 @@
     }
 
     function submit() {
-        var missing = state.fields.filter(function (f) { return state.values[f.key] === undefined; });
+        var missing = state.fields.filter(function (f) { return effective(f) === undefined; });
         if (missing.length > 0) {
             note('Still missing: ' + missing.map(function (f) { return f.label_en; }).join(', '), true);
             return;
         }
         state.height = $('msr-height').value;
-        var payload = { values: state.values, fit_preference: state.fit };
+        var payload = { values: effectiveValues(), fit_preference: state.fit };
         var create = state.sheetId
             ? Promise.resolve()
             : api('/measurements', { method: 'POST', body: JSON.stringify({ garment_type: state.garment, method: state.method, fit_preference: state.fit, height_cm: state.height || null }) })
