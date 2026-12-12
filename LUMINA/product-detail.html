@@ -1316,7 +1316,9 @@
                     var sizesOnOffer = ['size_s', 'size_m', 'size_l', 'size_xl', 'size_xxl']
                         .map(function (k) { return product[k]; })
                         .filter(function (v) { return v && String(v).trim() && String(v).trim() !== '-' && String(v).toLowerCase() !== 'n/a'; });
-                    if (sizesOnOffer.length) {
+                    // A piece cut to the customer's measurements carries no size to
+                    // pick, so a size stored on the listing is not shown as one.
+                    if (sizesOnOffer.length && product.product_type !== 'made_to_measure') {
                         facts.push((currentLang === 'ar' ? 'المقاسات ' : 'Sizes ') + sizesOnOffer.join(' · '));
                     }
                     if (product.architect) {
