@@ -1112,9 +1112,9 @@
                     btn.textContent = answer.error || 'Could not record the approval';
                     return;
                 }
-                btn.textContent = 'Approved';
-                btn.style.background = '#1f3b36';
-                btn.style.color = '#00F0C8';
+                // Read the card back from the server so the line above the button
+                // says the version is approved instead of leaving the old ask on screen.
+                loadDesignSpec(product);
             });
         }
     }
