@@ -710,7 +710,10 @@ router.put('/admin/orders/:id/manual-payment', async (req, res) => {
         }
         const nextStatus = rows[0].status === 'pending' ? 'confirmed' : rows[0].status;
         await connection.execute(
-            `UPDATE orders SET payment_manual = 1, payment_method = ?, payment_reference = ?,
+            // Clearing the test-payment marker is the point: money taken by transfer is
+            // real money, and the revenue query excludes anything still marked as a
+            // simulated payment. Without this a manually paid order stayed at zero.
+            `UPDATE orders SET payment_manual = 1, payment_simulated = 0, payment_method = ?, payment_reference = ?,
              payment_note = ?, payment_recorded_by = ?, payment_recorded_at = NOW(), status = ?
              WHERE id = ?`,
             [method, reference || null, note || null, req.user.email, nextStatus, orderId]
