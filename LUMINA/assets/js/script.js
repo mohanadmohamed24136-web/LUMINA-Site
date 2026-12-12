@@ -27,6 +27,15 @@ function escapeHtml(value) {
         .replace(/'/g, '&#39;');
 }
 
+function orderDepositSplit(cart, total) {
+    if (!orderConfig) return null;
+    const mtm = cart.filter(item => item.product_type === 'made_to_measure');
+    const mtmSubtotal = mtm.reduce((sum, item) => sum + Number(item.price) * (Number(item.quantity) || 1), 0);
+    if (!mtmSubtotal || !Number.isFinite(total)) return null;
+    const deposit = Math.round(mtmSubtotal * orderConfig.mtmDepositRate * 100) / 100;
+    return { deposit, balance: Math.round((total - deposit) * 100) / 100 };
+}
+
 async function loadOrderConfig() {
     try {
         const response = await fetch(`${API_BASE}/order-config`);
@@ -35,7 +44,7 @@ async function loadOrderConfig() {
         const shipping = Number(data && data.shipping);
         const taxRate = Number(data && data.taxRate);
         if (Number.isFinite(shipping) && Number.isFinite(taxRate)) {
-            orderConfig = { shipping, taxRate, simulatedPayment: Boolean(data && data.simulatedPayment) };
+            orderConfig = { shipping, taxRate, mtmDepositRate: Number(data.mtmDepositRate ?? 0.5), simulatedPayment: Boolean(data && data.simulatedPayment) };
         }
     } catch (err) {
         console.error('Order Config Error:', err);
@@ -2550,11 +2559,9 @@ async function updateCartUI() {
     // says what is taken now rather than adding a second total.
     const depositEl = document.getElementById('summary-deposit');
     if (depositEl) {
-        const mtm = (cart || []).filter(item => item.product_type === 'made_to_measure');
-        const mtmSubtotal = mtm.reduce((sum, item) => sum + (parseFloat(item.price) * (item.quantity || 1)), 0);
-        if (mtmSubtotal > 0) {
-            const deposit = mtmSubtotal * 0.5;
-            depositEl.textContent = `${formatPrice(deposit.toFixed(2))} now, ${formatPrice((total - deposit).toFixed(2))} before it ships`;
+        const split = orderDepositSplit(cart, total);
+        if (split) {
+            depositEl.textContent = `${formatPrice(split.deposit)} now, ${formatPrice(split.balance)} before it ships`;
             document.getElementById('summary-deposit-row')?.classList.remove('hidden');
         } else {
             document.getElementById('summary-deposit-row')?.classList.add('hidden');
@@ -2647,6 +2654,15 @@ function renderCheckoutItems() {
     if (taxEl) taxEl.textContent = `${formatPrice(tax.toFixed(2))}`;
     if (taxLabelEl && orderConfig) taxLabelEl.textContent = `Tax (${Math.round(orderConfig.taxRate * 100)}%)`;
     if (totalEl) totalEl.textContent = `${formatPrice(total.toFixed(2))}`;
+    const split = orderDepositSplit(currentCart, total);
+    const splitEl = document.getElementById('checkout-payment-split');
+    if (splitEl) {
+        splitEl.hidden = !split;
+        if (split) {
+            document.getElementById('checkout-deposit').textContent = formatPrice(split.deposit);
+            document.getElementById('checkout-balance').textContent = formatPrice(split.balance);
+        }
+    }
 }
 
 async function placeOrder() {
@@ -2859,11 +2875,11 @@ async function renderOrdersList() {
             const isCancelled = order.status === 'cancelled';
 
             return `
-                <div class="glass p-6 rounded-[2.5rem] border-white/5 hover:border-primary-cyan/30 transition-all">
+                <div class="glass order-track-card min-w-0 p-4 sm:p-6 rounded-[2.5rem] border-white/5 hover:border-primary-cyan/30 transition-all">
                     <div class="flex flex-col md:flex-row justify-between gap-6 mb-6">
                         <div class="space-y-2">
-                            <div class="flex items-center gap-3">
-                                <h3 class="text-xl font-black uppercase tracking-tighter">#${order.order_id}</h3>
+                            <div class="flex min-w-0 flex-wrap items-center gap-2">
+                                <h3 class="w-full break-words text-xl font-black uppercase tracking-tighter">#${escapeHtml(order.order_id)}</h3>
                                 <span class="px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${statusColors[order.status]}">
                                     ${statusLabels[order.status]}
                                 </span>
@@ -2894,16 +2910,16 @@ async function renderOrdersList() {
                         <p class="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-3">${currentLang === 'ar' ? 'العناصر المطلوبة' : 'Order Items'}</p>
                         <div class="flex flex-wrap gap-3">
                             ${order.items.map(item => `
-                                <div class="flex items-center gap-4 bg-[#0a0a0a] px-5 py-3 rounded-2xl border border-white/5 group/item">
-                                    <div class="flex flex-col gap-1">
-                                        <span class="text-[11px] font-black text-white uppercase tracking-tighter">${item.product_name}</span>
-                                        <div class="flex items-center gap-3">
-                                            ${item.selected_size ? `<span class="text-[8px] font-black text-primary-cyan uppercase tracking-widest flex items-center gap-1"><i data-lucide="ruler" class="w-2.5 h-2.5"></i> ${item.selected_size}</span>` : ''}
-                                            ${item.selected_color ? `<span class="text-[8px] font-black text-primary-gold uppercase tracking-widest flex items-center gap-1"><i data-lucide="palette" class="w-2.5 h-2.5"></i> ${item.selected_color}</span>` : ''}
+                                <div class="flex items-center gap-3 min-w-0 max-w-full px-4 py-3 rounded-2xl border order-track-item">
+                                    <div class="flex min-w-0 flex-col gap-1">
+                                        <span class="break-words text-[11px] font-black uppercase tracking-tight">${escapeHtml(item.product_name)}</span>
+                                        <div class="flex flex-wrap items-center gap-3">
+                                            ${item.selected_size ? `<span class="text-[8px] font-black text-primary-cyan uppercase tracking-widest flex items-center gap-1"><i data-lucide="ruler" class="w-2.5 h-2.5"></i> ${escapeHtml(item.selected_size)}</span>` : ''}
+                                            ${item.selected_color ? `<span class="text-[8px] font-black text-primary-gold uppercase tracking-widest flex items-center gap-1"><i data-lucide="palette" class="w-2.5 h-2.5"></i> ${escapeHtml(item.selected_color)}</span>` : ''}
                                         </div>
                                     </div>
-                                    <div class="w-px h-6 bg-white/10"></div>
-                                    <span class="text-[10px] font-black text-gray-500">x${item.quantity}</span>
+                                    <div class="w-px h-6 shrink-0 border-l"></div>
+                                    <span class="text-[10px] font-black text-gray-500 shrink-0">x${Number(item.quantity) || 0}</span>
                                 </div>
                             `).join('')}
                         </div>
@@ -2912,25 +2928,20 @@ async function renderOrdersList() {
                     ${!isCancelled ? `
                     <div>
                         <p class="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-6">${currentLang === 'ar' ? 'تتبع الطلب' : 'Order Timeline'}</p>
-                        <div class="relative flex items-center justify-between px-4">
-                            <!-- Background Line -->
-                            <div class="absolute left-10 right-10 top-5 h-0.5 bg-white/5 -z-0"></div>
-                            <!-- Active Line -->
-                            <div class="absolute left-10 top-5 h-0.5 bg-primary-cyan transition-all duration-1000 -z-0" style="width: ${currentIndex === 0 ? '0%' : (currentIndex / (timelineSteps.length - 1)) * 100}%"></div>
-                            
+                        <ol class="order-track-timeline" aria-label="Order timeline">
                             ${timelineSteps.map((step, idx) => {
                                 const isCompleted = idx <= currentIndex;
                                 const isCurrent = idx === currentIndex;
                                 return `
-                                    <div class="relative z-10 flex flex-col items-center">
-                                        <div class="w-10 h-10 rounded-full flex items-center justify-center ${isCompleted ? 'bg-primary-cyan text-black' : 'bg-[#0a0a0a] text-gray-500 border border-white/5'} ${isCurrent ? 'ring-4 ring-primary-cyan/30' : ''} transition-all duration-500">
-                                            ${isCompleted ? '<i data-lucide="check" class="w-5 h-5"></i>' : `<span class="text-xs font-black">${idx + 1}</span>`}
-                                        </div>
-                                        <span class="text-[9px] font-black uppercase tracking-widest mt-3 ${isCompleted ? 'text-primary-cyan' : 'text-gray-500'}">${step.label}</span>
-                                    </div>
+                                    <li class="order-track-step${isCompleted ? ' is-complete' : ''}" ${isCurrent ? 'aria-current="step"' : ''}>
+                                        <span class="order-track-dot" aria-hidden="true">
+                                            ${isCompleted ? '<i data-lucide="check" class="w-4 h-4"></i>' : idx + 1}
+                                        </span>
+                                        <span>${step.label}</span>
+                                    </li>
                                 `;
                             }).join('')}
-                        </div>
+                        </ol>
                     </div>
                     ` : ''}
                 </div>
@@ -3499,24 +3510,22 @@ async function openCutSheet(itemId) {
     }
 
     const rows = (data.rows || []).map(function (row) {
-        return '<div class="flex justify-between py-2 border-b border-white/5">'
-            + '<span class="text-[10px] font-black uppercase tracking-widest text-gray-500">' + escapeHtml(row.label) + '</span>'
-            + '<span class="text-sm font-black text-white">' + escapeHtml(String(row.value)) + ' cm</span></div>';
+        return '<div class="cut-sheet-row">'
+            + '<dt>' + escapeHtml(row.label) + '</dt>'
+            + '<dd>' + escapeHtml(String(row.value)) + ' cm</dd></div>';
     }).join('');
-
     const overlay = document.createElement('div');
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;padding:16px;';
-    overlay.innerHTML = '<div style="max-width:420px;width:100%;background:#0b0b0b;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:24px;max-height:85vh;overflow:auto;">'
-        + '<div style="display:flex;justify-content:space-between;align-items:start;gap:12px;margin-bottom:12px;">'
-        + '<div><p style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:#666;font-weight:900;">Cut sheet</p>'
-        + '<p style="color:#fff;font-weight:900;font-size:16px;">' + escapeHtml(data.product_name) + '</p>'
-        + '<p style="font-size:10px;color:#888;">#' + escapeHtml(data.order_id) + ' · ' + escapeHtml(data.garment_type || '') + ' · fit ' + escapeHtml(data.fit || 'regular') + '</p></div>'
-        + '<button type="button" data-close style="background:none;border:0;color:#666;font-size:22px;line-height:1;cursor:pointer;">&times;</button></div>'
-        + rows
-        + '<p style="margin-top:14px;font-size:11px;color:' + (data.can_cut ? '#4ade80' : '#fbbf24') + ';font-weight:800;">'
+    overlay.className = 'cut-sheet-overlay';
+    overlay.innerHTML = '<section class="cut-sheet-panel" role="dialog" aria-modal="true" aria-label="Cut sheet">'
+        + '<header><div><p class="cut-sheet-meta">Cut sheet</p>'
+        + '<h2>' + escapeHtml(data.product_name) + '</h2>'
+        + '<p class="cut-sheet-meta">#' + escapeHtml(data.order_id) + ' · ' + escapeHtml(data.garment_type || '') + ' · fit ' + escapeHtml(data.fit || 'regular') + '</p></div>'
+        + '<button type="button" data-close aria-label="Close cut sheet">&times;</button></header>'
+        + '<dl>' + rows + '</dl>'
+        + '<p class="cut-sheet-warning' + (data.can_cut ? ' is-ready' : '') + '">'
         + (data.can_cut ? 'Cleared and deposit paid. Safe to cut.' : (data.sheet_status !== 'cleared' ? 'Sheet not cleared yet: do not cut.' : 'Deposit not paid yet: do not cut.')) + '</p>'
-        + '<p style="margin-top:6px;font-size:10px;color:#666;">Frozen ' + (data.frozen_at ? new Date(data.frozen_at).toLocaleString() : 'at order') + (data.lead_time_days ? ' · ' + data.lead_time_days + ' day lead time' : '') + '</p>'
-        + '</div>';
+        + '<p class="cut-sheet-meta">Frozen ' + (data.frozen_at ? escapeHtml(new Date(data.frozen_at).toLocaleString()) : 'at order') + (Number(data.lead_time_days) > 0 ? ' · ' + Number(data.lead_time_days) + ' day lead time' : '') + '</p>'
+        + '</section>';
     overlay.addEventListener('click', function (event) {
         if (event.target === overlay || event.target.hasAttribute('data-close')) overlay.remove();
     });
@@ -3624,7 +3633,11 @@ async function renderDesignerOrders() {
                         <p class="text-[10px] font-bold text-gray-400 truncate">${escapeHtml(order.shipping_address)}</p>
                         <p class="text-[10px] font-bold text-gray-400">${escapeHtml(order.shipping_phone)}</p>
                     </div>
-                    <p class="text-lg font-black text-white">${formatPrice(parseFloat(order.total_amount).toFixed(2))} <span class="text-[8px] font-black text-gray-500 uppercase tracking-widest">order total</span></p>
+                    <div class="space-y-1 text-end">
+                        <p class="text-lg font-black text-white">${formatPrice(order.total_amount)} <span class="text-[8px] font-black text-gray-500 uppercase tracking-widest">Order total</span></p>
+                        ${Number(order.deposit_amount) > 0 ? `<p class="text-xs font-bold text-white">${Number(order.deposit_paid) ? 'Deposit paid' : 'Deposit due'} · ${formatPrice(order.deposit_amount)}</p>
+                        <p class="text-xs text-gray-400">Balance before shipping · ${formatPrice(order.balance_amount)}</p>` : ''}
+                    </div>
                 </div>
             </div>
         `).join('');

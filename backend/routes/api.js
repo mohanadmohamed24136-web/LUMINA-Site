@@ -49,6 +49,7 @@ function stripPrivateProductFields(products) {
 // the cart reads them from /order-config, so the amount on screen and the amount
 // charged are the same number by construction.
 const SHIPPING_FLAT = 50;
+const MTM_DEPOSIT_RATE = 0.5;
 // Zero until the business's tax position is settled: the site was charging a 10%
 // "tax" that is not Egyptian VAT (14%), so customers were paying an invented charge.
 // The field stays, and both the cart and the order read it from here, so setting the
@@ -2467,7 +2468,7 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
         const mtmSubtotal = resolvedItems
             .filter((item) => item.product_type === 'made_to_measure')
             .reduce((sum, item) => sum + (item.price * item.quantity), 0);
-        const deposit_amount = Math.round(mtmSubtotal * 0.5 * 100) / 100;
+        const deposit_amount = Math.round(mtmSubtotal * MTM_DEPOSIT_RATE * 100) / 100;
         const balance_amount = Math.round((total_amount - deposit_amount) * 100) / 100;
 
         // 1. Insert into orders table
@@ -2795,7 +2796,7 @@ router.post('/stripe/create-order-session', requireAuth, async (req, res) => {
 
 // What the cart has to show. Public, because the cart needs it before anyone pays.
 router.get('/order-config', (req, res) => {
-    res.json({ shipping: SHIPPING_FLAT, taxRate: TAX_RATE, simulatedPayment: SIMULATED_PAYMENT });
+    res.json({ shipping: SHIPPING_FLAT, taxRate: TAX_RATE, mtmDepositRate: MTM_DEPOSIT_RATE, simulatedPayment: SIMULATED_PAYMENT });
 });
 
 // --- ORDER ROUTES ---

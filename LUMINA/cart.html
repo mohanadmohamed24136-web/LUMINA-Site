@@ -194,9 +194,9 @@
         <div class="absolute inset-4 md:inset-10 lg:inset-20 bg-dark-bg rounded-[3rem] border border-white/10 overflow-hidden animate-fade-in">
             <div class="h-full flex flex-col">
                 <!-- Modal Header -->
-                <div class="p-8 border-b border-white/5 flex items-center justify-between">
-                    <div class="flex items-center gap-4">
-                        <div class="w-12 h-12 bg-gradient-to-br from-primary-cyan to-primary-magenta rounded-xl flex items-center justify-center">
+                <div class="p-4 sm:p-8 border-b border-white/5 flex items-center justify-between">
+                    <div class="flex min-w-0 items-center gap-3 sm:gap-4">
+                        <div class="w-10 h-10 sm:w-12 sm:h-12 shrink-0 bg-gradient-to-br from-primary-cyan to-primary-magenta rounded-xl flex items-center justify-center">
                             <i data-lucide="package" class="w-6 h-6 text-white"></i>
                         </div>
                         <div>
@@ -204,13 +204,13 @@
                             <p class="text-gray-500 text-xs font-bold uppercase tracking-widest">Track your orders in real-time</p>
                         </div>
                     </div>
-                    <button onclick="closeOrderTracking()" class="w-12 h-12 glass rounded-full flex items-center justify-center hover:bg-white/10 transition-all">
+                    <button onclick="closeOrderTracking()" class="w-11 h-11 shrink-0 glass rounded-full flex items-center justify-center hover:bg-white/10 transition-all">
                         <i data-lucide="x" class="w-6 h-6"></i>
                     </button>
                 </div>
 
                 <!-- Modal Content -->
-                <div class="flex-1 overflow-y-auto p-8">
+                <div class="flex-1 min-h-0 overflow-y-auto p-3 sm:p-8">
                     <!-- No Orders State -->
                     <div id="no-orders" class="hidden h-full flex flex-col items-center justify-center text-center space-y-6 py-20">
                         <div class="w-24 h-24 bg-white/5 rounded-full flex items-center justify-center">
@@ -310,6 +310,11 @@
                                     <span class="text-2xl font-black text-white" id="checkout-total">EGP 0</span>
                                 </div>
                             </div>
+
+                            <dl id="checkout-payment-split" hidden class="space-y-2 rounded-2xl border border-white/10 p-3 text-sm font-bold">
+                                <div class="flex flex-wrap justify-between gap-2"><dt>Deposit</dt><dd id="checkout-deposit"></dd></div>
+                                <div class="flex flex-wrap justify-between gap-2"><dt>Balance before shipping</dt><dd id="checkout-balance"></dd></div>
+                            </dl>
 
                             <button onclick="placeOrder()" id="place-order-btn" class="w-full bg-gradient-to-r from-primary-cyan to-primary-magenta text-black py-5 rounded-2xl font-black text-xs uppercase tracking-widest hover:scale-[1.02] hover:shadow-[0_0_30px_rgba(201, 179, 156, 0.12 )] transition-all flex items-center justify-center gap-3">
                                 <i data-lucide="check-circle" class="w-5 h-5"></i>
