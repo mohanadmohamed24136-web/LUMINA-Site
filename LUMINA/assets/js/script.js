@@ -397,7 +397,7 @@ async function renderAIProducts() {
 
         grid.innerHTML = products.map(p => {
             const isFav = favorites.includes(String(p.id));
-            const contactAction = `href="javascript:void(0)" onclick="contactDesigner('${p.designer_id || ''}')"`;
+            const contactAction = `href="javascript:void(0)" onclick="openChatWithDesigner('${p.designer_id || ''}', '${p.architect || ''}')"`;
             
             let addToCartAttr = '';
             const isOutOfStock = p.isSold || (p.quantity !== undefined && p.quantity <= 0);
@@ -1126,7 +1126,7 @@ async function renderFavoritesList() {
                 <p class="text-[10px] font-black text-white/50">${formatPrice(p.price)}</p>
             </div>
             <div class="flex items-center gap-2">
-                <a href="javascript:void(0)" onclick="contactDesigner('${p.designer_id || ''}')" class="w-8 h-8 flex items-center justify-center bg-[#25D366]/10 text-[#25D366] rounded-lg hover:bg-[#25D366] hover:text-white transition-all">
+                <a href="javascript:void(0)" onclick="openChatWithDesigner('${p.designer_id || ''}', '${p.architect || ''}')" class="w-8 h-8 flex items-center justify-center bg-[#25D366]/10 text-[#25D366] rounded-lg hover:bg-[#25D366] hover:text-white transition-all">
                     <i data-lucide="phone" class="w-4 h-4"></i>
                 </a>
                 <button onclick="toggleFavorite('${p.id}')" class="w-8 h-8 flex items-center justify-center text-primary-magenta hover:scale-110 transition-transform">
@@ -1200,7 +1200,7 @@ async function renderHomeProducts(filterQuery = "") {
 
     grid.innerHTML = displayedProducts.map(p => {
         const isFav = favorites.includes(String(p.id));
-        const contactAction = `href="javascript:void(0)" onclick="contactDesigner('${p.designer_id || ''}')"`;
+        const contactAction = `href="javascript:void(0)" onclick="openChatWithDesigner('${p.designer_id || ''}', '${p.architect || ''}')"`;
         
         let addToCartAttr = '';
         const isOutOfStock = p.isSold || (p.quantity !== undefined && p.quantity <= 0);
@@ -1787,7 +1787,7 @@ async function renderDashboardFavorites() {
             <div class="aspect-[4/5] rounded-[2.5rem] overflow-hidden relative mb-6">
                 <img src="${imgPath}" class="w-full h-full object-cover">
                 <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-8">
-                    <a href="javascript:void(0)" onclick="contactDesigner('${p.designer_id || ''}')" class="w-full bg-white text-black py-4 rounded-xl font-black text-[10px] uppercase tracking-widest text-center hover:bg-primary-cyan transition-colors">
+                    <a href="javascript:void(0)" onclick="openChatWithDesigner('${p.designer_id || ''}', '${p.architect || ''}')" class="w-full bg-white text-black py-4 rounded-xl font-black text-[10px] uppercase tracking-widest text-center hover:bg-primary-cyan transition-colors">
                         Contact via WhatsApp
                     </a>
                 </div>
