@@ -11,7 +11,7 @@ const { v4: uuidv4 } = require('uuid');
 const nodemailer = require('nodemailer');
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = (stripeKey && stripeKey.trim() !== '') ? require('stripe')(stripeKey) : null;
-const { requireAuth, requireAdmin, setSessionCookie, clearSessionCookie, isSecretConfigured } = require('../middleware/auth');
+const { requireAuth, requireAdmin, requireDesigner, setSessionCookie, clearSessionCookie, isSecretConfigured } = require('../middleware/auth');
 const crypto = require('crypto');
 
 // The owner of a user-scoped path is the session user. An administrator may act
@@ -1547,7 +1547,7 @@ router.get('/products', async (req, res) => {
     }
 });
 
-router.post('/products', requireAuth, uploadMiddleware, async (req, res) => {
+router.post('/products', requireDesigner, uploadMiddleware, async (req, res) => {
     // The uploading designer is the session user, never the email in the body.
     const email = req.user.email;
     const { name, architect, price, location, size_s, size_m, size_l, size_xl, size_xxl, quantity, colors, description } = req.body;
@@ -1757,7 +1757,7 @@ router.post('/ai-image', requireAuth, (req, res, next) => {
 // working as soon as that tab is closed. A listing published straight from one
 // stored "blob:https://.../uuid" and the storefront card had nothing to show.
 // This stores the bytes first and returns a URL that survives the session.
-router.post('/ai/persist-image', requireAuth, (req, res, next) => {
+router.post('/ai/persist-image', requireDesigner, (req, res, next) => {
     upload.single('image')(req, res, (err) => {
         if (err instanceof multer.MulterError) {
             return res.status(400).json({ error: 'Upload error: ' + err.message });
@@ -1777,7 +1777,7 @@ router.post('/ai/persist-image', requireAuth, (req, res, next) => {
     res.status(201).json({ url });
 });
 
-router.post('/ai/publish', requireAuth, async (req, res) => {
+router.post('/ai/publish', requireDesigner, async (req, res) => {
     let connection;
     try {
         // The design belongs to the session user, not to the email in the body.

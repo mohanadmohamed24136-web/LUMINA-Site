@@ -121,7 +121,11 @@ function readBearer(req) {
 }
 
 function cookieAttributes() {
-    const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+    // Vercel runs the API with NODE_ENV set, but the flag is what actually tells us
+    // the site is served over HTTPS; without it the session cookie would travel
+    // without Secure on a production host that did not set NODE_ENV.
+    const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+    const secure = isProduction ? '; Secure' : '';
     return `Path=/; SameSite=Lax${secure}`;
 }
 
