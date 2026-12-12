@@ -491,6 +491,9 @@
         let currentRating = 5;
         let currentDesignerData = null;
         let currentDesignerId = null;
+        // The piece as it came from the API, kept where the chat button can reach it
+        // before the rest of the page has finished drawing.
+        let loadedProduct = null;
 
         // The designer's number never reaches the page. This asks the server for
         // the contact channel, which it opens only for a customer who has an order
@@ -968,6 +971,8 @@
                 const product = products.find(p => String(p.id) === String(productId));
 
                 if (product) {
+                    loadedProduct = product;
+                    if (product.designer_id) currentDesignerId = product.designer_id;
                     // Gallery Initialization
                     const baseUrl = API_BASE.replace('/api', '');
                     
@@ -1295,17 +1300,10 @@
                         }
                     }
                     var chatBtn = document.getElementById('contact-designer-btn');
-                    if (chatBtn) {
-                        var designerId = product.designer_id || currentDesignerId;
-                        if (designerId) {
-                            // The site's own chat with that designer, the same conversation
-                            // the console and the cards read. The page's older contact
-                            // helper went to WhatsApp through an order-gated number; the
-                            // chat is the path now.
-                            chatBtn.addEventListener('click', function () { openChatWithDesigner(designerId, product.architect); });
-                        } else {
-                            chatBtn.remove();
-                        }
+                    if (chatBtn && !(product.designer_id || currentDesignerId)) {
+                        // Nothing to open a conversation with: the button goes rather
+                        // than sitting there doing nothing.
+                        chatBtn.remove();
                     }
 
                     // The piece's own facts, always. A listing with no description
@@ -1371,6 +1369,38 @@
         }
 
         document.addEventListener('DOMContentLoaded', async () => {
+            // "Message the designer" sits on screen before the piece has loaded, and the
+            // handler used to be attached only after the render, so a tap in that window
+            // did nothing at all: no panel, no toast. The handler is attached here and
+            // looks the designer up itself, so an early tap opens the chat too.
+            const chatButton = document.getElementById('contact-designer-btn');
+            if (chatButton) {
+                chatButton.addEventListener('click', async () => {
+                    let designerId = currentDesignerId || (loadedProduct && loadedProduct.designer_id);
+                    let designerName = loadedProduct ? loadedProduct.architect : '';
+                    if (!designerId) {
+                        const wanted = new URLSearchParams(window.location.search).get('id');
+                        try {
+                            const res = await fetch(`${API_BASE}/products`);
+                            const list = await res.json();
+                            const piece = Array.isArray(list) ? list.find(p => String(p.id) === String(wanted)) : null;
+                            if (piece) {
+                                designerId = piece.designer_id;
+                                designerName = piece.architect;
+                                if (piece.designer_id) currentDesignerId = piece.designer_id;
+                            }
+                        } catch (err) {
+                            console.error('Designer lookup for the chat failed:', err);
+                        }
+                    }
+                    if (!designerId) {
+                        showToast(currentLang === 'ar' ? 'تعذر فتح المحادثة' : 'Could not open the conversation', 'error');
+                        return;
+                    }
+                    openChatWithDesigner(designerId, designerName);
+                });
+            }
+
             await loadProductDetail();
             
             // Auto-open profile if flag is present in URL
