@@ -3269,6 +3269,46 @@ async function advanceItemStage(itemId, stage, button) {
     }
 }
 
+// The numbers a piece is cut from, shown to the designer who makes it. Numbers
+// only: the customer's photos are never sent here, and the sheet is the frozen copy
+// taken when the order was placed.
+async function openCutSheet(itemId) {
+    let data;
+    try {
+        const response = await fetch(`${API_BASE}/designer/order-items/${itemId}/cutsheet`, { credentials: 'include' });
+        const body = await response.json().catch(function () { return null; });
+        if (!response.ok) throw new Error((body && body.error) || 'Could not read the cut sheet');
+        data = body;
+    } catch (err) {
+        showToast(err.message, 'error');
+        return;
+    }
+
+    const rows = Object.keys(data.numbers || {}).map(function (key) {
+        return '<div class="flex justify-between py-2 border-b border-white/5">'
+            + '<span class="text-[10px] font-black uppercase tracking-widest text-gray-500">' + escapeHtml(key) + '</span>'
+            + '<span class="text-sm font-black text-white">' + escapeHtml(String(data.numbers[key])) + ' cm</span></div>';
+    }).join('');
+
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;padding:16px;';
+    overlay.innerHTML = '<div style="max-width:420px;width:100%;background:#0b0b0b;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:24px;max-height:85vh;overflow:auto;">'
+        + '<div style="display:flex;justify-content:space-between;align-items:start;gap:12px;margin-bottom:12px;">'
+        + '<div><p style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:#666;font-weight:900;">Cut sheet</p>'
+        + '<p style="color:#fff;font-weight:900;font-size:16px;">' + escapeHtml(data.product_name) + '</p>'
+        + '<p style="font-size:10px;color:#888;">#' + escapeHtml(data.order_id) + ' · ' + escapeHtml(data.garment_type || '') + ' · fit ' + escapeHtml(data.fit || 'regular') + '</p></div>'
+        + '<button type="button" data-close style="background:none;border:0;color:#666;font-size:22px;line-height:1;cursor:pointer;">&times;</button></div>'
+        + rows
+        + '<p style="margin-top:14px;font-size:11px;color:' + (data.can_cut ? '#4ade80' : '#fbbf24') + ';font-weight:800;">'
+        + (data.can_cut ? 'Cleared and deposit paid. Safe to cut.' : (data.sheet_status !== 'cleared' ? 'Sheet not cleared yet: do not cut.' : 'Deposit not paid yet: do not cut.')) + '</p>'
+        + '<p style="margin-top:6px;font-size:10px;color:#666;">Frozen ' + (data.frozen_at ? new Date(data.frozen_at).toLocaleString() : 'at order') + (data.lead_time_days ? ' · ' + data.lead_time_days + ' day lead time' : '') + '</p>'
+        + '</div>';
+    overlay.addEventListener('click', function (event) {
+        if (event.target === overlay || event.target.hasAttribute('data-close')) overlay.remove();
+    });
+    document.body.appendChild(overlay);
+}
+
 async function renderDesignerOrders() {
     const container = document.getElementById('designer-orders-list');
     if (!container || !currentUser) return;
@@ -3357,6 +3397,7 @@ async function renderDesignerOrders() {
                             </div>
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <span class="px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest ${stageTone}">${escapeHtml(stageText)}</span>
+                                ${item.measurement_profile_id ? `<button onclick="openCutSheet(${item.id})" class="px-4 py-2 rounded-xl bg-white/10 text-white border border-white/15 text-[9px] font-black uppercase tracking-widest hover:border-primary-cyan transition-all">Cut sheet</button>` : ''}
                                 ${next && order.status !== 'cancelled' ? `<button onclick="advanceItemStage(${item.id}, '${next}', this)" class="px-4 py-2 rounded-xl bg-white text-black text-[9px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all">Mark ${escapeHtml(stageLabel(next).toLowerCase())}</button>` : ''}
                             </div>
                         </div>`;

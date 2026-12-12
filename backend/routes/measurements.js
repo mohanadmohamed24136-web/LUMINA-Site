@@ -327,6 +327,59 @@ router.get('/measurements/ready', async (req, res) => {
     });
 });
 
+// The sheet a piece is cut from: numbers, fit, the reviewer's note, and whether the
+// deposit is in. The designer who owns the item sees this, or an admin. No customer
+// contact, no address, no photos.
+router.get('/designer/order-items/:id/cutsheet', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const itemId = parseInt(req.params.id, 10);
+        if (!Number.isInteger(itemId)) return res.status(400).json({ error: 'An order item id is required' });
+        const [rows] = await connection.execute(
+            `SELECT i.id, i.product_name, i.quantity, i.designerEmail, i.sheet_status, i.deposit_paid,
+                    o.order_id, o.status AS order_status, o.deposit_amount, o.deposit_paid AS order_deposit_paid,
+                    s.values_json, s.fit_preference, s.approved_at, s.garment_type,
+                    p.lead_time_days, p.fit_options
+             FROM order_items i
+             JOIN orders o ON o.id = i.order_id
+             LEFT JOIN measurement_snapshots s ON s.order_item_id = i.id
+             LEFT JOIN measurement_profiles p ON p.id = s.profile_id
+             WHERE i.id = ?`,
+            [itemId]
+        );
+        if (rows.length === 0) return res.status(404).json({ error: 'Order item not found' });
+        const row = rows[0];
+        const isOwner = String(row.designerEmail || '').toLowerCase() === String(req.user.email || '').toLowerCase();
+        if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Order item not found' });
+        if (!row.values_json) {
+            return res.status(404).json({ error: 'This piece has no measurement sheet: it is a stock item' });
+        }
+        const values = typeof row.values_json === 'string' ? JSON.parse(row.values_json) : row.values_json;
+        res.json({
+            order_id: row.order_id,
+            product_name: row.product_name,
+            quantity: row.quantity,
+            garment_type: row.garment_type,
+            numbers: values,
+            fit: row.fit_preference,
+            fit_options: row.fit_options,
+            lead_time_days: row.lead_time_days,
+            frozen_at: row.approved_at,
+            sheet_status: row.sheet_status,
+            deposit_paid: Boolean(Number(row.order_deposit_paid)),
+            deposit_amount: row.deposit_amount,
+            can_cut: row.sheet_status === 'cleared' && Boolean(Number(row.order_deposit_paid))
+        });
+    } catch (err) {
+        console.error('Cut sheet error:', err.message);
+        res.status(500).json({ error: 'Could not read the cut sheet' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 // Admin only: the review queue. Exception first: sheets the estimator flagged, then
 // sheets with no estimates at all, then everything else, oldest first inside each.
 router.get('/admin/measurements', requireAdmin, async (req, res) => {
