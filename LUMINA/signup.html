@@ -11,7 +11,7 @@
     <script>
         tailwind.config = {
             darkMode: 'class',
-            theme: { extend: { colors: { primary: { cyan: "#00F0FF", magenta: "#FF00AA", gold: "#FFD700" }, dark: { bg: "#050505", card: "rgba(20, 20, 20, 0.7)", border: "rgba(255, 255, 255, 0.1)" } } } }
+            theme: { extend: { colors: { primary: { cyan: "#8A6A52", magenta: "#5B4636", gold: "#C9B79C" }, dark: { bg: "#14110E", card: "rgba(20, 20, 20, 0.7)", border: "rgba(255, 255, 255, 0.1)" } } } }
         }
     </script>
 </head>
@@ -195,26 +195,26 @@
                 // Switch to Designer
                 roleInput.value = 'designer';
                 slider.style.left = 'calc(50% + 1px)';
-                slider.style.background = '#FF00AA'; // Magenta for Designer
-                slider.style.boxShadow = '0 10px 20px -5px rgba(255, 0, 170, 0.4)';
+                slider.style.background = '#5B4636'; // Magenta for Designer
+                slider.style.boxShadow = '0 10px 20px -5px rgba(138, 106, 82, 0.12 )';
                 
                 labelCustomer.style.color = '#6b7280'; // gray-500
                 labelDesigner.style.color = '#000000'; // black
                 
                 roleLabel.textContent = 'Designer';
-                roleLabel.style.color = '#FF00AA';
+                roleLabel.style.color = '#5B4636';
             } else {
                 // Switch to Customer
                 roleInput.value = 'customer';
                 slider.style.left = '4px';
-                slider.style.background = '#00F0FF'; // Cyan for Customer
-                slider.style.boxShadow = '0 10px 20px -5px rgba(0, 240, 255, 0.4)';
+                slider.style.background = '#8A6A52'; // Cyan for Customer
+                slider.style.boxShadow = '0 10px 20px -5px rgba(201, 179, 156, 0.12 )';
                 
                 labelCustomer.style.color = '#000000'; // black
                 labelDesigner.style.color = '#6b7280'; // gray-500
                 
                 roleLabel.textContent = 'Customer';
-                roleLabel.style.color = '#00F0FF';
+                roleLabel.style.color = '#8A6A52';
             }
             console.log('Role Grid Toggled:', roleInput.value);
         };
