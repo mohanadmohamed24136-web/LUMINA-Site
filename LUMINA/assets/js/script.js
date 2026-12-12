@@ -46,7 +46,7 @@ const translations = {
         ai_masterpieces_desc: "Generated in the studio and ready to order",
         show_more: "Show more designs",
         hero_title: "Where Local <span class='bg-gradient-to-r from-primary-cyan via-primary-magenta to-primary-gold bg-clip-text text-transparent'>Designers Meet</span> Visionary Fashion",
-        hero_subtitle: "AI Generation • Custom Couture • Direct Collaboration",
+        hero_subtitle: "Made to measure • Made by independent designers • Delivered",
         hero_cta: "Enter AI Studio",
         browse_designers: "Browse Designers",
         search: "Search clothing designs...",
@@ -929,8 +929,8 @@ function showUpgradeModal() {
         modal.className = 'fixed inset-0 z-[600] flex items-center justify-center p-4 hidden';
         modal.innerHTML = `
             <div class="absolute inset-0 bg-black/80 backdrop-blur-xl" onclick="hideUpgradeModal()"></div>
-            <div class="relative w-full max-w-md glass p-8 md:p-12 rounded-[3rem] border border-primary-gold/30 shadow-[0_0_100px_rgba(255,215,0,0.15)] animate-scale-in text-center space-y-8">
-                <div class="w-20 h-20 bg-primary-gold text-black rounded-3xl flex items-center justify-center mx-auto shadow-[0_0_50px_rgba(255,215,0,0.3)]">
+            <div class="relative w-full max-w-md glass p-8 md:p-12 rounded-[3rem] border border-primary-gold/30 shadow-[0_0_100px_rgba(91, 70, 54, 0.12 )] animate-scale-in text-center space-y-8">
+                <div class="w-20 h-20 bg-primary-gold text-black rounded-3xl flex items-center justify-center mx-auto shadow-[0_0_50px_rgba(91, 70, 54, 0.12 )]">
                     <i data-lucide="crown" class="w-10 h-10"></i>
                 </div>
                 <div class="space-y-2">
@@ -2009,12 +2009,12 @@ function renderSalesChart(salesItems) {
             datasets: [{
                 label: 'Revenue ($)',
                 data: data.length > 0 ? data : [0],
-                borderColor: '#00F0FF',
-                backgroundColor: 'rgba(0, 240, 255, 0.1)',
+                borderColor: '#8A6A52',
+                backgroundColor: 'rgba(201, 179, 156, 0.1 )',
                 borderWidth: 3,
                 fill: true,
                 tension: 0.4,
-                pointBackgroundColor: '#00F0FF',
+                pointBackgroundColor: '#8A6A52',
                 pointBorderColor: '#fff',
                 pointHoverRadius: 6
             }]
@@ -2054,7 +2054,7 @@ function renderDistributionChart(products) {
             labels: ['Sold', 'Available'],
             datasets: [{
                 data: [sold || 1, available || 1], // Demo data if empty
-                backgroundColor: ['#FF00AA', '#00F0FF'],
+                backgroundColor: ['#5B4636', '#8A6A52'],
                 borderWidth: 0,
                 hoverOffset: 10
             }]
@@ -2097,8 +2097,8 @@ function renderActivityChart(products) {
             datasets: [{
                 label: 'Uploads',
                 data: data,
-                backgroundColor: 'rgba(255, 215, 0, 0.3)',
-                borderColor: '#FFD700',
+                backgroundColor: 'rgba(91, 70, 54, 0.12 )',
+                borderColor: '#C9B79C',
                 borderWidth: 2,
                 borderRadius: 8
             }]
@@ -3536,7 +3536,7 @@ function renderPremiumStatus() {
         container.innerHTML = `
             <div class="glass p-12 rounded-[4rem] border border-primary-gold/30 text-center space-y-8 relative overflow-hidden">
                 <div class="absolute inset-0 bg-primary-gold/5 -z-10 animate-pulse"></div>
-                <div class="w-24 h-24 bg-primary-gold text-black rounded-full flex items-center justify-center mx-auto shadow-[0_0_50px_rgba(255,215,0,0.4)]">
+                <div class="w-24 h-24 bg-primary-gold text-black rounded-full flex items-center justify-center mx-auto shadow-[0_0_50px_rgba(91, 70, 54, 0.12 )]">
                     <i data-lucide="crown" class="w-12 h-12"></i>
                 </div>
                 <div class="space-y-2">
