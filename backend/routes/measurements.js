@@ -480,10 +480,23 @@ router.put('/measurements/:id', requireAuth, async (req, res) => {
         const checked = checkValues(garment, req.body.values || {});
         const fit = req.body.fit_preference ? String(req.body.fit_preference) : sheet.fit_preference;
         if (!FIT_OPTIONS.includes(fit)) return res.status(400).json({ error: 'Unknown fit preference' });
+        // Height is optional but kept with the sheet: it is the only cross-check on
+        // a set of numbers that arrived from a tape rather than a camera.
+        let height = sheet.height_cm;
+        if (req.body.height_cm !== undefined) {
+            if (req.body.height_cm === null || req.body.height_cm === '') height = null;
+            else {
+                const parsed = parseInt(req.body.height_cm, 10);
+                if (!Number.isInteger(parsed) || parsed < 120 || parsed > 220) {
+                    return res.status(400).json({ error: 'Height must be between 120 and 220 cm' });
+                }
+                height = parsed;
+            }
+        }
 
         await connection.execute(
-            'UPDATE measurement_profiles SET values_json = ?, fit_preference = ?, updated_at = NOW() WHERE id = ?',
-            [JSON.stringify(checked.values), fit, sheet.id]
+            'UPDATE measurement_profiles SET values_json = ?, fit_preference = ?, height_cm = ?, updated_at = NOW() WHERE id = ?',
+            [JSON.stringify(checked.values), fit, height, sheet.id]
         );
         res.json({ id: sheet.id, status: sheet.status, values: checked.values, missing: checked.missing, outOfRange: checked.outOfRange });
     } catch (err) {
