@@ -218,7 +218,7 @@
                         <i data-lucide="sparkles" class="w-6 h-6 group-hover/btn:rotate-12 transition-transform"></i>
                         <span data-i18n="hero_cta">Open the studio</span>
                     </a>
-                    <a href="#designer-products-grid" class="btn-premium glass px-12 md:px-20 py-6 md:py-10 rounded-2xl md:rounded-[2.5rem] font-black text-xs md:text-base uppercase tracking-[0.4em] hover:bg-white/10 hover:border-white/40 transition-all flex items-center justify-center space-x-6 border border-white/20 group/browse">
+                    <a href="#collection-browse" class="btn-premium glass px-12 md:px-20 py-6 md:py-10 rounded-2xl md:rounded-[2.5rem] font-black text-xs md:text-base uppercase tracking-[0.4em] hover:bg-white/10 hover:border-white/40 transition-all flex items-center justify-center space-x-6 border border-white/20 group/browse">
                         <i data-lucide="layout-grid" class="w-6 h-6 group-hover/browse:scale-110 transition-transform"></i>
                         <span data-i18n="browse_designers">Explore the store</span>
                     </a>
@@ -266,7 +266,7 @@
         </section>
 
         <!-- Elite Selection Section -->
-        <section class="py-32 space-y-32 reveal">
+        <section class="py-32 space-y-32">
             <div class="flex flex-col lg:flex-row justify-between items-end gap-12">
                 <div class="space-y-8">
                     <div class="inline-flex items-center space-x-3 glass px-6 py-3 rounded-full border-white/10 mb-2 bg-primary-magenta/5">
@@ -280,9 +280,35 @@
                 </div>
             </div>
 
+            <div class="!mt-12 space-y-8">
+                <form id="collection-browse" role="search" aria-label="Search the collection" class="scroll-mt-28 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(160px,220px)_auto] items-end gap-4 rounded-3xl glass border border-white/10 p-4 md:p-6">
+                    <label class="min-w-0 block text-sm font-bold text-white" for="collection-search">Search pieces
+                        <input id="collection-search" type="search" placeholder="Piece or designer" class="mt-2 block min-h-[48px] w-full min-w-0 rounded-xl border border-white/10 bg-white/5 px-4 text-base text-white focus:outline focus:outline-2 focus:outline-primary-gold">
+                    </label>
+                    <label class="min-w-0 block text-sm font-bold text-white" for="collection-fit">Fit
+                        <select id="collection-fit" class="mt-2 block min-h-[48px] w-full rounded-xl border border-white/10 bg-dark-bg px-3 text-base text-white focus:outline focus:outline-2 focus:outline-primary-gold">
+                            <option value="">All pieces</option>
+                            <option value="stock">Ready stock</option>
+                            <option value="made_to_measure">Made to measure</option>
+                        </select>
+                    </label>
+                    <button type="reset" class="min-h-[48px] justify-self-start rounded-xl border border-white/10 px-4 text-sm font-bold text-white sm:justify-self-auto">Clear</button>
+                </form>
+                <p id="collection-results" class="text-sm text-gray-400" role="status"></p>
             <!-- Products Grid (Dynamically Populated) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-12 md:gap-20" id="designer-products-grid">
                 <!-- Products will be injected here via JS -->
+            </div>
+            <!-- Show More Button -->
+            <div id="show-more-container" class="hidden flex justify-center pt-24">
+                <button onclick="showAllProducts()" class="btn-premium relative group/more glass px-16 py-6 rounded-2xl font-black text-[11px] uppercase tracking-[0.4em] text-white hover:text-primary-cyan transition-all overflow-hidden">
+                    <div class="absolute inset-0 bg-primary-cyan/10 translate-y-full group-hover/more:translate-y-0 transition-transform"></div>
+                    <span class="relative z-10 flex items-center gap-4" data-i18n="show_more">
+                        See all pieces
+                        <i data-lucide="chevron-down" class="w-5 h-5 group-hover/more:translate-y-1 transition-transform"></i>
+                    </span>
+                </button>
+            </div>
             </div>
         </section>
 
@@ -303,17 +329,7 @@
             </div>
         </section>
 
-            <!-- Show More Button -->
-            <div id="show-more-container" class="hidden flex justify-center pt-24">
-                <button onclick="showAllProducts()" class="btn-premium relative group/more glass px-16 py-6 rounded-2xl font-black text-[11px] uppercase tracking-[0.4em] text-white hover:text-primary-cyan transition-all overflow-hidden">
-                    <div class="absolute inset-0 bg-primary-cyan/10 translate-y-full group-hover/more:translate-y-0 transition-transform"></div>
-                    <span class="relative z-10 flex items-center gap-4" data-i18n="show_more">
-                        See all pieces
-                        <i data-lucide="chevron-down" class="w-5 h-5 group-hover/more:translate-y-1 transition-transform"></i>
-                    </span>
-                </button>
-            </div>
-        </section>
+
 
         <!-- Final CTA -->
         <section class="py-40 reveal">

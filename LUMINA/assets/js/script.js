@@ -173,6 +173,8 @@ function hasSessionHint() {
 let currentLang = getCookie('lang') || 'en';
 let currentTheme = getCookie('theme') || 'dark';
 let showLimit = 9;
+let collectionProducts;
+let collectionRenderRun = 0;
 let currentUser = null;
 let currentCart = [];
 let currentFavorites = [];
@@ -222,6 +224,7 @@ async function initApp() {
     
     // Page specific initializations
     if (document.getElementById('designer-products-grid')) {
+        initCollectionBrowse();
         renderHomeProducts();
         renderAIProducts();
         renderDesignerSpotlight();
@@ -501,14 +504,7 @@ function updateUI() {
     const searchInput = document.getElementById('main-search');
     if (searchInput) {
         searchInput.placeholder = t.search;
-        // Use a single listener logic
-        if (!searchInput.dataset.listenerAttached) {
-            searchInput.addEventListener('input', (e) => {
-                const query = e.target.value;
-                renderHomeProducts(query);
-            });
-            searchInput.dataset.listenerAttached = "true";
-        }
+
     }
 
     const langText = document.getElementById('lang-text');
@@ -1139,35 +1135,55 @@ async function renderFavoritesList() {
 }
 
 // --- UI Rendering Helpers ---
-async function renderHomeProducts(filterQuery = "") {
+function initCollectionBrowse() {
+    const form = document.getElementById('collection-browse');
+    const fields = [document.getElementById('main-search'), document.getElementById('collection-search')].filter(Boolean);
+    if (!form || form.dataset.bound) return;
+    form.dataset.bound = 'true';
+    fields.forEach(field => field.addEventListener('input', () => {
+        fields.forEach(other => { if (other !== field) other.value = field.value; });
+        showLimit = 9;
+        renderHomeProducts();
+    }));
+    document.getElementById('collection-fit').addEventListener('change', () => { showLimit = 9; renderHomeProducts(); });
+    form.addEventListener('submit', e => { e.preventDefault(); renderHomeProducts(); });
+    form.addEventListener('reset', () => {
+        fields.forEach(field => { field.value = ''; });
+        showLimit = 9;
+        setTimeout(renderHomeProducts, 0);
+    });
+}
+
+async function renderHomeProducts() {
     const grid = document.getElementById('designer-products-grid');
     if (!grid) return;
-
-    let products = await fetchProducts();
-    // Filter out AI products if we have a separate section for them, 
-    // or keep them if they should appear in the main grid too.
-    // For now, let's make sure we show everything but filter AI out of "Designer Selection" if needed
-    // products = products.filter(p => !p.isAI); 
-
+    const run = ++collectionRenderRun;
+    const query = (document.getElementById('collection-search')?.value || '').trim().toLowerCase();
+    const fit = document.getElementById('collection-fit')?.value || '';
+    const results = document.getElementById('collection-results');
+    let products;
+    try {
+        collectionProducts ||= fetch(`${API_BASE}/products`).then(async r => {
+            const rows = r.ok ? await r.json() : null;
+            if (!Array.isArray(rows)) throw new Error('Catalog unavailable');
+            return rows;
+        });
+        products = await collectionProducts;
+    } catch (err) {
+        collectionProducts = null;
+        if (run === collectionRenderRun && results) results.textContent = 'Could not load pieces. Try again.';
+        return;
+    }
+    if (run !== collectionRenderRun) return;
     const favorites = getFavorites();
     const user = currentUser;
-
-    // Separate main products and AI products
-    const mainProducts = products.filter(p => !p.isAI);
-
-    // Apply filtering if search query exists
-    let filteredProducts = mainProducts;
-    if (filterQuery) {
-        const query = filterQuery.toLowerCase().trim();
-        filteredProducts = mainProducts.filter(p => 
-            p.name.toLowerCase().includes(query) || 
-            p.architect.toLowerCase().includes(query) ||
-            (p.location && p.location.toLowerCase().includes(query))
-        );
-    }
+    const filteredProducts = products.filter(p => !p.isAI &&
+        (!fit || (p.product_type || 'stock') === fit) &&
+        (!query || [p.name, p.architect, p.location].some(value => String(value || '').toLowerCase().includes(query))));
+    if (results) results.textContent = filteredProducts.length === 1 ? '1 piece' : `${filteredProducts.length} pieces`;
 
     if (filteredProducts.length === 0) {
-        if (filterQuery) {
+        if (query || fit) {
             grid.innerHTML = `
                 <div class="col-span-full py-20 text-center space-y-6 animate-fade-in">
                     <div class="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mx-auto text-gray-600 border border-white/5">
@@ -1175,7 +1191,7 @@ async function renderHomeProducts(filterQuery = "") {
                     </div>
                     <div class="space-y-2">
                         <p class="text-white text-lg font-black uppercase tracking-tighter">No results found</p>
-                        <p class="text-gray-500 text-[10px] font-black uppercase tracking-widest">Nothing matches your search</p>
+                        <p class="text-gray-500 text-[10px] font-black uppercase tracking-widest">Try another search or clear the filters.</p>
                     </div>
                 </div>`;
         } else {
@@ -1191,12 +1207,7 @@ async function renderHomeProducts(filterQuery = "") {
     const displayedProducts = filteredProducts.slice(0, showLimit);
     const showMoreBtn = document.getElementById('show-more-container');
     
-    // Always show at least 9 products if available
-    if (showLimit === 9 && filteredProducts.length > 9) {
-        if (showMoreBtn) showMoreBtn.classList.remove('hidden');
-    } else {
-        if (showMoreBtn && filteredProducts.length <= showLimit) showMoreBtn.classList.add('hidden');
-    }
+    if (showMoreBtn) showMoreBtn.classList.toggle('hidden', filteredProducts.length <= showLimit);
 
     grid.innerHTML = displayedProducts.map(p => {
         const isFav = favorites.includes(String(p.id));
