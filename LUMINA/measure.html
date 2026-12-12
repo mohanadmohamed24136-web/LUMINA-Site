@@ -124,6 +124,15 @@
         show('numbers');
     }
 
+    // Measured flat, a circumference is half the body's, so its valid range is
+    // half too. Without this a correct 52 cm flat chest is refused as "below 60".
+    function limits(field) {
+        if (state.method === 'garment' && field.kind === 'circumference') {
+            return { min: Math.round(field.min * 5) / 10, max: Math.round(field.max * 5) / 10 };
+        }
+        return { min: field.min, max: field.max };
+    }
+
     function renderField() {
         var field = state.fields[state.index];
         $('msr-field-label').textContent = field.label_en;
@@ -134,7 +143,8 @@
                 : 'Lay the T-shirt flat and measure straight. ' + field.hint_en)
             : field.hint_en;
         $('msr-field-hint-ar').textContent = field.hint_ar;
-        $('msr-field-range').textContent = 'Between ' + field.min + ' and ' + field.max + ' cm';
+        var range = limits(field);
+        $('msr-field-range').textContent = 'Between ' + range.min + ' and ' + range.max + ' cm';
         $('msr-field-error').hidden = true;
         var input = $('msr-value');
         input.value = state.values[field.key] === undefined ? '' : state.values[field.key];
@@ -150,8 +160,9 @@
             return true;
         }
         var value = Number(raw);
-        if (!isFinite(value) || value < field.min || value > field.max) {
-            error.textContent = 'Enter a number between ' + field.min + ' and ' + field.max + ' cm';
+        var range = limits(field);
+        if (!isFinite(value) || value < range.min || value > range.max) {
+            error.textContent = 'Enter a number between ' + range.min + ' and ' + range.max + ' cm';
             error.hidden = false;
             return false;
         }
