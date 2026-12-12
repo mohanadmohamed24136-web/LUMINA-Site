@@ -723,7 +723,7 @@ body.light .nav-btn.bg-white\/5:hover {
 body.light .nav-btn.text-primary-cyan {
     background-color: rgba(201, 179, 156, 0.1 ) !important;
     border-color: rgba(201, 179, 156, 0.12 ) !important;
-    color: #008fa0 !important;
+    color: #8A6A52 !important;
 }
 
 body.light table th {
@@ -800,15 +800,15 @@ body.light .shadow-white\/5 {
 }
 
 body.light .text-primary-cyan {
-    color: #008fa0 !important; /* Slightly darker cyan for better contrast on white */
+    color: #8A6A52 !important; /* Slightly darker cyan for better contrast on white */
 }
 
 body.light .text-primary-magenta {
-    color: #cc0088 !important; /* Slightly darker magenta for better contrast on white */
+    color: #5B4636 !important; /* Slightly darker magenta for better contrast on white */
 }
 
 body.light .text-primary-gold {
-    color: #b8860b !important; /* Dark goldenrod for better contrast on white */
+    color: #A98457 !important; /* Dark goldenrod for better contrast on white */
 }
 
 body.light #cart-badge {
@@ -827,7 +827,7 @@ body.light .size-btn.glass,
 body.light .color-btn.glass,
 body.light .glass.rounded-2xl.border.p-2.w-fit,
 body.light #product-description-container.glass,
-body.light #feedback-form.glass {
+body.light #EFE3CEck-form.glass {
     background: rgba(0, 0, 0, 0.04) !important;
     border-color: rgba(0, 0, 0, 0.12) !important;
 }
@@ -853,7 +853,7 @@ body.light .color-btn.bg-primary-cyan\/10 {
 }
 
 body.light #designer-card.glass {
-    background: #fdfaf5 !important; /* Elegant light cream background as per user image */
+    background: #FBF7F0 !important; /* Elegant light cream background as per user image */
     border-color: rgba(0, 0, 0, 0.05) !important;
     box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.05) !important;
 }
@@ -903,7 +903,7 @@ body.light #designer-modal .bg-dark-bg {
     border-color: rgba(0, 0, 0, 0.1) !important;
 }
 
-body.light #feedback-comment {
+body.light #EFE3CEck-comment {
     background: #ffffff !important;
     border: 1px solid rgba(0, 0, 0, 0.1) !important;
     color: #14110E !important;
@@ -994,7 +994,7 @@ body.light .product-card .group-hover\:opacity-100 p {
 /* Badge Fix */
 body.light .bg-primary-cyan\/20 {
     background-color: rgba(201, 179, 156, 0.1 ) !important;
-    color: #008fa0 !important;
+    color: #8A6A52 !important;
     border-color: rgba(201, 179, 156, 0.12 ) !important;
 }
 
@@ -1106,7 +1106,7 @@ body.light #gallery-thumbnails .border-primary-cyan {
 
 body.light .luxury-subtitle.bg-primary-cyan\/10 {
     background-color: rgba(201, 179, 156, 0.1 ) !important;
-    color: #008fa0 !important;
+    color: #8A6A52 !important;
 }
 
 body.light #product-price.luxury-title {
@@ -1242,13 +1242,13 @@ body.light .star-btn i.fill-primary-gold {
     color: var(--gold) !important;
 }
 
-body.light #feedback-comment {
+body.light #EFE3CEck-comment {
     background: rgba(0, 0, 0, 0.03) !important;
     border: 1px solid rgba(0, 0, 0, 0.08) !important;
     color: #14110E !important;
 }
 
-body.light #feedback-comment:focus {
+body.light #EFE3CEck-comment:focus {
     background: #ffffff !important;
     border-color: var(--cyan) !important;
 }
@@ -1319,7 +1319,7 @@ body.light #order-payment-modal label {
 
 body.light #checkout-modal .text-primary-cyan,
 body.light #order-payment-modal .text-primary-cyan {
-    color: #00a0b0 !important;
+    color: #8A6A52 !important;
 }
 
 body.light #checkout-modal .border-white\/5,
