@@ -2998,13 +2998,16 @@ async function refreshChatUnread() {
             badge.textContent = data.unread > 99 ? '99+' : String(data.unread);
             badge.style.display = data.unread > 0 ? 'flex' : 'none';
         }
-        // A message that arrived while the page was open: say who wrote, quietly.
+        // Every message the customer has not been told about yet gets a toast, the
+        // very first one included. The last one announced is remembered per browser,
+        // so a message already announced is never announced again, and one that
+        // arrived while the panel was open is not announced at all.
         const latest = data.latest;
-        const seen = chatState.lastAlertedMessageId || 0;
-        if (latest && latest.id > seen) {
-            const firstLook = seen === 0;
-            chatState.lastAlertedMessageId = latest.id;
-            if (!firstLook) {
+        const seen = Number(chatState.lastAlertedMessageId) || 0;
+        if (latest && Number(latest.id) > seen) {
+            chatState.lastAlertedMessageId = Number(latest.id);
+            try { localStorage.setItem('lumina_chat_last_alert', String(latest.id)); } catch (err) { /* private mode */ }
+            if (!chatState.open) {
                 const who = latest.sender_name || 'Someone';
                 showToast('New message from ' + who, 'info');
                 showBrowserNotification('New message from ' + who, latest.body);
