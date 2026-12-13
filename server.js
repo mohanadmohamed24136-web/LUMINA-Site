@@ -25,6 +25,8 @@ const aiStudioRoutes = require('./backend/routes/ai-studio');
 const substitutionRoutes = require('./backend/routes/substitutions');
 // Suppliers as their own records, linked from the fabric library.
 const supplierRoutes = require('./backend/routes/suppliers');
+// Analytics: counted from the rows we have, with the sample size shown.
+const analyticsRoutes = require('./backend/routes/analytics');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -209,6 +211,7 @@ app.use('/api', quotationRoutes.router);
 app.use('/api', aiStudioRoutes.router);
 app.use('/api', substitutionRoutes.router);
 app.use('/api', supplierRoutes.router);
+app.use('/api', analyticsRoutes.router);
 app.use('/api', apiRoutes);
 
 // An API path that no route matched answers in JSON for every method. Only GET

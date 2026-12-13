@@ -12,7 +12,7 @@
         ? 'http://localhost:3000/api'
         : window.location.origin + '/api';
 
-    var VIEWS = ['overview', 'orders', 'products', 'measurements', 'materials', 'suppliers', 'production', 'moderation', 'gallery', 'designers', 'customers', 'conversations', 'feedback', 'money'];
+    var VIEWS = ['overview', 'orders', 'products', 'measurements', 'materials', 'suppliers', 'production', 'analytics', 'moderation', 'gallery', 'designers', 'customers', 'conversations', 'feedback', 'money'];
     // The sidebar calls the last screen "Revenue", so that is the name people put
     // in the URL. The view is keyed "money" internally: accept either name, and
     // keep the address bar on the one people expect.
@@ -1870,6 +1870,7 @@
         feedback: renderFeedback,
         materials: renderMaterials,
         suppliers: renderSuppliers,
+        analytics: renderAnalytics,
         production: renderProduction,
         money: renderMoney
     };
@@ -1877,7 +1878,7 @@
     var TITLES = {
         overview: 'Overview', orders: 'Orders', products: 'Products', moderation: 'Moderation', gallery: 'Gallery',
         designers: 'Designers', customers: 'Customers', feedback: 'Feedback', money: 'Revenue',
-        materials: 'Materials', conversations: 'Conversations', production: 'Production', suppliers: 'Suppliers' };
+        materials: 'Materials', conversations: 'Conversations', production: 'Production', suppliers: 'Suppliers', analytics: 'Analytics' };
 
     // Designer verification: read the application, set the state, leave a reason the
     // designer can read. A badge and a review trail, never a gate.
@@ -1941,6 +1942,64 @@
                 });
             })
             .catch(function (err) { toast(err.message || 'Could not read the applications', 'err'); });
+    }
+
+    // Analytics: each figure with the count behind it, and a plain sentence instead of
+    // a number when the count is too small to mean anything.
+    function metricCard(title, value, note, sample) {
+        return '<div class="adm-card" style="padding:16px">' +
+            '<div class="adm-section-title">' + esc(title) + '</div>' +
+            '<div style="font-size:26px;font-weight:800;margin:6px 0">' + esc(value) + '</div>' +
+            (sample ? '<div class="adm-hint">' + esc(sample) + '</div>' : '') +
+            (note ? '<div class="adm-cell-sub" style="margin-top:6px">' + esc(note) + '</div>' : '') +
+            '</div>';
+    }
+
+    function renderAnalytics() {
+        var host = $('#analytics-body');
+        if (!host) return;
+        host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">Counting…</div></div>';
+        request('/admin/analytics').then(function (data) {
+            var orders = data.orders || {};
+            var cancels = data.cancellations || {};
+            var onTime = data.on_time || {};
+            var feedback = data.feedback || {};
+            var margin = data.margin || {};
+            var html = '<div class="adm-stats" style="grid-template-columns:repeat(3,minmax(0,1fr))">';
+            html += metricCard('Orders', num(orders.total), 'Worth ' + money(orders.value) + ' · ' + num(orders.delivered) + ' delivered', null);
+            html += metricCard('Cancellations', cancels.enough ? cancels.value + '%' : (cancels.denominator ? 'not enough data' : 'nothing recorded'),
+                cancels.note, num(cancels.numerator) + ' of ' + num(cancels.denominator) + ' orders');
+            html += metricCard('On time', onTime.enough ? onTime.value + '%' : (onTime.denominator ? 'not enough data' : 'nothing recorded'),
+                onTime.note, num(onTime.numerator) + ' of ' + num(onTime.denominator) + ' delivered pieces');
+            html += metricCard('Feedback', feedback.enough ? feedback.value + ' / 5' : (feedback.count ? 'not enough data' : 'nothing recorded'),
+                feedback.note, num(feedback.count) + ' ratings');
+            html += metricCard('Margin against estimate', margin.enough ? money(margin.margin) : (margin.counted ? 'not enough data' : 'nothing recorded'),
+                margin.note, num(margin.counted) + ' estimated · ' + num(margin.skipped) + ' without cost lines');
+            html += '</div>';
+
+            if ((cancels.reasons || []).length) {
+                html += '<div class="adm-card" style="margin-top:16px"><div class="adm-card-head"><div class="adm-section-title">Why orders were cancelled</div></div>' +
+                    table('<th>Reason</th><th class="adm-num">Times</th>', cancels.reasons.map(function (row) {
+                        return '<tr><td>' + esc(row.reason) + '</td><td class="adm-num">' + num(row.count) + '</td></tr>';
+                    }).join('')) + '</div>';
+            }
+
+            if ((data.designers || []).length) {
+                html += '<div class="adm-card" style="margin-top:16px"><div class="adm-card-head"><div><div class="adm-section-title">Pieces by designer</div>' +
+                    '<div class="adm-hint">Counts only: on-time and quality per designer need the delivered pieces above to reach five before they mean anything.</div></div></div>' +
+                    table('<th>Designer</th><th class="adm-num">Pieces</th><th class="adm-num">Delivered</th>', data.designers.map(function (d) {
+                        return '<tr><td>' + esc(d.email) + '</td><td class="adm-num">' + num(d.pieces) + '</td><td class="adm-num">' + num(d.delivered) + '</td></tr>';
+                    }).join('')) + '</div>';
+            }
+
+            if ((data.notes || []).length) {
+                html += '<div class="adm-card" style="margin-top:16px"><div class="adm-card-head"><div class="adm-section-title">What this screen cannot tell you yet</div></div>' +
+                    data.notes.map(function (note) { return '<div class="adm-cell-sub">' + esc(note) + '</div>'; }).join('') + '</div>';
+            }
+            host.innerHTML = html;
+        }).catch(function (err) {
+            host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">' + esc(err.message || 'The analytics could not be read') + '</div></div>';
+        });
     }
 
     // Suppliers: one row per firm, with what the library owes it and the last price
