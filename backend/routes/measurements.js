@@ -68,6 +68,9 @@ const COLUMN_GROUPS = [
     ['cart_items', [
         ['measurement_profile_id', 'INT DEFAULT NULL']
     ]],
+    ['measurement_profiles', [
+        ['review_fields_json', 'TEXT']
+    ]],
     ['order_items', [
         ['measurement_profile_id', 'INT DEFAULT NULL'],
         ['deposit_paid', 'TINYINT(1) NOT NULL DEFAULT 0'],
@@ -416,6 +419,7 @@ router.get('/admin/measurements', requireAdmin, async (req, res) => {
                 questions: questions,
                 contested: contested,
                 hasEstimates: Boolean(profile.estimates),
+                asked_fields: row.review_fields_json ? JSON.parse(row.review_fields_json) : [],
                 risk: questions.length > 0 ? 'flagged' : (profile.estimates ? 'quiet' : 'no-photos'),
                 waiting_minutes: Math.round((Date.now() - new Date(row.created_at).getTime()) / 60000)
             });
@@ -449,13 +453,26 @@ router.put('/admin/measurements/:id/review', requireAdmin, async (req, res) => {
             return res.status(400).json({ error: 'Say what is wrong: the note is what the customer is asked about' });
         }
 
-        const [rows] = await connection.execute('SELECT id, status FROM measurement_profiles WHERE id = ?', [sheetId]);
+        const [rows] = await connection.execute('SELECT id, status, garment_type FROM measurement_profiles WHERE id = ?', [sheetId]);
         if (rows.length === 0) return res.status(404).json({ error: 'Sheet not found' });
+
+        // A re-measure asks for the specific numbers, not the whole form. The reviewer
+        // names them here and the customer is shown only those.
+        let reviewFields = null;
+        if (decision === 're_measure') {
+            const garment = garmentOrNull(rows[0].garment_type);
+            const known = garment ? garment.fields.map((f) => f.key) : [];
+            const asked = Array.isArray(req.body.fields) ? req.body.fields.map((f) => String(f)).filter((f) => known.includes(f)) : [];
+            if (asked.length === 0) {
+                return res.status(400).json({ error: 'Name the measurement(s) to ask about: the customer is only shown those' });
+            }
+            reviewFields = JSON.stringify(Array.from(new Set(asked)));
+        }
 
         const nextStatus = decision === 'clear' ? 'cleared' : (decision === 're_measure' ? 're_measure' : 'flagged');
         await connection.execute(
-            'UPDATE measurement_profiles SET status = ?, reviewer_email = ?, review_note = ?, reviewed_at = NOW() WHERE id = ?',
-            [nextStatus, req.user.email, note || null, sheetId]
+            'UPDATE measurement_profiles SET status = ?, reviewer_email = ?, review_note = ?, review_fields_json = ?, reviewed_at = NOW() WHERE id = ?',
+            [nextStatus, req.user.email, note || null, reviewFields, sheetId]
         );
 
         // The order items cut from this sheet follow the decision: cleared lets them
@@ -466,7 +483,7 @@ router.put('/admin/measurements/:id/review', requireAdmin, async (req, res) => {
              WHERE id IN (SELECT order_item_id FROM measurement_snapshots WHERE profile_id = ?)`,
             [itemStatus, sheetId]
         );
-        res.json({ success: true, id: sheetId, status: nextStatus, items: itemStatus });
+        res.json({ success: true, id: sheetId, status: nextStatus, items: itemStatus, asked_fields: reviewFields ? JSON.parse(reviewFields) : [] });
     } catch (err) {
         console.error('Review error:', err.message);
         res.status(500).json({ error: 'Could not save the review' });
@@ -791,6 +808,157 @@ router.post('/measurements/:id/answer', requireAuth, async (req, res) => {
     } catch (err) {
         console.error('Answer error:', err.message);
         res.status(500).json({ error: 'Could not save the answer' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// What the reviewer asked about, and nothing else. A re-measure is a question about
+// specific numbers, so this route returns only those: the rest of the sheet is not
+// reopened for editing.
+router.get('/measurements/:id/recheck', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const sheetId = parseInt(req.params.id, 10);
+        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found' });
+        const [rows] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [sheetId]);
+        const sheet = rows[0];
+        if (!sheet) return res.status(404).json({ error: 'Sheet not found' });
+        if (String(sheet.user_email).toLowerCase() !== String(req.user.email).toLowerCase()) {
+            return res.status(404).json({ error: 'Sheet not found' });
+        }
+        if (sheet.status !== 're_measure') {
+            return res.status(409).json({ error: 'This sheet is not waiting for a re-measure' });
+        }
+        const garment = garmentOrNull(sheet.garment_type);
+        const asked = sheet.review_fields_json ? JSON.parse(sheet.review_fields_json) : [];
+        const values = parseValues(sheet.values_json);
+        const fields = (garment ? garment.fields : [])
+            .filter((field) => asked.includes(field.key))
+            .map((field) => ({
+                key: field.key,
+                label: field.label_en,
+                label_ar: field.label_ar,
+                current: values[field.key] === undefined ? null : Number(values[field.key]),
+                min: field.min,
+                max: field.max,
+                hint: field.hint_en || null
+            }));
+        res.json({
+            sheet_id: sheetId,
+            garment_type: sheet.garment_type,
+            note: sheet.review_note || null,
+            asked_by: sheet.reviewer_email || null,
+            version: sheet.version,
+            fields: fields,
+            note_to_customer: 'Only these numbers are being asked about. Everything else on your sheet stays as it is.'
+        });
+    } catch (err) {
+        console.error('Recheck read error:', err.message);
+        res.status(500).json({ error: 'Could not read the re-measure request' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// The customer's answer lands back on the sheet as a new version, so the reviewer sees
+// what changed rather than a sheet that silently looks different.
+router.post('/measurements/:id/recheck', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const sheetId = parseInt(req.params.id, 10);
+        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found' });
+        const [rows] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [sheetId]);
+        const sheet = rows[0];
+        if (!sheet) return res.status(404).json({ error: 'Sheet not found' });
+        if (String(sheet.user_email).toLowerCase() !== String(req.user.email).toLowerCase()) {
+            return res.status(404).json({ error: 'Sheet not found' });
+        }
+        if (sheet.status !== 're_measure') {
+            return res.status(409).json({ error: 'This sheet is not waiting for a re-measure' });
+        }
+        const garment = garmentOrNull(sheet.garment_type);
+        const asked = sheet.review_fields_json ? JSON.parse(sheet.review_fields_json) : [];
+        const incoming = (req.body && req.body.values) || {};
+        const values = parseValues(sheet.values_json);
+        const changes = [];
+        for (const key of asked) {
+            const field = garment.fields.find((f) => f.key === key);
+            if (!field) continue;
+            const raw = incoming[key];
+            if (raw === undefined || raw === null || raw === '') continue;
+            const number = Number(raw);
+            if (!Number.isFinite(number) || number < field.min || number > field.max) {
+                return res.status(400).json({ error: 'That number is outside the range for ' + field.label_en });
+            }
+            const before = values[key] === undefined ? null : Number(values[key]);
+            const after = Math.round(number * 10) / 10;
+            if (before !== after) changes.push({ field: key, label: field.label_en, before: before, after: after });
+            values[key] = after;
+        }
+        if (changes.length === 0) {
+            return res.status(400).json({ error: 'No new number arrived for what was asked' });
+        }
+        const nextVersion = Number(sheet.version || 1) + 1;
+        await connection.execute(
+            'UPDATE measurement_profiles SET values_json = ?, version = ?, status = ?, review_fields_json = NULL, updated_at = NOW() WHERE id = ?',
+            [JSON.stringify(values), nextVersion, 'submitted', sheetId]
+        );
+        await connection.execute(
+            `INSERT INTO measurement_versions (profile_id, version, values_json, fit_preference, height_cm, source)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+            [sheetId, nextVersion, JSON.stringify(values), sheet.fit_preference || null, sheet.height_cm || null, 'recheck']
+        );
+        res.json({ sheet_id: sheetId, version: nextVersion, status: 'submitted', changes: changes });
+    } catch (err) {
+        console.error('Recheck answer error:', err.message);
+        res.status(500).json({ error: 'Could not save the re-measured numbers' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// What changed between the last two versions, for the reviewer: the number, what it
+// was, and what it is now.
+router.get('/admin/measurements/:id/changes', requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const sheetId = parseInt(req.params.id, 10);
+        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found' });
+        const [sheets] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [sheetId]);
+        if (!sheets[0]) return res.status(404).json({ error: 'Sheet not found' });
+        const garment = garmentOrNull(sheets[0].garment_type);
+        const [versions] = await connection.execute(
+            'SELECT version, values_json, source, created_at FROM measurement_versions WHERE profile_id = ? ORDER BY version DESC LIMIT 2',
+            [sheetId]
+        );
+        if (versions.length < 2) {
+            return res.json({ sheet_id: sheetId, changes: [], note: 'Only one version exists, so there is nothing to compare yet.' });
+        }
+        const after = parseValues(versions[0].values_json);
+        const before = parseValues(versions[1].values_json);
+        const changes = [];
+        for (const field of (garment ? garment.fields : [])) {
+            const a = before[field.key] === undefined ? null : Number(before[field.key]);
+            const b = after[field.key] === undefined ? null : Number(after[field.key]);
+            if (a !== b) changes.push({ field: field.key, label: field.label_en, before: a, after: b, delta: (a !== null && b !== null) ? Math.round((b - a) * 10) / 10 : null });
+        }
+        res.json({
+            sheet_id: sheetId,
+            from_version: versions[1].version,
+            to_version: versions[0].version,
+            source: versions[0].source,
+            changes: changes
+        });
+    } catch (err) {
+        console.error('Changes read error:', err.message);
+        res.status(500).json({ error: 'Could not compare the versions' });
     } finally {
         if (connection) connection.release();
     }

@@ -101,9 +101,58 @@ function approvalMatches(specVersion, approvedVersion) {
     return Number(specVersion) > 0 && Number(specVersion) === Number(approvedVersion);
 }
 
+// A feasibility checklist reads the specification the way a pattern maker would and
+// raises what they would ask about. Every item is a suggestion with a reason attached,
+// for the designer to confirm or dismiss. None of it is a verdict on the garment, and
+// none of it blocks a version: the customer's approval does that.
+const CLOSURE_WORDS = /(button|zip|zipper|fly|closure|tie|lace|hook|press stud|snap|velcro)/i;
+const NEEDS_CLOSURE = ['shirt', 'trousers', 'dress'];
+const EYE_WORDS = /(bead|embroider|pleat|asymmetric|drape|ruche|smock|quilt|panel|gather|hand[- ]?finish)/i;
+
+function feasibilitySuggestions(values, garmentType) {
+    const v = values || {};
+    const text = (key) => String(v[key] === undefined || v[key] === null ? '' : v[key]).trim();
+    const out = [];
+    const add = (key, title, why, field) => out.push({ key, title, why, field });
+
+    const fabric = text('fabric');
+    if (!fabric) add('missing_fabric', 'No fabric named', 'A workshop cannot cut without knowing the fabric.', 'fabric');
+    else if (!/[0-9]/.test(fabric)) add('fabric_detail', 'Fabric has no weight or composition', 'A name alone leaves the weight open, and weight changes how a piece hangs.', 'fabric');
+
+    const construction = text('construction');
+    if (!construction) add('construction_missing', 'Construction is empty', 'Seams, pockets and lining are what a pattern maker works from.', 'construction');
+    else if (construction.length < 40) add('construction_thin', 'Construction is very short', 'Short enough that the workshop would have to guess at the details.', 'construction');
+
+    if (NEEDS_CLOSURE.includes(String(garmentType || '')) && construction && !CLOSURE_WORDS.test(construction)) {
+        add('closures_unclear', 'Closures are not described', 'This garment usually closes somehow, and the construction does not say how.', 'construction');
+    }
+    if (!text('finishing')) add('finishing_missing', 'Stitching and finishing are empty', 'Stitch type and topstitching decide how the piece looks up close.', 'finishing');
+    if (!text('fabric_metres')) add('fabric_quantity', 'Fabric quantity is not recorded', 'Without it the price is a guess rather than a calculation.', 'fabric_metres');
+
+    const eye = [construction, text('finishing'), text('fit_notes')].join(' ');
+    if (String(v.complexity || '').toLowerCase() === 'complex' || EYE_WORDS.test(eye)) {
+        add('designer_eye', 'This needs a designer to look at it', 'The notes point at work that is easier to judge in a conversation than in a form.', 'construction');
+    }
+    return out;
+}
+
+// A reference view is a picture the designer worked from. It is not a promise that the
+// front and the back describe one physical garment, and the page says so.
+function referenceViews(spec) {
+    const front = spec && spec.reference_front_url ? String(spec.reference_front_url) : null;
+    const back = spec && spec.reference_back_url ? String(spec.reference_back_url) : null;
+    return {
+        front: front,
+        back: back,
+        note: 'Reference views: pictures the designer worked from. They are not a promise that the front and the back show the same physical garment.'
+    };
+}
+
 module.exports = {
     GARMENT_TYPES,
     SPEC_FIELDS,
+    feasibilitySuggestions,
+    referenceViews,
     COMPLEXITY,
     validateSpec,
     missingFields,

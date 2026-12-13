@@ -52,6 +52,24 @@ const TABLES = [
     )`
 ];
 
+const FEASIBILITY_TABLE = `CREATE TABLE IF NOT EXISTS design_spec_feasibility (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        spec_id INT NOT NULL,
+        spec_version INT NOT NULL,
+        item_key VARCHAR(48) NOT NULL,
+        state VARCHAR(16) NOT NULL DEFAULT 'confirmed',
+        note VARCHAR(500) DEFAULT NULL,
+        acted_by VARCHAR(255) DEFAULT NULL,
+        acted_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_item (spec_id, spec_version, item_key),
+        INDEX idx_spec (spec_id)
+    )`;
+
+const SPEC_COLUMNS = [
+    ['reference_front_url', 'VARCHAR(900) DEFAULT NULL'],
+    ['reference_back_url', 'VARCHAR(900) DEFAULT NULL']
+];
+
 const ORDER_ITEM_COLUMNS = [
     ['design_spec_id', 'INT DEFAULT NULL'],
     ['design_spec_version', 'INT DEFAULT NULL']
@@ -68,6 +86,28 @@ async function ensureSchema(connection) {
             report.failed.push({ target: name, error: err.message });
             console.error('design-specs: could not create ' + name + ': ' + err.message);
         }
+    }
+    try {
+        await connection.execute(FEASIBILITY_TABLE);
+        report.present.push('design_spec_feasibility');
+    } catch (err) {
+        report.failed.push({ target: 'design_spec_feasibility', error: err.message });
+        console.error('design-specs: could not create design_spec_feasibility: ' + err.message);
+    }
+    try {
+        const [specColumns] = await connection.execute('SHOW COLUMNS FROM `design_specs`');
+        const haveSpec = specColumns.map((row) => row.Field);
+        for (const [name, definition] of SPEC_COLUMNS) {
+            if (haveSpec.includes(name)) { report.present.push('design_specs.' + name); continue; }
+            try {
+                await connection.execute('ALTER TABLE `design_specs` ADD COLUMN `' + name + '` ' + definition);
+                report.applied.push('design_specs.' + name);
+            } catch (err) {
+                report.failed.push({ target: 'design_specs.' + name, error: err.message });
+            }
+        }
+    } catch (err) {
+        report.failed.push({ target: 'design_specs', error: err.message });
     }
     try {
         const [columns] = await connection.execute('SHOW COLUMNS FROM `order_items`');

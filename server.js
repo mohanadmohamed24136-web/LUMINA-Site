@@ -31,6 +31,8 @@ const analyticsRoutes = require('./backend/routes/analytics');
 const occasionRoutes = require('./backend/routes/occasions');
 // LUMINA for Business: bulk requests, one quotation, a sample gate, delivery in batches.
 const businessRoutes = require('./backend/routes/business');
+// A designer's own calendar and numbers, from the rows that exist.
+const designerCalendarRoutes = require('./backend/routes/designer-calendar');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -230,6 +232,7 @@ app.use('/api', supplierRoutes.router);
 app.use('/api', analyticsRoutes.router);
 app.use('/api', occasionRoutes.router);
 app.use('/api', businessRoutes.router);
+app.use('/api', designerCalendarRoutes.router);
 app.use('/api', apiRoutes);
 
 // An API path that no route matched answers in JSON for every method. Only GET
