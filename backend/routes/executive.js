@@ -27,20 +27,28 @@ function parseCost(row) {
     return { total: row.total, cost_total: null, state: row.state };
 }
 
-async function safe(connection, sql, params, fallback) {
+// A block that cannot be read is recorded, never silently turned into a zero: the screen
+// says which part of the picture is missing.
+async function safe(connection, sql, params, fallback, unread, label) {
     try {
         const [rows] = await connection.execute(sql, params || []);
         return rows;
     } catch (err) {
-        console.error('Executive read failed: ' + err.message);
+        console.error('Executive read failed (' + label + '): ' + err.message);
+        if (unread) unread.push({ block: label, reason: err.message });
         return fallback || [];
     }
+}
+
+function firstRow(rows, shape) {
+    return (rows && rows[0]) ? rows[0] : shape;
 }
 
 router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
     let connection;
     try {
         connection = await pool.getConnection();
+        const unread = [];
 
         const [orderTotals] = await connection.execute(
             `SELECT COUNT(*) AS total,
@@ -57,31 +65,34 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
              FROM orders`
         );
 
-        const [ledger] = await safe(connection,
-            "SELECT COUNT(*) AS rows_n, IFNULL(SUM(amount), 0) AS value FROM transactions WHERE transaction_type = 'order' AND IFNULL(payment_simulated, 0) = 0", [], []);
-        const [manual] = await safe(connection,
-            `SELECT COUNT(*) AS n, IFNULL(SUM(o.total_amount), 0) AS value FROM orders o WHERE ${REAL_ORDER} AND IFNULL(o.payment_manual, 0) = 1`, [], []);
-        const [deposits] = await safe(connection,
-            `SELECT COUNT(*) AS n, IFNULL(SUM(o.deposit_amount), 0) AS value FROM orders o WHERE ${REAL_ORDER} AND IFNULL(o.deposit_paid, 0) = 1`, [], []);
+        const ledgerRows = await safe(connection,
+            "SELECT COUNT(*) AS rows_n, IFNULL(SUM(amount), 0) AS value FROM transactions WHERE transaction_type = 'order' AND IFNULL(payment_simulated, 0) = 0", [], unread, 'ledger payments');
+        const manualRows = await safe(connection,
+            `SELECT COUNT(*) AS n, IFNULL(SUM(o.total_amount), 0) AS value FROM orders o WHERE ${REAL_ORDER} AND IFNULL(o.payment_manual, 0) = 1`, [], unread, 'manual payments');
+        const depositRows = await safe(connection,
+            `SELECT COUNT(*) AS n, IFNULL(SUM(o.deposit_amount), 0) AS value FROM orders o WHERE ${REAL_ORDER} AND IFNULL(o.deposit_paid, 0) = 1`, [], unread, 'deposits');
+        const ledger = firstRow(ledgerRows, { rows_n: 0, value: 0 });
+        const manual = firstRow(manualRows, { n: 0, value: 0 });
+        const deposits = firstRow(depositRows, { n: 0, value: 0 });
 
         const money = exec.moneyLines({
             booked: orderTotals[0].booked,
             orderCount: orderTotals[0].live,
             cancelledValue: orderTotals[0].cancelled_value,
-            collected: (Number(ledger[0].value) || 0) + (Number(manual[0].value) || 0),
-            ledgerRows: ledger[0].rows_n,
-            manualCount: manual[0].n,
-            depositCount: deposits[0].n,
-            depositValue: deposits[0].value
+            collected: (Number(ledger.value) || 0) + (Number(manual.value) || 0),
+            ledgerRows: ledger.rows_n,
+            manualCount: manual.n,
+            depositCount: deposits.n,
+            depositValue: deposits.value
         });
 
         // Margin against the estimate the order carried, the same rule the analytics view uses.
         const estimateRows = await safe(connection,
-            `SELECT e.total, e.cost_json, e.state FROM order_estimates e JOIN orders o ON o.id = e.order_id WHERE ${REAL_ORDER}`, []);
+            `SELECT e.total, e.cost_json, e.state FROM order_estimates e JOIN orders o ON o.id = e.order_id WHERE ${REAL_ORDER}`, [], unread, 'estimates');
         const margin = rules.marginAgainstEstimate(estimateRows.map(parseCost));
 
         const cancelRows = await safe(connection,
-            `SELECT c.reason FROM order_cancellations c JOIN orders o ON o.id = c.order_id WHERE ${REAL_ORDER}`, []);
+            `SELECT c.reason FROM order_cancellations c JOIN orders o ON o.id = c.order_id WHERE ${REAL_ORDER}`, [], unread, 'cancellation reasons');
         const cancellations = rules.cancellationSummary(
             Array.from({ length: Number(orderTotals[0].total) || 0 }, (_, i) => ({ status: i < (Number(orderTotals[0].cancelled) || 0) ? 'cancelled' : 'other' })),
             cancelRows
@@ -91,10 +102,10 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
         const caseRows = await safe(connection,
             `SELECT c.kind, c.status, c.cost_egp FROM fit_cases c
              JOIN order_items i ON i.id = c.order_item_id
-             JOIN orders o ON o.id = i.order_id WHERE ${REAL_ORDER}`, []);
+             JOIN orders o ON o.id = i.order_id WHERE ${REAL_ORDER}`, [], unread, 'fit cases');
         const substitutionRows = await safe(connection,
-            `SELECT s.price_delta FROM order_substitutions s JOIN orders o ON o.id = s.order_id WHERE ${REAL_ORDER}`, []);
-        const circularRows = await safe(connection, 'SELECT status FROM circular_requests', []);
+            `SELECT s.price_delta FROM order_substitutions s JOIN orders o ON o.id = s.order_id WHERE ${REAL_ORDER}`, [], unread, 'fabric changes');
+        const circularRows = await safe(connection, 'SELECT status FROM circular_requests', [], unread, 'circular requests');
         const modifications = exec.modificationLines({ cases: caseRows, substitutions: substitutionRows, circular: circularRows });
 
         // Designer performance: pieces, delivered, on time against the promise, revenue, ratings.
@@ -105,7 +116,7 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
                     IFNULL(SUM(i.price * IFNULL(i.quantity, 1)), 0) AS revenue
              FROM order_items i JOIN orders o ON o.id = i.order_id
              WHERE ${REAL_ORDER} AND i.designerEmail IS NOT NULL AND i.designerEmail <> ''
-             GROUP BY i.designerEmail`, []);
+             GROUP BY i.designerEmail`, [], unread, 'designer pieces');
         const designerDelivery = await safe(connection,
             `SELECT i.designerEmail AS email, d.delivered_at, o.created_at, p.lead_time_days
              FROM order_items i
@@ -113,10 +124,10 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
              JOIN (SELECT order_item_id, MIN(created_at) AS delivered_at FROM order_stage_events WHERE to_stage = 'delivery' GROUP BY order_item_id) d
                   ON d.order_item_id = i.id
              LEFT JOIN products p ON p.id = i.product_id
-             WHERE ${REAL_ORDER} AND i.designerEmail IS NOT NULL AND i.designerEmail <> ''`, []);
+             WHERE ${REAL_ORDER} AND i.designerEmail IS NOT NULL AND i.designerEmail <> ''`, [], unread, 'designer delivery');
         const ratings = await safe(connection,
             `SELECT p.designerEmail AS email, f.rating FROM feedbacks f JOIN products p ON p.id = f.product_id
-             WHERE f.rating IS NOT NULL AND p.designerEmail IS NOT NULL`, []);
+             WHERE f.rating IS NOT NULL AND p.designerEmail IS NOT NULL`, [], unread, 'designer ratings');
 
         const deliveryByDesigner = {};
         for (const row of designerDelivery) {
@@ -162,12 +173,12 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
                         JOIN products pr ON pr.id = i.product_id GROUP BY i.order_id) l
                     ON l.order_id = a.order_id
              GROUP BY p.id, p.business_name, p.verification_state
-             ORDER BY pieces DESC`, []);
+             ORDER BY pieces DESC`, [], unread, 'workshop history');
         const defectRows = await safe(connection,
             `SELECT a.partner_id, COUNT(*) AS n FROM fit_cases c
              JOIN order_items i ON i.id = c.order_item_id
              JOIN order_workshop_assignments a ON a.order_id = i.order_id
-             WHERE c.kind IN ('defect','repair') GROUP BY a.partner_id`, []);
+             WHERE c.kind IN ('defect','repair') GROUP BY a.partner_id`, [], unread, 'workshop defects');
         const defectsByPartnerName = {};
         for (const row of defectRows) defectsByPartnerName[row.partner_id] = Number(row.n);
 
@@ -194,6 +205,7 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
             modifications: modifications,
             designers: designers,
             workshops: workshops,
+            unread: unread,
             cannot: exec.cannotCompute({
                 customers: Number(orderTotals[0].customers) || 0,
                 orders: Number(orderTotals[0].live) || 0
@@ -206,7 +218,7 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
         });
     } catch (err) {
         console.error('Executive dashboard error:', err.message);
-        res.status(500).json({ error: 'Could not build the executive figures', detail: err.message });
+        res.status(500).json({ error: 'Could not build the executive figures' });
     } finally {
         if (connection) connection.release();
     }

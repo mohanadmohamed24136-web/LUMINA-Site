@@ -2208,6 +2208,18 @@
             var mods = data.modifications || {};
             var html = '';
 
+            // A block that could not be read is said out loud, at the top, before any figure
+            // that might be missing its share of the picture.
+            if ((data.unread || []).length) {
+                html += '<div class="adm-card"><div class="adm-card-body">' +
+                    '<div class="adm-cell-main">These parts of the picture could not be read</div>' +
+                    data.unread.map(function (item) {
+                        return '<div class="adm-cell-sub">' + esc(item.block) + ': ' + esc(item.reason) + '</div>';
+                    }).join('') +
+                    '<div class="adm-hint">The figures below are what could be read. Nothing was filled in to cover the gap.</div>' +
+                    '</div></div>';
+            }
+
             html += '<div class="adm-card"><div class="adm-card-head"><div><div class="adm-section-title">Money</div>' +
                 '<div class="adm-hint">Booked is what was ordered; collected is what has a payment recorded against it. They are different numbers, and neither is profit.</div></div></div><div class="adm-card-body">';
             html += execMoneyRow('Booked', money(moneyData.booked && moneyData.booked.value), moneyData.booked && moneyData.booked.note);
