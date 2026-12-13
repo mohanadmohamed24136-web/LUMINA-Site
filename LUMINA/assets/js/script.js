@@ -3516,6 +3516,12 @@ async function renderOrdersInDashboard() {
                         ${currentLang === 'ar' ? 'كيف يتكوّن السعر' : 'How this price is made'}
                     </button>
                     <div id="breakdown-${order.id}" class="hidden mt-3 space-y-1"></div>
+                    ${order.items.map(item => `
+                    <button type="button" class="block text-[9px] font-black uppercase tracking-[0.2em] text-primary-cyan" data-quotation="${item.id}">
+                        ${currentLang === 'ar' ? 'عرض السعر' : 'The quotation'} · ${escapeHtml(item.product_name)}
+                    </button>
+                    <div id="quote-cust-${item.id}" class="hidden mt-2 space-y-1"></div>
+                    `).join('')}
                     <button type="button" class="block text-[9px] font-black uppercase tracking-[0.2em] text-primary-gold" data-record="${order.id}">
                         ${currentLang === 'ar' ? 'سجل هذا الطلب' : 'The record of this order'}
                     </button>
@@ -3840,8 +3846,10 @@ async function renderDesignerOrders() {
                                 </div>
                                 <span class="text-[11px] font-black text-primary-cyan">${formatPrice((parseFloat(item.price) * (item.quantity || 1)).toFixed(2))}</span>
                             </div>
+                            <div id="quote-host-${item.id}" class="hidden"></div>
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <span class="px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest ${stageTone}">${escapeHtml(stageText)}</span>
+                                <button onclick="openQuoteForm(${item.id})" class="px-4 py-2 rounded-xl bg-white/10 text-white border border-white/15 text-[9px] font-black uppercase tracking-widest hover:border-primary-gold transition-all">Quotation</button>
                                 ${item.measurement_profile_id ? `<button onclick="openCutSheet(${item.id})" class="px-4 py-2 rounded-xl bg-white/10 text-white border border-white/15 text-[9px] font-black uppercase tracking-widest hover:border-primary-cyan transition-all">Cut sheet</button>` : ''}
                                 ${next && order.status !== 'cancelled' ? `<button onclick="advanceItemStage(${item.id}, '${next}', this)" class="px-4 py-2 rounded-xl bg-white text-black text-[9px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all">Mark ${escapeHtml(stageLabel(next).toLowerCase())}</button>` : ''}
                             </div>
@@ -4185,3 +4193,165 @@ async function submitVerificationApplication() {
         if (result) { result.className = 'text-[10px] font-bold text-red-400'; result.textContent = err.message || 'Could not send the application'; }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Module 5's quotation promise, on screen.
+//
+// The designer writes what the piece costs, how long it takes and what that covers.
+// The customer accepts the revision they were shown, or asks a question. A change
+// after an acceptance opens the next numbered revision, which needs its own
+// acceptance; the order keeps the one that was actually agreed.
+// ---------------------------------------------------------------------------
+
+function quotationStateTone(state) {
+    if (state === 'accepted') return 'text-green-400';
+    if (state === 'question') return 'text-primary-gold';
+    if (state === 'expired') return 'text-red-400';
+    if (state === 'superseded') return 'text-gray-600';
+    return 'text-primary-cyan';
+}
+
+function quotationLine(rev) {
+    const bits = [formatPrice(rev.price)];
+    if (rev.lead_time_days) bits.push(rev.lead_time_days + (currentLang === 'ar' ? ' يوم' : ' days'));
+    if (rev.expires_at) bits.push((currentLang === 'ar' ? 'ينتهي ' : 'expires ') + new Date(rev.expires_at).toLocaleDateString());
+    return bits.join(' · ');
+}
+
+// The designer's form. One block per piece, opened in place.
+async function openQuoteForm(itemId) {
+    const host = document.getElementById('quote-host-' + itemId);
+    if (!host) return;
+    if (!host.classList.contains('hidden')) { host.classList.add('hidden'); return; }
+    host.classList.remove('hidden');
+    host.innerHTML = '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">Reading the quotation...</p>';
+    let data = {};
+    try {
+        const res = await fetch(`${API_BASE}/order-items/${itemId}/quotation`, { credentials: 'include' });
+        data = await res.json().catch(function () { return {}; });
+    } catch (err) { data = {}; }
+    const current = data.current;
+    const carries = data.carries;
+    const history = (data.revisions || []).map(function (rev) {
+        return '<p class="text-[8px] font-bold uppercase tracking-widest ' + quotationStateTone(rev.state) + '">' +
+            (currentLang === 'ar' ? 'نسخة ' : 'Revision ') + rev.revision + ' · ' + escapeHtml(quotationLine(rev)) + ' · ' + escapeHtml(rev.label) + '</p>';
+    }).join('');
+    host.innerHTML =
+        '<div class="space-y-2 p-3 rounded-xl bg-black/20 border border-white/10">' +
+        (history ? '<div class="space-y-1">' + history + '</div>' : '<p class="text-[9px] font-bold text-gray-500">No quotation on this piece yet.</p>') +
+        (carries ? '<p class="text-[9px] font-black uppercase tracking-widest text-green-400">The order carries revision ' + carries + '</p>' : '') +
+        '<div class="grid grid-cols-2 gap-2 pt-1">' +
+        '<input id="q-price-' + itemId + '" type="number" min="1" step="1" placeholder="Price" class="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white">' +
+        '<input id="q-lead-' + itemId + '" type="number" min="1" max="365" step="1" placeholder="Days" class="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white">' +
+        '</div>' +
+        '<input id="q-includes-' + itemId + '" type="text" placeholder="What the price includes" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white">' +
+        '<input id="q-expiry-' + itemId + '" type="date" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white">' +
+        '<button type="button" onclick="sendQuotation(' + itemId + ', this)" class="w-full bg-primary-gold text-black py-2 rounded-xl text-[9px] font-black uppercase tracking-widest">' +
+        ((current && current.state === 'accepted') ? 'Send a new revision' : 'Send the quotation') + '</button>' +
+        '<p id="q-result-' + itemId + '" class="text-[9px] font-bold text-gray-500"></p>' +
+        '</div>';
+    const priceEl = document.getElementById('q-price-' + itemId);
+    const leadEl = document.getElementById('q-lead-' + itemId);
+    const incEl = document.getElementById('q-includes-' + itemId);
+    if (current) {
+        if (priceEl) priceEl.value = current.price;
+        if (leadEl) leadEl.value = current.lead_time_days || '';
+        if (incEl) incEl.value = current.includes || '';
+    }
+}
+
+async function sendQuotation(itemId, btn) {
+    const out = document.getElementById('q-result-' + itemId);
+    const payload = {
+        price: (document.getElementById('q-price-' + itemId) || {}).value,
+        lead_time_days: (document.getElementById('q-lead-' + itemId) || {}).value,
+        includes: (document.getElementById('q-includes-' + itemId) || {}).value,
+        expires_at: (document.getElementById('q-expiry-' + itemId) || {}).value || null
+    };
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetch(`${API_BASE}/order-items/${itemId}/quotation`, {
+            method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || 'Could not send the quotation');
+        if (out) { out.className = 'text-[9px] font-bold text-green-400'; out.textContent = 'Revision ' + data.revision + ' sent.'; }
+        await openQuoteForm(itemId);
+        await openQuoteForm(itemId);
+    } catch (err) {
+        if (out) { out.className = 'text-[9px] font-bold text-red-400'; out.textContent = err.message || 'Could not send the quotation'; }
+        if (btn) btn.disabled = false;
+    }
+}
+
+// The customer's view of the same thread, with the two things they can do.
+async function openCustomerQuotation(itemId) {
+    const host = document.getElementById('quote-cust-' + itemId);
+    if (!host) return;
+    if (!host.classList.contains('hidden')) { host.classList.add('hidden'); return; }
+    host.classList.remove('hidden');
+    host.innerHTML = '<p class="text-[9px] font-bold text-gray-500">Reading the quotation...</p>';
+    let data = {};
+    try {
+        const res = await fetch(`${API_BASE}/order-items/${itemId}/quotation`, { credentials: 'include' });
+        data = await res.json().catch(function () { return {}; });
+    } catch (err) { data = {}; }
+    const current = data.current;
+    const carries = data.carries;
+    if (!current) {
+        host.innerHTML = '<p class="text-[9px] font-bold text-gray-500">The designer has not sent a quotation for this piece yet.</p>';
+        return;
+    }
+    const history = (data.revisions || []).map(function (rev) {
+        return '<p class="text-[8px] font-bold uppercase tracking-widest ' + quotationStateTone(rev.state) + '">' +
+            'Revision ' + rev.revision + ' · ' + escapeHtml(quotationLine(rev)) + ' · ' + escapeHtml(rev.label) + '</p>';
+    }).join('');
+    host.innerHTML =
+        '<div class="space-y-1">' + history + '</div>' +
+        '<p class="text-[10px] font-bold text-white pt-1">Revision ' + current.revision + ': ' + escapeHtml(quotationLine(current)) + '</p>' +
+        (current.includes ? '<p class="text-[10px] font-bold text-gray-400">' + escapeHtml(current.includes) + '</p>' : '') +
+        (carries ? '<p class="text-[9px] font-black uppercase tracking-widest text-green-400">You accepted revision ' + carries + '</p>' : '') +
+        (current.can_accept ? '<div class="flex flex-wrap gap-2 pt-2">' +
+            '<button type="button" onclick="acceptQuotation(' + current.id + ', ' + itemId + ')" class="px-4 py-2 rounded-xl bg-primary-cyan text-black text-[9px] font-black uppercase tracking-widest">Accept revision ' + current.revision + '</button>' +
+            '<button type="button" onclick="askQuotationQuestion(' + current.id + ', ' + itemId + ')" class="px-4 py-2 rounded-xl bg-white/10 text-white text-[9px] font-black uppercase tracking-widest">Ask a question</button>' +
+            '</div>' : '') +
+        '<p id="q-cust-result-' + itemId + '" class="text-[9px] font-bold text-gray-500"></p>';
+}
+
+async function acceptQuotation(revisionId, itemId) {
+    const out = document.getElementById('q-cust-result-' + itemId);
+    try {
+        const res = await fetch(`${API_BASE}/quotation-revisions/${revisionId}/accept`, { method: 'POST', credentials: 'include' });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || 'Could not accept the quotation');
+        if (out) { out.className = 'text-[9px] font-bold text-green-400'; out.textContent = 'Accepted. The order now carries this revision.'; }
+        await openCustomerQuotation(itemId);
+        await openCustomerQuotation(itemId);
+    } catch (err) {
+        if (out) { out.className = 'text-[9px] font-bold text-red-400'; out.textContent = err.message || 'Could not accept the quotation'; }
+    }
+}
+
+async function askQuotationQuestion(revisionId, itemId) {
+    const question = window.prompt('What would you like to ask about this quotation?', '');
+    if (!question || question.trim().length < 5) return;
+    const out = document.getElementById('q-cust-result-' + itemId);
+    try {
+        const res = await fetch(`${API_BASE}/quotation-revisions/${revisionId}/question`, {
+            method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: question.trim() })
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || 'Could not send the question');
+        if (out) { out.className = 'text-[9px] font-bold text-primary-gold'; out.textContent = 'Sent. The designer sees your question.'; }
+        await openCustomerQuotation(itemId);
+        await openCustomerQuotation(itemId);
+    } catch (err) {
+        if (out) { out.className = 'text-[9px] font-bold text-red-400'; out.textContent = err.message || 'Could not send the question'; }
+    }
+}
+
+// The two buttons above are wired through one delegated handler.
+document.addEventListener('click', function (event) {
+    const q = event.target && event.target.closest ? event.target.closest('[data-quotation]') : null;
+    if (q) { openCustomerQuotation(q.getAttribute('data-quotation')); }
+});
