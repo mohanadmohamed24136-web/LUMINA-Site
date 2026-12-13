@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const pool = require('../config/db'); // Import the MySQL connection pool
+const testOrders = require('../lib/test-orders');
 const multer = require('multer');
 const { CloudinaryStorage } = require('multer-storage-cloudinary');
 const cloudinary = require('cloudinary').v2;
@@ -2414,9 +2415,18 @@ router.delete('/products/:id', requireAuth, async (req, res) => {
             return res.status(403).json({ error: 'Unauthorized: You can only delete your own architectural assets.' });
         }
 
+        // A specification belongs to its listing. Deleting the listing without it is
+        // how an orphan row appears, so it goes in the same breath.
+        let specsRemoved = 0;
+        try {
+            const [specs] = await connection.execute('DELETE FROM design_specs WHERE product_id = ?', [id]);
+            specsRemoved = specs.affectedRows;
+        } catch (specErr) {
+            console.error('Could not remove the specification for product ' + id + ': ' + specErr.message);
+        }
         await connection.execute('DELETE FROM products WHERE id = ?', [id]);
         console.log(`Product ${id} purged from grid by ${req.user.email}`);
-        res.json({ success: true, message: 'Asset purged successfully' });
+        res.json({ success: true, message: 'Asset purged successfully', specifications_removed: specsRemoved });
     } catch (err) {
         console.error('Delete Product Error:', err);
         res.status(500).json({ error: err.message });
@@ -2672,6 +2682,27 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
         );
 
         const internalOrderId = orderResult.insertId;
+
+        // An order placed by one of our own accounts is ours from the moment it exists,
+        // not from the next time somebody runs the marking pass. The same rule decides,
+        // so the pass and this cannot disagree; the pass stays as the backstop for rows
+        // that predate the column or were written another way.
+        try {
+            const [fresh] = await connection.execute(
+                'SELECT id, user_email, payment_method, status, created_at FROM orders WHERE id = ?',
+                [internalOrderId]
+            );
+            const reason = testOrders.testReason(fresh[0]);
+            if (reason) {
+                await connection.execute(
+                    'UPDATE orders SET is_test_order = 1, test_order_reason = ?, test_marked_by = ?, test_marked_at = NOW() WHERE id = ?',
+                    [reason, 'automatic at checkout', internalOrderId]
+                );
+            }
+        } catch (markErr) {
+            // A missing column on an old database must not cost the customer an order.
+            console.error('Auto-mark test order failed for ' + internalOrderId + ': ' + markErr.message);
+        }
 
         // The optional note the customer left at checkout belongs to the order, not to
         // one payment path: it used to be written only on the unpaid Stripe branch,
