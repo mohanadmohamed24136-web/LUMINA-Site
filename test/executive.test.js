@@ -74,3 +74,16 @@ test('a ledger row that names its order is counted; one that does not is shown a
     assert.equal(untied.ledger.value, 14650);
     assert.match(untied.ledger.note, /before the ledger carried an order id/);
 });
+
+test('a store whose orders are all cancelled is not described as never having had one', () => {
+    const money = exec.moneyLines({ booked: 0, collected: 0, orderCount: 0, allOrderCount: 37 });
+    assert.match(money.booked.note, /37 orders on record are cancelled or test/);
+    assert.equal(/No order has been placed yet/.test(money.booked.note), false);
+    assert.match(money.gap.note, /every order on record is cancelled or a test order/);
+});
+
+test('with no order rows at all the wording stays the empty-store one', () => {
+    const money = exec.moneyLines({ booked: 0, collected: 0, orderCount: 0, allOrderCount: 0 });
+    assert.match(money.booked.note, /nothing exists/);
+    assert.match(money.gap.note, /No order exists/);
+});

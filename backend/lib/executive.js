@@ -22,13 +22,20 @@ function moneyLines(input) {
     const collected = round2(data.collected);
     const cancelledValue = round2(data.cancelledValue);
     const orders = Number(data.orderCount) || 0;
+    // Every order row, including the cancelled and test ones. Without it, a store whose
+    // orders are all cancelled would be described as never having had an order at all.
+    const allOrders = Number(data.allOrderCount) || 0;
     const deposits = { count: Number(data.depositCount) || 0, value: round2(data.depositValue) };
     const gap = round2(booked - collected);
     return {
         booked: {
             value: booked,
             orders: orders,
-            note: orders ? 'Every order that is not cancelled and not a test order.' : 'No order has been placed yet, so booked value is zero because nothing exists, not because nothing sold.'
+            note: orders
+                ? 'Every order that is not cancelled and not a test order.'
+                : (allOrders
+                    ? 'Nothing counts as booked: all ' + allOrders + ' orders on record are cancelled or test orders.'
+                    : 'No order has been placed yet, so booked value is zero because nothing exists, not because nothing sold.')
         },
         collected: {
             value: collected,
@@ -49,7 +56,9 @@ function moneyLines(input) {
         gap: {
             value: gap,
             note: orders === 0
-                ? 'No order exists, so there is nothing booked and nothing to be behind on.'
+                ? (allOrders
+                    ? 'Nothing is booked: every order on record is cancelled or a test order, so there is nothing to be behind on.'
+                    : 'No order exists, so there is nothing booked and nothing to be behind on.')
                 : (gap === 0
                     ? 'Booked and collected agree to the piaster.'
                     : 'Booked value with no payment recorded against it. Not a debt and not a refund: it is the part of the book nobody has marked paid.')

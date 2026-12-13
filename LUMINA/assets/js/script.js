@@ -2501,6 +2501,15 @@ function updateCartBadge() {
     }
 }
 
+// A piece with no photo must not draw a broken image frame: the frame stays, the
+// picture becomes the LUMINA mark, and nothing pretends a photo exists.
+const CART_PLACEHOLDER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%2314110E'/%3E%3Ctext x='32' y='42' font-family='Helvetica' font-size='26' font-weight='bold' text-anchor='middle' fill='%23C9B79C'%3EL%3C/text%3E%3C/svg%3E";
+function cartItemImage(item) {
+    const raw = item && item.img ? String(item.img) : '';
+    if (!raw) return CART_PLACEHOLDER;
+    return raw.startsWith('http') ? raw : API_BASE.replace('/api', '') + raw;
+}
+
 async function addToCart(id, name, price, img, architect, quantity = 1, size = null, color = null, measurementProfileId = null) {
     if (!currentUser) {
         showToast(currentLang === 'ar' ? 'يجب أن تكون مسجلاً أولاً للقيام بهذا الإجراء' : 'You must be registered first for this action', 'error');
@@ -2592,13 +2601,13 @@ async function updateCartUI() {
         itemsList.innerHTML = cart.map(item => `
             <div class="glass p-4 md:p-6 rounded-[2rem] border-white/5 flex gap-4 md:gap-6 animate-fade-in">
                 <div class="w-20 h-20 md:w-32 md:h-32 rounded-2xl overflow-hidden shrink-0">
-                    <img src="${(item.img || '').startsWith('http') ? item.img : API_BASE.replace('/api', '') + (item.img || '')}" class="w-full h-full object-cover">
+                    <img src="${cartItemImage(item)}" class="w-full h-full object-cover">
                 </div>
                 <div class="flex-1 min-w-0 flex flex-col justify-between py-1">
                     <div class="flex justify-between items-start gap-2">
                         <div>
                             <h4 class="text-xs md:text-lg font-black text-white uppercase tracking-tighter truncate">${item.name}</h4>
-                            <p class="text-[8px] md:text-[10px] font-black text-primary-cyan uppercase tracking-widest">${item.architect}</p>
+                            ${item.architect ? `<p class="text-[8px] md:text-[10px] font-black text-primary-cyan uppercase tracking-widest">${escapeHtml(item.architect)}</p>` : ''}
                         </div>
                         <button onclick="removeFromCart('${item.product_id}', '${item.selected_size || ''}', '${item.selected_color || ''}')" class="text-gray-500 hover:text-red-500 transition-colors">
                             <i data-lucide="trash-2" class="w-4 h-4 md:w-5 md:h-5"></i>
@@ -2714,7 +2723,7 @@ function renderCheckoutItems() {
     container.innerHTML = currentCart.map(item => `
         <div class="flex items-center gap-4 p-4 bg-white/5 rounded-xl border border-white/10">
             <div class="w-16 h-16 rounded-lg overflow-hidden shrink-0">
-                <img src="${(item.img || '').startsWith('http') ? item.img : API_BASE.replace('/api', '') + (item.img || '')}" class="w-full h-full object-cover">
+                <img src="${cartItemImage(item)}" class="w-full h-full object-cover">
             </div>
             <div class="flex-1 min-w-0">
                 <h4 class="text-sm font-black text-white truncate uppercase tracking-tighter">${item.name}</h4>

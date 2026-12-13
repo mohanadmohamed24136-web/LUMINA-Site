@@ -116,6 +116,7 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
         const money = exec.moneyLines({
             booked: orderTotals[0].booked,
             orderCount: orderTotals[0].live,
+            allOrderCount: orderTotals[0].total,
             cancelledValue: orderTotals[0].cancelled_value,
             collected: (Number(manual.value) || 0) + (Number(ledger.tied_value) || 0),
             ledgerRows: ledger.untied_rows,

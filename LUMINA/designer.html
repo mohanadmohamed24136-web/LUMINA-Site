@@ -154,10 +154,41 @@
                 '</a>';
             }
 
+            // No id in the link: this is the way in, so it lists who is here rather than
+            // telling the visitor they picked wrong. Only designers with a published piece
+            // are shown, because the rest have nothing to open yet.
             if (!/^\d+$/.test(designerId || '')) {
-                say('No designer chosen');
-                emptyEl.hidden = false;
-                emptyEl.textContent = 'Open a designer from the store to see their pieces.';
+                say('Designers on LUMINA');
+                bioEl.hidden = false;
+                bioEl.textContent = 'Everyone who has published a piece here, and how much of their work is on the store.';
+                fetch(API_BASE + '/designers')
+                    .then(function (r) { if (!r.ok) throw new Error('Designer list unavailable'); return r.json(); })
+                    .then(function (rows) {
+                        const list = (Array.isArray(rows) ? rows : []).filter(function (d) { return Number(d.asset_count) > 0; });
+                        countEl.textContent = list.length + (list.length === 1 ? ' designer' : ' designers');
+                        if (!list.length) {
+                            emptyEl.hidden = false;
+                            emptyEl.textContent = 'No designer has published a piece yet.';
+                            return;
+                        }
+                        piecesEl.innerHTML = list.map(function (d) {
+                            const photo = d.photo ? String(d.photo) : '';
+                            const pieces = Number(d.asset_count) || 0;
+                            return '<a href="designer.html?id=' + encodeURIComponent(d.id) + '" class="group block glass rounded-[2rem] overflow-hidden border border-white/5 hover:border-primary-gold/30 transition-all">' +
+                                '<div class="aspect-square bg-white/5 overflow-hidden">' +
+                                    (photo ? '<img src="' + escapeHtml(photo) + '" alt="' + escapeHtml(d.username || '') + '" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700">' : '') +
+                                '</div>' +
+                                '<div class="p-6">' +
+                                    '<h3 class="text-sm font-black uppercase tracking-widest text-white">' + escapeHtml(d.username || '') + '</h3>' +
+                                    '<p class="text-[9px] font-black uppercase tracking-[0.3em] text-gray-500 mt-3">' + pieces + (pieces === 1 ? ' piece' : ' pieces') + '</p>' +
+                                '</div>' +
+                            '</a>';
+                        }).join('');
+                    })
+                    .catch(function () {
+                        emptyEl.hidden = false;
+                        emptyEl.textContent = 'The designer list could not be read just now.';
+                    });
                 return;
             }
 
