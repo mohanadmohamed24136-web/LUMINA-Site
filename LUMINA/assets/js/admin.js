@@ -12,7 +12,7 @@
         ? 'http://localhost:3000/api'
         : window.location.origin + '/api';
 
-    var VIEWS = ['overview', 'orders', 'products', 'measurements', 'materials', 'production', 'moderation', 'gallery', 'designers', 'customers', 'conversations', 'feedback', 'money'];
+    var VIEWS = ['overview', 'orders', 'products', 'measurements', 'materials', 'suppliers', 'production', 'moderation', 'gallery', 'designers', 'customers', 'conversations', 'feedback', 'money'];
     // The sidebar calls the last screen "Revenue", so that is the name people put
     // in the URL. The view is keyed "money" internally: accept either name, and
     // keep the address bar on the one people expect.
@@ -1869,6 +1869,7 @@
         conversations: renderConversations,
         feedback: renderFeedback,
         materials: renderMaterials,
+        suppliers: renderSuppliers,
         production: renderProduction,
         money: renderMoney
     };
@@ -1876,7 +1877,7 @@
     var TITLES = {
         overview: 'Overview', orders: 'Orders', products: 'Products', moderation: 'Moderation', gallery: 'Gallery',
         designers: 'Designers', customers: 'Customers', feedback: 'Feedback', money: 'Revenue',
-        materials: 'Materials', conversations: 'Conversations', production: 'Production' };
+        materials: 'Materials', conversations: 'Conversations', production: 'Production', suppliers: 'Suppliers' };
 
     // Designer verification: read the application, set the state, leave a reason the
     // designer can read. A badge and a review trail, never a gate.
@@ -1940,6 +1941,112 @@
                 });
             })
             .catch(function (err) { toast(err.message || 'Could not read the applications', 'err'); });
+    }
+
+    // Suppliers: one row per firm, with what the library owes it and the last price
+    // it gave. Adding a supplier or a price is a small dialog; nothing here is
+    // computed from anything but the rows.
+    function renderSuppliers() {
+        var host = $('#suppliers-body');
+        if (!host) return;
+        host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">Reading the suppliers…</div></div>';
+        request('/admin/suppliers').then(function (data) {
+            var suppliers = (data && data.suppliers) || [];
+            var html = '<div class="adm-card">';
+            html += '<div class="adm-card-head"><div><div class="adm-section-title">Suppliers on record</div>' +
+                '<div class="adm-hint">Seeded from the names already in the fabric library. Contact, catalogue and terms are added as they are learned.</div></div>' +
+                '<button class="adm-btn adm-btn--primary" data-supplier-new="1">Add a supplier</button></div>';
+            html += table('<th>Supplier</th><th>Contact</th><th>Catalogue</th><th>Reliability</th><th class="adm-num">Materials</th><th class="adm-num">Prices</th><th>Last price</th><th class="adm-num">Actions</th>',
+                suppliers.map(function (s) {
+                    var last = s.latest_price
+                        ? money(s.latest_price.amount) + ' ' + esc(s.latest_price.unit || '') + (s.latest_price.seen_on ? ' · ' + esc(String(s.latest_price.seen_on).slice(0, 10)) : '')
+                        : '<span class="adm-hint">none recorded</span>';
+                    return '<tr>' +
+                        '<td><div class="adm-cell-main">' + esc(s.name) + '</div>' + (s.notes ? '<div class="adm-cell-sub">' + esc(String(s.notes).slice(0, 90)) + '</div>' : '') + '</td>' +
+                        '<td>' + esc(s.phone || s.email || s.contact_name || 'not recorded') + '</td>' +
+                        '<td>' + (s.catalogue_url ? '<a href="' + esc(s.catalogue_url) + '" target="_blank" rel="noopener">open</a>' : '<span class="adm-hint">none</span>') + '</td>' +
+                        '<td>' + pill(s.reliability === 'reliable' ? 'confirmed' : (s.reliability === 'avoid' ? 'cancelled' : 'pending'), s.reliability_label) + '</td>' +
+                        '<td class="adm-num">' + Number(s.materials || 0) + '</td>' +
+                        '<td class="adm-num">' + Number(s.prices || 0) + '</td>' +
+                        '<td>' + last + '</td>' +
+                        '<td class="adm-num"><div class="adm-actions">' +
+                        '<button class="adm-btn adm-btn--sm" data-supplier-edit="' + s.id + '">Edit</button>' +
+                        '<button class="adm-btn adm-btn--sm" data-supplier-price="' + s.id + '">Add price</button>' +
+                        '</div></td></tr>';
+                }).join(''),
+                emptyState('No suppliers yet', 'A supplier is added by hand, or arrives with the fabric library.'));
+            html += '</div>';
+            host.innerHTML = html;
+        }).catch(function (err) {
+            host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">' + esc(err.message || 'The suppliers could not be read') + '</div></div>';
+        });
+    }
+
+    function openSupplierDialog(supplier) {
+        var s = supplier || {};
+        modal.show({
+            title: s.id ? 'Edit supplier' : 'Add a supplier',
+            body: '<div class="adm-field"><label class="adm-label" for="sup-name">Name</label><input class="adm-input" id="sup-name" value="' + esc(s.name || '') + '"></div>' +
+                '<div class="adm-field"><label class="adm-label" for="sup-contact">Contact name</label><input class="adm-input" id="sup-contact" value="' + esc(s.contact_name || '') + '"></div>' +
+                '<div class="adm-field"><label class="adm-label" for="sup-phone">Phone</label><input class="adm-input" id="sup-phone" value="' + esc(s.phone || '') + '"></div>' +
+                '<div class="adm-field"><label class="adm-label" for="sup-email">Email</label><input class="adm-input" id="sup-email" value="' + esc(s.email || '') + '"></div>' +
+                '<div class="adm-field"><label class="adm-label" for="sup-url">Catalogue link</label><input class="adm-input" id="sup-url" placeholder="https://" value="' + esc(s.catalogue_url || '') + '"></div>' +
+                '<div class="adm-field"><label class="adm-label" for="sup-reliability">Reliability</label><select class="adm-input" id="sup-reliability">' +
+                ['untested', 'reliable', 'watch', 'avoid'].map(function (v) { return '<option value="' + v + '"' + (s.reliability === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') +
+                '</select></div>' +
+                '<div class="adm-field"><label class="adm-label" for="sup-reliability-note">What happened</label><textarea class="adm-input" id="sup-reliability-note" rows="2">' + esc(s.reliability_note || '') + '</textarea></div>',
+            actions: [
+                { label: 'Cancel', onClick: function () { modal.close(); } },
+                {
+                    label: 'Save', kind: 'primary',
+                    onClick: function (btn) {
+                        var body = {
+                            name: (document.getElementById('sup-name') || {}).value,
+                            contact_name: (document.getElementById('sup-contact') || {}).value,
+                            phone: (document.getElementById('sup-phone') || {}).value,
+                            email: (document.getElementById('sup-email') || {}).value,
+                            catalogue_url: (document.getElementById('sup-url') || {}).value,
+                            reliability: (document.getElementById('sup-reliability') || {}).value,
+                            reliability_note: (document.getElementById('sup-reliability-note') || {}).value
+                        };
+                        btn.disabled = true;
+                        request(s.id ? '/admin/suppliers/' + s.id : '/admin/suppliers', { method: s.id ? 'PUT' : 'POST', body: body })
+                            .then(function () { modal.close(); toast('Supplier saved'); renderSuppliers(); })
+                            .catch(function (err) { btn.disabled = false; toast(err.message || 'That did not work', 'err'); });
+                    }
+                }
+            ]
+        });
+    }
+
+    function openSupplierPriceDialog(supplierId) {
+        modal.show({
+            title: 'Record a price',
+            body: '<div class="adm-field"><label class="adm-label" for="price-material">Material</label><input class="adm-input" id="price-material" placeholder="Fabric name"></div>' +
+                '<div class="adm-field"><label class="adm-label" for="price-amount">Amount</label><input class="adm-input" id="price-amount" type="number" step="0.01"></div>' +
+                '<div class="adm-field"><label class="adm-label" for="price-unit">Unit</label><select class="adm-input" id="price-unit"><option value="per_metre">per metre</option><option value="per_kg">per kg</option><option value="per_piece">per piece</option></select></div>' +
+                '<div class="adm-field"><label class="adm-label" for="price-seen">Seen on</label><input class="adm-input" id="price-seen" type="date"></div>' +
+                '<div class="adm-field"><label class="adm-label" for="price-source">Where from</label><input class="adm-input" id="price-source" placeholder="A page, a call, a quote"></div>',
+            actions: [
+                { label: 'Cancel', onClick: function () { modal.close(); } },
+                {
+                    label: 'Save price', kind: 'primary',
+                    onClick: function (btn) {
+                        var body = {
+                            material_name: (document.getElementById('price-material') || {}).value,
+                            price_amount: (document.getElementById('price-amount') || {}).value,
+                            price_unit: (document.getElementById('price-unit') || {}).value,
+                            seen_on: (document.getElementById('price-seen') || {}).value,
+                            source: (document.getElementById('price-source') || {}).value
+                        };
+                        btn.disabled = true;
+                        request('/admin/suppliers/' + supplierId + '/prices', { method: 'POST', body: body })
+                            .then(function () { modal.close(); toast('Price recorded'); renderSuppliers(); })
+                            .catch(function (err) { btn.disabled = false; toast(err.message || 'That did not work', 'err'); });
+                    }
+                }
+            ]
+        });
     }
 
     // The production network: every workshop we have a record of, with the state
@@ -2188,6 +2295,12 @@
                 render(view);
                 return;
             }
+            if (target.hasAttribute('data-supplier-new')) { openSupplierDialog(null); return; }
+            if (target.hasAttribute('data-supplier-edit')) {
+                request('/admin/suppliers/' + target.getAttribute('data-supplier-edit')).then(function (data) { openSupplierDialog(data.supplier); }).catch(function (err) { toast(err.message || 'Could not read the supplier', 'err'); });
+                return;
+            }
+            if (target.hasAttribute('data-supplier-price')) { openSupplierPriceDialog(target.getAttribute('data-supplier-price')); return; }
             if (target.hasAttribute('data-verify-designer')) { openVerificationDialog(target.getAttribute('data-verify-designer')); return; }
             if (target.hasAttribute('data-assign-order')) { runAssignment(target.getAttribute('data-assign-order')); return; }
             if (target.hasAttribute('data-partner-state')) { openPartnerStateDialog(target.getAttribute('data-partner-state')); return; }
