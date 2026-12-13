@@ -32,10 +32,12 @@ function bootSchemaGuard(label, mod) {
     return attempt(1);
 }
 
-bootSchemaGuard('Pricing', pricingRoutes);
-bootSchemaGuard('Materials', materialRoutes);
-bootSchemaGuard('Order passport', orderPassportRoutes);
-bootSchemaGuard('Design specification', designSpecRoutes);
+// Not called at module load: on this host the connection at init time loses the race
+// with the database every time, so a boot attempt only ever produced a false "failed"
+// in /api/health. Each module runs its guard on the first request that needs it, and
+// its own /ready probe is the truthful answer. Kept here so the retry is available if
+// a host ever makes the boot attempt worthwhile.
+void bootSchemaGuard;
 
 if (!isSecretConfigured()) {
     console.error('SESSION_SECRET is missing or shorter than 32 characters. Sign-in and sessions are disabled until it is set; the rest of the site keeps serving.');
