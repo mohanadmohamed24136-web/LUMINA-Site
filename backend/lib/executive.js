@@ -44,9 +44,11 @@ function moneyLines(input) {
         },
         gap: {
             value: gap,
-            note: gap === 0
-                ? 'Booked and collected agree to the piaster.'
-                : 'Booked value with no payment recorded against it. Not a debt and not a refund: it is the part of the book nobody has marked paid.'
+            note: orders === 0
+                ? 'No order exists, so there is nothing booked and nothing to be behind on.'
+                : (gap === 0
+                    ? 'Booked and collected agree to the piaster.'
+                    : 'Booked value with no payment recorded against it. Not a debt and not a refund: it is the part of the book nobody has marked paid.')
         },
         deposits: {
             count: deposits.count,
