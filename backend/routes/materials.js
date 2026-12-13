@@ -53,17 +53,20 @@ async function ensureSchema(connection) {
             console.error('materials: could not create ' + name + ': ' + err.message);
         }
     }
-    // The researched prices, written once. An admin who deletes them is not overruled
-    // on the next boot, so this only ever runs against an empty table.
+    // The researched prices, written once per material by name. A first boot that was
+    // cut short finishes on the next one, and a material an admin deleted stays
+    // deleted because the seed only ever adds what is missing by name.
     if (report.failed.length === 0) {
         try {
-            const [rows] = await connection.execute('SELECT COUNT(*) AS total FROM materials');
-            if (Number(rows[0].total) === 0) {
-                for (const row of rules.seedRows()) {
-                    await insertMaterial(connection, row);
-                }
-                report.applied.push('seeded:' + rules.seedRows().length);
+            const [existing] = await connection.execute('SELECT name FROM materials');
+            const names = existing.map((row) => String(row.name).toLowerCase());
+            let added = 0;
+            for (const row of rules.seedRows()) {
+                if (names.includes(String(row.name).toLowerCase())) continue;
+                await insertMaterial(connection, row);
+                added += 1;
             }
+            if (added > 0) report.applied.push('seeded:' + added);
         } catch (err) {
             report.failed.push({ target: 'seed', error: err.message });
             console.error('materials: could not seed the library:', err.message);
@@ -133,7 +136,9 @@ function materialView(row) {
         price_amount: row.price_amount === null ? null : Number(row.price_amount),
         price_currency: row.price_currency,
         price_unit: row.price_unit,
-        price_seen_on: row.price_seen_on,
+        price_seen_on: row.price_seen_on instanceof Date
+            ? row.price_seen_on.toISOString().slice(0, 10)
+            : (row.price_seen_on ? String(row.price_seen_on).slice(0, 10) : null),
         price_source: row.price_source,
         price_label: rules.priceLabel(row),
         minimum_order: row.minimum_order,
