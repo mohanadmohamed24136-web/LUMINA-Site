@@ -27,6 +27,8 @@ const substitutionRoutes = require('./backend/routes/substitutions');
 const supplierRoutes = require('./backend/routes/suppliers');
 // Analytics: counted from the rows we have, with the sample size shown.
 const analyticsRoutes = require('./backend/routes/analytics');
+// Occasion Studio: one group project, each participant's own fit passport.
+const occasionRoutes = require('./backend/routes/occasions');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -110,6 +112,7 @@ app.get(['/health', '/api/health'], (req, res) => {
     const aiReport = aiStudioRoutes.schemaReport();
     const substitutionReport = substitutionRoutes.schemaReport();
     const supplierReport = supplierRoutes.schemaReport();
+    const occasionReport = occasionRoutes.schemaReport();
     res.json({
         ok: true,
         path: req.url,
@@ -149,6 +152,11 @@ app.get(['/health', '/api/health'], (req, res) => {
             applied: (supplierReport.applied || []).length,
             failed: (supplierReport.failed || []).length,
             seeded: supplierReport.seeded || 0
+        },
+        occasions: {
+            state: occasionReport.state,
+            applied: (occasionReport.applied || []).length,
+            failed: (occasionReport.failed || []).length
         },
         substitutions: {
             state: substitutionReport.state,
@@ -212,6 +220,7 @@ app.use('/api', aiStudioRoutes.router);
 app.use('/api', substitutionRoutes.router);
 app.use('/api', supplierRoutes.router);
 app.use('/api', analyticsRoutes.router);
+app.use('/api', occasionRoutes.router);
 app.use('/api', apiRoutes);
 
 // An API path that no route matched answers in JSON for every method. Only GET
