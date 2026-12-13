@@ -17,6 +17,8 @@ const maintenanceRoutes = require('./backend/routes/maintenance');
 const workshopRoutes = require('./backend/routes/workshops');
 // Designer verification, light: a portfolio, a review trail, a badge. Not a gate.
 const designerVerificationRoutes = require('./backend/routes/designer-verification');
+// Quotations: numbered revisions, and the one the customer actually accepted.
+const quotationRoutes = require('./backend/routes/quotations');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -96,6 +98,7 @@ app.get(['/health', '/api/health'], (req, res) => {
     const workspaceReport = designerWorkspaceRoutes.schemaReport();
     const workshopReport = workshopRoutes.schemaReport();
     const verificationReport = designerVerificationRoutes.schemaReport();
+    const quotationReport = quotationRoutes.schemaReport();
     res.json({
         ok: true,
         path: req.url,
@@ -129,6 +132,11 @@ app.get(['/health', '/api/health'], (req, res) => {
             state: workspaceReport.state,
             applied: workspaceReport.applied.length,
             failed: workspaceReport.failed.length
+        },
+        quotations: {
+            state: quotationReport.state,
+            applied: (quotationReport.applied || []).length,
+            failed: (quotationReport.failed || []).length
         },
         designerVerification: {
             state: verificationReport.state,
@@ -172,6 +180,7 @@ app.use('/api', designerWorkspaceRoutes.router);
 app.use('/api', maintenanceRoutes.router);
 app.use('/api', workshopRoutes.router);
 app.use('/api', designerVerificationRoutes.router);
+app.use('/api', quotationRoutes.router);
 app.use('/api', apiRoutes);
 
 // An API path that no route matched answers in JSON for every method. Only GET
