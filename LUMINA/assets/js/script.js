@@ -1935,6 +1935,7 @@ function showTab(tabId) {
     if (tabId === 'orders') {
         // Each renderer returns early when its own container is not on the page.
         renderOrdersInDashboard();
+        renderFitHistory();
         renderDesignerOrders();
     }
 
@@ -4326,6 +4327,69 @@ async function openCustomerQuotation(itemId) {
             '<button type="button" onclick="askQuotationQuestion(' + current.id + ', ' + itemId + ')" class="px-4 py-2 rounded-xl bg-white/10 text-white text-[9px] font-black uppercase tracking-widest">Ask a question</button>' +
             '</div>' : '') +
         '<p id="q-cust-result-' + itemId + '" class="text-[9px] font-bold text-gray-500"></p>';
+}
+
+// The customer's own measurement history: every number with where it is now and how it
+// got there, and the honest empty state when there is only one sheet. No scores, no
+// percentages: the numbers and what the delivered pieces said.
+async function renderFitHistory() {
+    const host = document.getElementById('fit-history-list');
+    if (!host || !currentUser) return;
+    let sheets = [];
+    try {
+        const res = await fetch(`${API_BASE}/measurements/me`, { credentials: 'include' });
+        const data = await res.json().catch(function () { return {}; });
+        sheets = (data && data.sheets) || [];
+    } catch (err) {
+        host.innerHTML = '<p class="text-[10px] font-bold text-red-400">' + (currentLang === 'ar' ? 'مقدرناش نقرأ القياسات' : 'Your measurements could not be read just now.') + '</p>';
+        return;
+    }
+    if (!sheets.length) {
+        host.innerHTML = '<p class="text-[10px] font-bold text-gray-500">' + (currentLang === 'ar' ? 'مفيش ورقة قياس على حسابك لسه.' : 'No measurement sheet on your account yet.') + '</p>';
+        return;
+    }
+    const cards = [];
+    for (const sheet of sheets) {
+        let detail = null;
+        try {
+            const res = await fetch(`${API_BASE}/fit-intel/sheet/${sheet.id}`, { credentials: 'include' });
+            if (res.ok) detail = await res.json();
+        } catch (err) { detail = null; }
+        const garment = (sheet.garment_type || '').toString();
+        let rows = '';
+        if (detail && detail.history && (detail.history.fields || []).length) {
+            rows = detail.history.fields.map(function (field) {
+                const moves = (field.changes || []).map(function (c) {
+                    return c.delta === 0 ? 'no change at v' + c.to_version : (c.delta > 0 ? '+' : '') + c.delta + ' cm at v' + c.to_version;
+                }).join(', ');
+                return '<div class="flex justify-between text-[10px] font-bold text-gray-300 py-0.5">' +
+                    '<span>' + escapeHtml(field.label) + '</span>' +
+                    '<span>' + (field.latest === null || field.latest === undefined ? '—' : escapeHtml(String(field.latest)) + ' cm') +
+                    (moves ? ' <span class="text-gray-500">(' + escapeHtml(moves) + ')</span>' : '') + '</span></div>';
+            }).join('');
+        }
+        const problems = (detail && detail.problems) || [];
+        const feedback = (detail && detail.feedback) || null;
+        cards.push(
+            '<div class="glass p-6 rounded-[2rem] border border-white/5 space-y-3">' +
+                '<div class="flex justify-between items-start">' +
+                    '<div><p class="text-sm font-black uppercase tracking-tighter text-white">' + escapeHtml(garment) + '</p>' +
+                    '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' +
+                    escapeHtml(String(sheet.version || 1)) + (Number(sheet.version || 1) === 1 ? ' version' : ' versions') + ' on record</p></div>' +
+                    '<span class="text-[8px] font-black uppercase tracking-widest text-primary-cyan">' + escapeHtml(String(sheet.status || '')) + '</span>' +
+                '</div>' +
+                (rows || '<p class="text-[10px] font-bold text-gray-500">No numbers on this sheet.</p>') +
+                (problems.length
+                    ? '<div class="pt-2 space-y-1">' + problems.map(function (p) {
+                        return '<p class="text-[10px] font-bold text-amber-400">' + escapeHtml(p.reason) + '</p>';
+                    }).join('') + '</div>'
+                    : '') +
+                (feedback ? '<p class="text-[10px] font-bold text-gray-400 pt-2">' + escapeHtml(feedback.summary || '') + '</p>' : '') +
+                (detail && detail.next ? '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' + escapeHtml(detail.next) + '</p>' : '') +
+            '</div>'
+        );
+    }
+    host.innerHTML = cards.join('');
 }
 
 // What happened to this piece, in sentences, straight from the record. The missing

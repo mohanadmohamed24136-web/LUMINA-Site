@@ -1597,6 +1597,25 @@
             .catch(function (err) { toast(err.message || 'Could not request the re-measure', 'err'); });
     }
 
+    // The fit history in one line, so the reviewer sees whether the numbers moved or went
+    // missing before opening anything. The History button holds the reasons.
+    function fitLine(fit) {
+        if (!fit) return '';
+        var bits = [];
+        bits.push(fit.versions === 1 ? '1 version on record' : fit.versions + ' versions on record');
+        if (fit.flagged) bits.push(fit.flagged === 1 ? '1 unusual change' : fit.flagged + ' unusual changes');
+        else bits.push('nothing unusual');
+        if (fit.problems) bits.push(fit.problems === 1 ? '1 number missing or impossible' : fit.problems + ' numbers missing or impossible');
+        else bits.push('every number present');
+        var line = '<div class="adm-cell-sub">' + esc(bits.join(' · ')) + '</div>';
+        if (fit.remeasure_needed) {
+            line += '<div class="adm-cell-sub">' + pill('pending', 're-measure suggested') +
+                ' <span class="adm-hint">' + esc((fit.remeasure_fields || []).join(', ')) + '</span></div>';
+        }
+        if (fit.feedback_summary) line += '<div class="adm-cell-sub">' + esc(fit.feedback_summary) + '</div>';
+        return line;
+    }
+
     function renderMeasurements() {
         var host = $('#measurements-body');
         if (!state.data.measurements) { host.innerHTML = loadingOrError(['measurements'], 3); return; }
@@ -1631,7 +1650,7 @@
                     var contested = (sheet.contested || []).length ? '<div class="adm-cell-sub">Customer is sure about: ' + esc((sheet.contested || []).join(', ')) + '</div>' : '';
                     return '<tr>' +
                         '<td><div class="adm-cell-main">' + esc(sheet.username || sheet.user_email) + '</div><div class="adm-cell-sub">' + esc(sheet.user_email) + '</div></td>' +
-                        '<td>' + esc(sheet.garment_type) + '<div class="adm-cell-sub">' + numbers + '</div>' + confReasons + '</td>' +
+                        '<td>' + esc(sheet.garment_type) + '<div class="adm-cell-sub">' + numbers + '</div>' + confReasons + fitLine(sheet.fit) + '</td>' +
                         '<td class="adm-hint">' + esc(sheet.method) + '</td>' +
                         '<td class="adm-hint">' + num(sheet.waiting_minutes) + ' min</td>' +
                         '<td>' + riskPill + questions + contested + '</td>' +
@@ -2333,9 +2352,12 @@
         }
         var groups = {};
         items.forEach(function (item) { (groups[item.kind] = groups[item.kind] || []).push(item); });
+        var kindCount = Object.keys(groups).length;
+        var urgent = Number(data.high || 0);
         var html = '<div class="adm-card"><div class="adm-card-head"><div><div class="adm-section-title">Production watch</div>' +
-            '<div class="adm-hint">' + items.length + ' item(s) need a decision, in ' + Object.keys(groups).length +
-            ' kind(s) of problem. ' + Number(data.high || 0) + ' are urgent.</div></div></div><div class="adm-card-body">';
+            '<div class="adm-hint">' + items.length + (items.length === 1 ? ' item needs' : ' items need') + ' a decision, in ' +
+            kindCount + (kindCount === 1 ? ' kind' : ' kinds') + ' of problem. ' +
+            urgent + (urgent === 1 ? ' is urgent.' : ' are urgent.') + '</div></div></div><div class="adm-card-body">';
         Object.keys(MONITORING_GROUPS).forEach(function (kind) {
             var list = groups[kind];
             if (!list || !list.length) return;

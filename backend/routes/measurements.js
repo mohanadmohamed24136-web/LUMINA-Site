@@ -14,6 +14,7 @@ const { requireAuth, requireAdmin } = require('../middleware/auth');
 // Garment field sets, fit options and the confidence vocabulary live in one
 // module so a new garment is a data change and the rules can be tested alone.
 const fitRules = require('../lib/measurement-fit');
+const fitIntel = require('../lib/fit-intel');
 const {
     UNIT, STEP, TOLERANCE_CM, METHODS, FIT_OPTIONS, FIT_LABELS,
     GARMENTS, garmentList, confidenceForSheet, versionSource,
@@ -408,12 +409,53 @@ router.get('/admin/measurements', requireAdmin, async (req, res) => {
              LIMIT 200`,
             [wanted]
         );
+        // What the numbers have done on each sheet, so the reviewer decides with the
+        // history in front of them instead of opening every sheet to look.
+        const ids = rows.map((row) => row.id);
+        const versionsByProfile = {};
+        const feedbackByProfile = {};
+        if (ids.length) {
+            const marks = ids.map(() => '?').join(',');
+            const [allVersions] = await connection.execute(
+                'SELECT profile_id, version, values_json, source, changed_by, created_at FROM measurement_versions WHERE profile_id IN (' + marks + ') ORDER BY version ASC',
+                ids
+            );
+            for (const version of allVersions) {
+                versionsByProfile[version.profile_id] = versionsByProfile[version.profile_id] || [];
+                versionsByProfile[version.profile_id].push(version);
+            }
+            const [allFeedback] = await connection.execute(
+                'SELECT profile_id, order_item_id, profile_version, fit_result, areas_json, length_ok, would_repeat, note, created_at FROM measurement_feedback WHERE profile_id IN (' + marks + ')',
+                ids
+            );
+            for (const entry of allFeedback) {
+                feedbackByProfile[entry.profile_id] = feedbackByProfile[entry.profile_id] || [];
+                feedbackByProfile[entry.profile_id].push(entry);
+            }
+        }
+
         const queue = rows.map((row) => {
             const profile = sheetWithConfidence(row);
             const flags = profile.flags || {};
             const questions = Array.isArray(flags.questions) ? flags.questions : [];
             const contested = Array.isArray(flags.contested) ? flags.contested : [];
+            const garment = garmentOrNull(row.garment_type);
+            const sheetVersions = versionsByProfile[row.id] || [];
+            const history = fitIntel.historyByField(garment, sheetVersions);
+            const fitFlags = fitIntel.flagUnusualChanges(history);
+            const consistency = fitIntel.checkConsistency(garment, row.values_json, row.height_cm);
+            const suggestion = fitIntel.remeasureSuggestion(fitFlags, consistency);
+            const comparison = fitIntel.compareWithFeedback(garment, sheetVersions, feedbackByProfile[row.id] || []);
             return Object.assign(profile, {
+                fit: {
+                    versions: history.version_count,
+                    flagged: fitFlags.length,
+                    problems: consistency.problems.length,
+                    remeasure_needed: suggestion.needed,
+                    remeasure_fields: suggestion.fields,
+                    remeasure_note: suggestion.customer_note || null,
+                    feedback_summary: comparison.summary
+                },
                 username: row.username || null,
                 user_email: row.user_email,
                 questions: questions,
