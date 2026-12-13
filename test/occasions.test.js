@@ -65,3 +65,10 @@ test('the stage names the first thing the group is waiting on', () => {
     assert.equal(rules.groupStage(directed, approved, [{ id: 1 }], { id: 1 }, []), 'ready');
     assert.equal(rules.groupStage(directed, approved, [{ id: 1 }], { id: 1 }, [{ id: 9 }]), 'in production');
 });
+
+test('a deadline that arrives as a Date still reads as a date', () => {
+    const asDate = new Date('2027-02-20T00:00:00Z');
+    assert.equal(rules.deadlineState(asDate, '2026-12-13T08:00:00Z').state, 'open');
+    assert.equal(rules.deadlineState(asDate, '2026-12-13T08:00:00Z').label, '69 days left');
+    assert.equal(rules.deadlineState('2027-02-20', '2026-12-13T08:00:00Z').label, '69 days left');
+});

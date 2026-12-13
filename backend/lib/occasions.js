@@ -87,7 +87,11 @@ function cleanMeasurements(input) {
 // A deadline is a date, so it is compared as a date: a group due today still has today.
 function deadlineState(deadline, now) {
     if (!deadline) return { state: 'none', days: null, label: 'No deadline set' };
-    const text = String(deadline).slice(0, 10);
+    // The driver hands a DATE back as a Date object, and String() on that reads
+    // "Sat Feb 20", not a date. Normalise first so a real deadline is never lost.
+    const text = (deadline instanceof Date && !Number.isNaN(deadline.getTime()))
+        ? deadline.toISOString().slice(0, 10)
+        : String(deadline).slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return { state: 'none', days: null, label: 'No deadline set' };
     // Counted in whole days, so the day of the deadline is still a day to work with.
     const due = Date.parse(text + 'T00:00:00Z');

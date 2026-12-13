@@ -162,6 +162,12 @@ function membership(members, email) {
     return members.find((m) => rules.normaliseEmail(m.email) === target) || null;
 }
 
+function deadlineText(value) {
+    if (!value) return null;
+    if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
+    return String(value).slice(0, 10);
+}
+
 // The one place a group is described, so a participant cannot be handed a shape that
 // happens to carry somebody else's numbers.
 function groupView(group, members, viewerEmail, extras) {
@@ -179,7 +185,7 @@ function groupView(group, members, viewerEmail, extras) {
         code: group.code,
         title: group.title,
         occasion: group.occasion,
-        deadline: group.deadline ? String(group.deadline).slice(0, 10) : null,
+        deadline: deadlineText(group.deadline),
         deadline_state: rules.deadlineState(group.deadline),
         design_direction: group.design_direction || null,
         status: group.status,
