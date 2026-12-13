@@ -542,6 +542,37 @@ router.post('/design-specs/:id/reference-views', requireDesigner, async (req, re
     }
 });
 
+// Removing a specification that has lost its listing, or one a designer abandoned.
+// Admin only: a spec is the record of what a customer approved, so it is not something
+// a designer deletes at will. Its versions and approvals go with it.
+router.delete('/admin/design-specs/:id', requireAuth, requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const specId = Number(req.params.id);
+        if (!Number.isFinite(specId)) return res.status(400).json({ error: 'Unknown specification' });
+        const [specs] = await connection.execute('SELECT * FROM design_specs WHERE id = ?', [specId]);
+        if (!specs[0]) return res.status(404).json({ error: 'Specification not found' });
+        const removed = { versions: 0, approvals: 0, feasibility: 0 };
+        for (const [table, key] of [['design_spec_versions', 'versions'], ['design_spec_approvals', 'approvals'], ['design_spec_feasibility', 'feasibility']]) {
+            try {
+                const [out] = await connection.execute('DELETE FROM ' + table + ' WHERE spec_id = ?', [specId]);
+                removed[key] = out.affectedRows;
+            } catch (err) {
+                // A table that does not exist yet has nothing to remove.
+            }
+        }
+        await connection.execute('DELETE FROM design_specs WHERE id = ?', [specId]);
+        res.json({ removed: { spec: { id: specId, product_id: specs[0].product_id, title: specs[0].title }, rows: removed } });
+    } catch (err) {
+        console.error('Admin spec delete error:', err.message);
+        res.status(500).json({ error: 'Could not remove the specification' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 module.exports = {
     router,
     ensureSchemaOnce,
