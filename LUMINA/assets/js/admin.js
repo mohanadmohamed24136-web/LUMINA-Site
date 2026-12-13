@@ -1449,7 +1449,8 @@
                             '<td class="adm-hint">' + esc((m.suitable_garments || []).join(', ') || 'none set') + '</td>' +
                             '<td><select class="adm-select" data-material-availability="' + m.id + '">' + availability + '</select>' +
                             (m.availability_changed_by ? '<div class="adm-cell-sub">' + esc(m.availability_changed_by) + '</div>' : '') + '</td>' +
-                            '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm" data-material-edit="' + m.id + '">Edit</button></div></td>' +
+                            '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm" data-material-edit="' + m.id + '">Edit</button>' +
+                            '<button class="adm-btn adm-btn--sm adm-btn--danger adm-btn--icon" data-material-delete="' + m.id + '" title="Delete material">' + icon('trash') + '</button></div></td>' +
                             '</tr>';
                     }).join(''));
             }
@@ -1461,6 +1462,25 @@
                     request('/admin/materials/' + id + '/availability', { method: 'PUT', body: { availability: select.value } })
                         .then(function () { toast('Availability updated'); materialCache = null; renderMaterials(); })
                         .catch(function (err) { toast(err.message || 'Could not change the availability', 'error'); });
+                });
+            });
+            $$('[data-material-delete]').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    var id = button.getAttribute('data-material-delete');
+                    var found = rows.filter(function (m) { return String(m.id) === String(id); })[0];
+                    if (!found) return;
+                    confirmDialog({
+                        title: 'Delete this material?',
+                        body: '<p><strong>' + esc(found.name) + '</strong> will be removed from the library, so designers can no longer pick it. Any order that already agreed on it keeps the name on its record.</p>',
+                        confirmLabel: 'Delete material',
+                        onConfirm: function () {
+                            return request('/admin/materials/' + id, { method: 'DELETE' }).then(function () {
+                                toast('Material deleted');
+                                materialCache = null;
+                                renderMaterials();
+                            });
+                        }
+                    });
                 });
             });
             $$('[data-material-edit]').forEach(function (button) {

@@ -38,7 +38,10 @@ const TABLES = [
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         INDEX idx_category (category, availability)
-    )`
+    )`,
+    // Two cold starts can seed at the same moment; the name is what makes that
+    // harmless. Added separately so an existing table gains it too.
+    'ALTER TABLE materials ADD UNIQUE KEY uniq_material_name (name)'
 ];
 
 async function ensureSchema(connection) {
@@ -49,6 +52,12 @@ async function ensureSchema(connection) {
             await connection.execute(ddl);
             report.present.push(name);
         } catch (err) {
+            // A unique key that already exists is the normal second-boot answer, not a
+            // failure. Anything else is reported.
+            if (/Duplicate key name|already exists/i.test(err.message)) {
+                report.present.push('materials.uniq_material_name');
+                continue;
+            }
             report.failed.push({ target: name, error: err.message });
             console.error('materials: could not create ' + name + ': ' + err.message);
         }
@@ -79,7 +88,7 @@ async function ensureSchema(connection) {
 
 async function insertMaterial(connection, values) {
     const [result] = await connection.execute(
-        'INSERT INTO materials (name, category, composition, gsm, colours_json, supplier, quote_only, price_amount, price_currency, price_unit, price_seen_on, price_source, minimum_order, availability, suitable_garments_json, care_notes, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT IGNORE INTO materials (name, category, composition, gsm, colours_json, supplier, quote_only, price_amount, price_currency, price_unit, price_seen_on, price_source, minimum_order, availability, suitable_garments_json, care_notes, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [values.name, values.category, values.composition, values.gsm, JSON.stringify(values.colours || []), values.supplier,
             values.quote_only || 0, values.price_amount, values.price_currency || 'EGP', values.price_unit, values.price_seen_on,
             values.price_source, values.minimum_order, values.availability || 'available',
@@ -283,6 +292,24 @@ router.put('/admin/materials/:id/availability', requireAuth, requireAdmin, async
     } catch (err) {
         console.error('Availability change error:', err.message);
         res.status(500).json({ error: 'Could not change the availability' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+router.delete('/admin/materials/:id', requireAuth, requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'A material id is required' });
+        connection = await pool.getConnection();
+        const [result] = await connection.execute('DELETE FROM materials WHERE id = ?', [id]);
+        if (result.affectedRows === 0) return res.status(404).json({ error: 'Material not found' });
+        res.json({ success: true, id: id });
+    } catch (err) {
+        console.error('Delete material error:', err.message);
+        res.status(500).json({ error: 'Could not delete the material' });
     } finally {
         if (connection) connection.release();
     }
