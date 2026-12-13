@@ -820,28 +820,23 @@ async function approvedSpecFor(connection, productId, userEmail) {
         // The material the customer approved, so the order can record which fabric it
         // was agreed on rather than only that a specification existed.
         let materialId = null;
-        let fieldsOf = function (versions) {
-            if (!versions || versions.length === 0) return {};
-            const raw = versions[0].fields_json;
-            try {
-                return typeof raw === 'string' ? JSON.parse(raw) : (raw || {});
-            } catch (err) {
-                return {};
-            }
-        };
+        let specFields = {};
         try {
             const [versions] = await connection.execute(
                 'SELECT fields_json FROM design_spec_versions WHERE spec_id = ? AND version = ? LIMIT 1',
                 [spec.id, spec.current_version]
             );
             if (versions.length > 0) {
-                const fields = typeof versions[0].fields_json === 'string' ? JSON.parse(versions[0].fields_json) : versions[0].fields_json;
-                if (fields && fields.material_id) materialId = Number(fields.material_id) || null;
+                const raw = versions[0].fields_json;
+                specFields = typeof raw === 'string' ? JSON.parse(raw) : (raw || {});
+                if (specFields && specFields.material_id) materialId = Number(specFields.material_id) || null;
             }
         } catch (materialErr) {
-            console.error('Could not read the material on the specification:', materialErr.message);
+            // A specification that cannot be read is still an approved specification:
+            // the order goes through, and the estimate says what is missing.
+            console.error('Could not read the fields on the specification:', materialErr.message);
         }
-        return { spec_id: spec.id, version: spec.current_version, material_id: materialId, fields: fieldsOf(versions) };
+        return { spec_id: spec.id, version: spec.current_version, material_id: materialId, fields: specFields };
     } catch (err) {
         // Before the design-specs schema exists there is nothing to approve.
         console.error('Could not read the production specification, continuing without it:', err.message);
