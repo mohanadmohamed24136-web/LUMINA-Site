@@ -91,7 +91,9 @@ router.get('/ai-studio/ready', async (req, res) => {
         state: report.state,
         present: report.present,
         provider: rules.providerName(process.env),
-        provider_configured: !rules.provider(process.env).needsKey || !!process.env.IMAGE_PROVIDER_KEY,
+        provider_configured: typeof rules.provider(process.env).configured === 'function'
+            ? rules.provider(process.env).configured(process.env)
+            : !rules.provider(process.env).needsKey,
         daily_limit: rules.dailyLimit(process.env),
         cost_per_image_egp: rules.costPerImage(process.env),
         failed: (report.failed || []).map((row) => ({ target: row.target, error: row.error }))

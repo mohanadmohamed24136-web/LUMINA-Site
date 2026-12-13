@@ -121,6 +121,11 @@
                         throw error;
                     }
                     const data = result.data || {};
+                    // The studio's own route stores the image and answers with its URL,
+                    // so the page shows that instead of decoding bytes here.
+                    if (!data.image && data.image_url) {
+                        return { url: data.image_url, objectUrl: data.image_url, blobSize: 0, contentType: 'image/jpeg', source: data.provider || 'LUMINA studio' };
+                    }
                     const base64 = data.image;
                     if (!base64) throw new Error('The image server returned no image.');
                     const match = /^data:(image\/[^;]+);base64,/.exec(base64);

@@ -266,6 +266,23 @@
         </div>
     </main>
 
+    <!-- Your generations: every image the studio has made for you, what it cost, a way
+         to keep the ones you like, and a way to put two side by side. -->
+    <section class="container mx-auto px-4 md:px-6 pb-20 md:pb-28" id="history-section">
+        <div class="flex flex-wrap items-end justify-between gap-4 mb-6 md:mb-8">
+            <div>
+                <h2 class="luxury-title text-4xl md:text-6xl text-white">Your generations</h2>
+                <p id="history-usage" class="text-[10px] font-black uppercase tracking-widest text-gray-500 mt-2">Reading your history...</p>
+            </div>
+            <label class="flex items-center gap-3 text-[10px] font-black uppercase tracking-widest text-gray-400">
+                <input id="history-saved-only" type="checkbox" class="w-4 h-4 accent-primary-cyan" onchange="loadGenerationHistory()">
+                Saved only
+            </label>
+        </div>
+        <div id="compare-area" class="hidden mb-8"></div>
+        <div id="history-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6"></div>
+    </section>
+
     <!-- Premium Footer -->
     <footer class="relative mt-24 overflow-hidden">
         <!-- Background Accents -->
@@ -499,20 +516,10 @@
                             try {
                                 const result = await window.LuminaImageGenerator.requestImage(requestPrompt, i, {
                                     allowFallback: true,
-                                    requestServer: async (serverPrompt, signal) => {
-                                        const response = await fetch(`${API_BASE}/ai-image`, {
-                                            method: 'POST',
-                                            credentials: 'include',
-                                            headers: { 'Content-Type': 'application/json' },
-                                            body: JSON.stringify({ prompt: serverPrompt }),
-                                            signal
-                                        });
-                                        const data = await response.json().catch(() => ({}));
-                                        return { ok: response.ok, status: response.status, code: data.code, error: data.error, data };
-                                    }
+                                    requestServer: requestStudioGeneration
                                 });
                                 if (image) {
-                                    image.src = result.objectUrl;
+                                    image.src = result.url || result.objectUrl;
                                     image.dataset.generatedBytes = String(result.blobSize);
                                     image.dataset.generatedType = result.contentType;
                                     image.classList.remove('hidden');
@@ -569,6 +576,112 @@
         }
 
 
+
+        // One request to the studio's own route. The page never picks a provider and
+        // never holds a key; it sends a prompt and a request key, and the server does
+        // the rest. The key makes a second press the same request, not a second image.
+        async function requestStudioGeneration(prompt, index, signal) {
+            const key = 'studio-' + index + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+            const response = await fetch(`${API_BASE}/ai/generations`, {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ prompt: prompt, width: 768, height: 1024, request_key: key }),
+                signal
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                return { ok: false, status: response.status, code: data.code, error: data.error || 'The studio could not generate this image.', data };
+            }
+            const generation = data.generation || {};
+            if (generation.status !== 'ready' || !generation.image_url) {
+                return { ok: false, status: 502, code: 'provider_failed', error: generation.error || 'The image could not be generated.', data };
+            }
+            return { ok: true, status: response.status, data: { image_url: generation.image_url, provider: generation.provider } };
+        }
+
+
+        // ---- History: keep, compare, remove -------------------------------------
+        let historyCompare = [];
+
+        async function loadGenerationHistory() {
+            const grid = document.getElementById('history-grid');
+            const usageEl = document.getElementById('history-usage');
+            if (!grid) return;
+            const savedOnly = document.getElementById('history-saved-only');
+            grid.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-gray-500">Reading your history...</p>';
+            try {
+                const res = await fetch(`${API_BASE}/ai/generations` + (savedOnly && savedOnly.checked ? '?saved=1' : ''), { credentials: 'include' });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || 'Could not read your history');
+                const usage = data.usage || {};
+                if (usageEl) {
+                    usageEl.textContent = (usage.used_today || 0) + ' of ' + (usage.limit || 0) + ' used today · ' +
+                        (usage.remaining || 0) + ' left · ' + (usage.cost_today_egp ? 'EGP ' + usage.cost_today_egp + ' spent' : 'no cost so far');
+                }
+                const rows = data.generations || [];
+                if (!rows.length) {
+                    grid.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-gray-500">Nothing generated yet.</p>';
+                    return;
+                }
+                grid.innerHTML = rows.map(function (g) {
+                    const thumb = g.image_url
+                        ? '<img src="' + g.image_url + '" alt="" class="w-full h-40 object-cover rounded-xl">'
+                        : '<div class="w-full h-40 rounded-xl bg-white/5 flex items-center justify-center text-[9px] font-black uppercase tracking-widest text-red-400">' + (g.status === 'failed' ? 'Failed' : g.status) + '</div>';
+                    return '<div class="glass rounded-2xl border border-white/5 p-3 space-y-2">' +
+                        thumb +
+                        '<p class="text-[9px] font-bold text-gray-400 line-clamp-2">' + (g.prompt || '').slice(0, 90) + '</p>' +
+                        '<p class="text-[8px] font-black uppercase tracking-widest text-gray-600">' + (g.cost_egp ? 'EGP ' + g.cost_egp : 'no cost') + ' · ' + (g.provider || '') + '</p>' +
+                        '<div class="flex flex-wrap gap-1.5">' +
+                        (g.image_url ? '<button type="button" onclick="toggleSaved(' + g.id + ',' + (g.saved ? 'false' : 'true') + ')" class="px-2 py-1 rounded-lg bg-white/10 text-white text-[8px] font-black uppercase tracking-widest">' + (g.saved ? 'Kept' : 'Keep') + '</button>' +
+                            '<button type="button" onclick="toggleCompare(' + g.id + ',\'' + (g.image_url || '') + '\')" class="px-2 py-1 rounded-lg bg-white/10 text-white text-[8px] font-black uppercase tracking-widest">Compare</button>' : '') +
+                        '<button type="button" onclick="removeGeneration(' + g.id + ')" class="px-2 py-1 rounded-lg bg-red-500/10 text-red-400 text-[8px] font-black uppercase tracking-widest">Remove</button>' +
+                        '</div></div>';
+                }).join('');
+            } catch (err) {
+                grid.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-red-400">' + (err.message || 'Could not read your history') + '</p>';
+            }
+        }
+
+        async function toggleSaved(id, saved) {
+            try {
+                await fetch(`${API_BASE}/ai/generations/${id}/save`, {
+                    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ saved: saved })
+                });
+                await loadGenerationHistory();
+            } catch (err) { /* the next load tells the truth */ }
+        }
+
+        async function removeGeneration(id) {
+            if (!window.confirm('Remove this generation? The image goes with it.')) return;
+            await fetch(`${API_BASE}/ai/generations/${id}`, { method: 'DELETE', credentials: 'include' });
+            await loadGenerationHistory();
+        }
+
+        function toggleCompare(id, url) {
+            if (!url) return;
+            const at = historyCompare.findIndex(function (c) { return c.id === id; });
+            if (at >= 0) historyCompare.splice(at, 1);
+            else {
+                historyCompare.push({ id: id, url: url });
+                if (historyCompare.length > 2) historyCompare.shift();
+            }
+            renderCompare();
+        }
+
+        function renderCompare() {
+            const area = document.getElementById('compare-area');
+            if (!area) return;
+            if (!historyCompare.length) { area.classList.add('hidden'); area.innerHTML = ''; return; }
+            area.classList.remove('hidden');
+            area.innerHTML = '<div class="grid grid-cols-2 gap-4">' + historyCompare.map(function (c) {
+                return '<div class="glass rounded-2xl border border-white/10 p-2"><img src="' + c.url + '" alt="" class="w-full rounded-xl"></div>';
+            }).join('') + '</div>' +
+                '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500 mt-2">' + historyCompare.length + ' of 2 selected for comparison</p>';
+        }
+
+        document.addEventListener('DOMContentLoaded', function () { loadGenerationHistory(); });
+
         function retryGeneration(index) {
             if (generationInProgress || !currentGenerationPrompt) return;
             generationInProgress = true;
@@ -583,19 +696,9 @@
                 try {
                     const result = await window.LuminaImageGenerator.requestImage(window.LuminaImageGenerator.sanitizePrompt(prompt), index, {
                         allowFallback: true,
-                        requestServer: async (serverPrompt, signal) => {
-                            const response = await fetch(`${API_BASE}/ai-image`, {
-                                method: 'POST',
-                                credentials: 'include',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ prompt: serverPrompt }),
-                                signal
-                            });
-                            const data = await response.json().catch(() => ({}));
-                            return { ok: response.ok, status: response.status, code: data.code, error: data.error, data };
-                        }
+                        requestServer: requestStudioGeneration
                     });
-                    if (image) { image.src = result.objectUrl; image.dataset.generatedBytes = String(result.blobSize); image.dataset.generatedType = result.contentType; image.classList.remove('hidden'); }
+                    if (image) { image.src = result.url || result.objectUrl; image.dataset.generatedBytes = String(result.blobSize || 0); image.dataset.generatedType = result.contentType; image.classList.remove('hidden'); }
                     if (loader) loader.style.display = 'none';
                     const sourceLabel = result.source || 'Pollinations';
                     const sourceEl = document.getElementById('gen-source-' + index);
