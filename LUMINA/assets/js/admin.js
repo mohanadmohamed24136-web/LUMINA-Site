@@ -808,7 +808,12 @@
                 '<div class="adm-num">' + Number(a.quantity || 1) + ' × ' + money(a.unit_price) + '</div></div>';
         }).join('');
         var stages = (data.stages || []).map(function (s) {
-            return '<div class="adm-cell-sub">' + esc(dateTimeLabel(s.at)) + ' · ' + esc(s.from_label) + ' → ' + esc(s.to_label) +
+            // A note that is not a move (the customer asking to cancel) has the same
+            // stage on both sides; printing "Confirmed → Confirmed" reads like a fault.
+            var move = String(s.from_label) === String(s.to_label)
+                ? esc(s.to_label)
+                : esc(s.from_label) + ' → ' + esc(s.to_label);
+            return '<div class="adm-cell-sub">' + esc(dateTimeLabel(s.at)) + ' · ' + move +
                 (s.actor ? ' · ' + esc(s.actor) : '') + (s.note ? ' · ' + esc(s.note) : '') + '</div>';
         }).join('');
         var cancel = data.cancellation

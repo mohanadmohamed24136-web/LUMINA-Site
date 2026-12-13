@@ -3591,8 +3591,13 @@ document.addEventListener('click', async function (event) {
             }).join('');
             var stages = ((data.customer && data.customer.stages) || []).map(function (s) {
                 var who = s.by === 'you' ? (currentLang === 'ar' ? 'أنت' : 'you') : 'LUMINA';
+                // A note that is not a move (asking to cancel) has the same stage on
+                // both sides; "Confirmed → Confirmed" reads like a glitch.
+                var move = String(s.from_label) === String(s.to_label)
+                    ? escapeHtml(s.to_label)
+                    : escapeHtml(s.from_label) + ' → ' + escapeHtml(s.to_label);
                 return '<p class="text-[9px] font-bold text-gray-500">' + escapeHtml(new Date(s.at).toLocaleString()) + ' · ' +
-                    escapeHtml(s.from_label) + ' → ' + escapeHtml(s.to_label) + ' · ' + who + '</p>';
+                    move + ' · ' + who + '</p>';
             }).join('');
             var request = data.customer && data.customer.cancel_request;
             var requestLine = request
