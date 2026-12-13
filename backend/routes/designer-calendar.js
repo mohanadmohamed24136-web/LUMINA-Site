@@ -20,7 +20,7 @@ router.get('/designer/calendar', requireAuth, async (req, res) => {
         const [rows] = await connection.execute(
             `SELECT i.id, i.order_id, i.production_stage, i.stage_updated_at, i.product_id,
                     o.created_at AS order_created_at, o.status AS order_status, o.user_email AS customer_email,
-                    p.title, p.product_name, p.lead_time_days
+                    p.name AS product_name, p.lead_time_days
              FROM order_items i
              JOIN orders o ON o.id = i.order_id
              LEFT JOIN products p ON p.id = i.product_id
