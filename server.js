@@ -21,6 +21,8 @@ const designerVerificationRoutes = require('./backend/routes/designer-verificati
 const quotationRoutes = require('./backend/routes/quotations');
 // The AI studio: one provider, server-side keys, a limit and a history.
 const aiStudioRoutes = require('./backend/routes/ai-studio');
+// Fabric substitutions: proposed by the designer, approved by the customer.
+const substitutionRoutes = require('./backend/routes/substitutions');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -102,6 +104,7 @@ app.get(['/health', '/api/health'], (req, res) => {
     const verificationReport = designerVerificationRoutes.schemaReport();
     const quotationReport = quotationRoutes.schemaReport();
     const aiReport = aiStudioRoutes.schemaReport();
+    const substitutionReport = substitutionRoutes.schemaReport();
     res.json({
         ok: true,
         path: req.url,
@@ -135,6 +138,11 @@ app.get(['/health', '/api/health'], (req, res) => {
             state: workspaceReport.state,
             applied: workspaceReport.applied.length,
             failed: workspaceReport.failed.length
+        },
+        substitutions: {
+            state: substitutionReport.state,
+            applied: (substitutionReport.applied || []).length,
+            failed: (substitutionReport.failed || []).length
         },
         aiStudio: {
             state: aiReport.state,
@@ -190,6 +198,7 @@ app.use('/api', workshopRoutes.router);
 app.use('/api', designerVerificationRoutes.router);
 app.use('/api', quotationRoutes.router);
 app.use('/api', aiStudioRoutes.router);
+app.use('/api', substitutionRoutes.router);
 app.use('/api', apiRoutes);
 
 // An API path that no route matched answers in JSON for every method. Only GET

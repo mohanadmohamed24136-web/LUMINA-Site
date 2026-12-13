@@ -3521,6 +3521,10 @@ async function renderOrdersInDashboard() {
                         ${currentLang === 'ar' ? 'عرض السعر' : 'The quotation'} · ${escapeHtml(item.product_name)}
                     </button>
                     <div id="quote-cust-${item.id}" class="hidden mt-2 space-y-1"></div>
+                    <button type="button" class="block text-[9px] font-black uppercase tracking-[0.2em] text-gray-400" data-substitution="${item.id}">
+                        ${currentLang === 'ar' ? 'تغيير القماش' : 'A change of fabric'} · ${escapeHtml(item.product_name)}
+                    </button>
+                    <div id="sub-cust-${item.id}" class="hidden mt-2 space-y-1"></div>
                     `).join('')}
                     <button type="button" class="block text-[9px] font-black uppercase tracking-[0.2em] text-primary-gold" data-record="${order.id}">
                         ${currentLang === 'ar' ? 'سجل هذا الطلب' : 'The record of this order'}
@@ -3847,9 +3851,11 @@ async function renderDesignerOrders() {
                                 <span class="text-[11px] font-black text-primary-cyan">${formatPrice((parseFloat(item.price) * (item.quantity || 1)).toFixed(2))}</span>
                             </div>
                             <div id="quote-host-${item.id}" class="hidden"></div>
+                            <div id="sub-host-${item.id}" class="hidden"></div>
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <span class="px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest ${stageTone}">${escapeHtml(stageText)}</span>
                                 <button onclick="openQuoteForm(${item.id})" class="px-4 py-2 rounded-xl bg-white/10 text-white border border-white/15 text-[9px] font-black uppercase tracking-widest hover:border-primary-gold transition-all">Quotation</button>
+                                ${order.status !== 'cancelled' ? `<button onclick="openSubstitutionForm(${item.id})" class="px-4 py-2 rounded-xl bg-white/10 text-white border border-white/15 text-[9px] font-black uppercase tracking-widest hover:border-primary-cyan transition-all">Substitute fabric</button>` : ''}
                                 ${item.measurement_profile_id ? `<button onclick="openCutSheet(${item.id})" class="px-4 py-2 rounded-xl bg-white/10 text-white border border-white/15 text-[9px] font-black uppercase tracking-widest hover:border-primary-cyan transition-all">Cut sheet</button>` : ''}
                                 ${next && order.status !== 'cancelled' ? `<button onclick="advanceItemStage(${item.id}, '${next}', this)" class="px-4 py-2 rounded-xl bg-white text-black text-[9px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all">Mark ${escapeHtml(stageLabel(next).toLowerCase())}</button>` : ''}
                             </div>
@@ -4354,4 +4360,130 @@ async function askQuotationQuestion(revisionId, itemId) {
 document.addEventListener('click', function (event) {
     const q = event.target && event.target.closest ? event.target.closest('[data-quotation]') : null;
     if (q) { openCustomerQuotation(q.getAttribute('data-quotation')); }
+});
+
+// ---------------------------------------------------------------------------
+// Fabric substitution: the designer proposes, the customer decides.
+//
+// The price difference is arithmetic on the library's own numbers. A quote-only
+// fabric has no number to compare, so the panel says that instead of showing a zero
+// that would read like a saving.
+// ---------------------------------------------------------------------------
+
+async function openSubstitutionForm(itemId) {
+    const host = document.getElementById('sub-host-' + itemId);
+    if (!host) return;
+    if (!host.classList.contains('hidden')) { host.classList.add('hidden'); return; }
+    host.classList.remove('hidden');
+    host.innerHTML = '<p class="text-[9px] font-bold text-gray-500">Reading the fabrics...</p>';
+    try {
+        const [materialsRes, subRes] = await Promise.all([
+            fetch(`${API_BASE}/materials`, { credentials: 'include' }),
+            fetch(`${API_BASE}/order-items/${itemId}/substitution`, { credentials: 'include' })
+        ]);
+        const materials = await materialsRes.json().catch(function () { return []; });
+        const sub = await subRes.json().catch(function () { return {}; });
+        const onOrder = sub.material_on_order || {};
+        const options = (Array.isArray(materials) ? materials : [])
+            .filter(function (m) { return Number(m.id) !== Number(onOrder.id); })
+            .map(function (m) {
+                const price = m.quote_only || m.price_amount === null ? 'quote only' : formatPrice(m.price_amount) + ' ' + (m.price_unit || '');
+                return '<option value="' + m.id + '">' + escapeHtml(m.name) + ' · ' + escapeHtml(price) + ' · ' + escapeHtml(m.availability_label || m.availability || '') + '</option>';
+            }).join('');
+        const current = sub.current;
+        host.innerHTML =
+            '<div class="space-y-2 p-3 rounded-xl bg-black/20 border border-white/10">' +
+            (onOrder.name ? '<p class="text-[9px] font-bold text-gray-400">On the order: ' + escapeHtml(onOrder.name) + '</p>' : '') +
+            (current && current.state === 'proposed' ? '<p class="text-[9px] font-bold text-primary-gold">Waiting for the customer: ' + escapeHtml(current.to_name) + '</p>' : '') +
+            (current && current.state === 'approved' ? '<p class="text-[9px] font-bold text-green-400">Customer approved ' + escapeHtml(current.to_name) + '</p>' : '') +
+            (current && current.state === 'declined' ? '<p class="text-[9px] font-bold text-red-400">Customer declined ' + escapeHtml(current.to_name) + '</p>' : '') +
+            '<select id="sub-to-' + itemId + '" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white">' + (options || '<option value="">No other fabric in the library</option>') + '</select>' +
+            '<textarea id="sub-reason-' + itemId + '" rows="2" placeholder="Why: the customer reads this" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"></textarea>' +
+            '<button type="button" onclick="proposeSubstitution(' + itemId + ', this)" class="w-full bg-primary-gold text-black py-2 rounded-xl text-[9px] font-black uppercase tracking-widest">Propose this fabric</button>' +
+            '<p id="sub-result-' + itemId + '" class="text-[9px] font-bold text-gray-500"></p>' +
+            '</div>';
+    } catch (err) {
+        host.innerHTML = '<p class="text-[9px] font-bold text-red-400">' + escapeHtml(err.message || 'Could not read the fabrics') + '</p>';
+    }
+}
+
+async function proposeSubstitution(itemId, btn) {
+    const out = document.getElementById('sub-result-' + itemId);
+    const payload = {
+        to_material_id: (document.getElementById('sub-to-' + itemId) || {}).value,
+        reason: (document.getElementById('sub-reason-' + itemId) || {}).value
+    };
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetch(`${API_BASE}/order-items/${itemId}/substitution`, {
+            method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || 'Could not propose the fabric');
+        const impact = data.impact || {};
+        if (out) {
+            out.className = 'text-[9px] font-bold text-green-400';
+            out.textContent = impact.comparable
+                ? 'Sent. The customer sees a difference of ' + formatPrice(Math.abs(impact.delta)) + (impact.delta >= 0 ? ' more' : ' less') + '.'
+                : 'Sent. ' + (impact.reason || 'No comparable price.');
+        }
+    } catch (err) {
+        if (out) { out.className = 'text-[9px] font-bold text-red-400'; out.textContent = err.message || 'Could not propose the fabric'; }
+        if (btn) btn.disabled = false;
+    }
+}
+
+// The customer's side: what is being changed, what it costs, and two buttons.
+async function openCustomerSubstitution(itemId) {
+    const host = document.getElementById('sub-cust-' + itemId);
+    if (!host) return;
+    if (!host.classList.contains('hidden')) { host.classList.add('hidden'); return; }
+    host.classList.remove('hidden');
+    host.innerHTML = '<p class="text-[9px] font-bold text-gray-500">Reading the proposal...</p>';
+    try {
+        const res = await fetch(`${API_BASE}/order-items/${itemId}/substitution`, { credentials: 'include' });
+        const data = await res.json().catch(function () { return {}; });
+        const current = data.current;
+        if (!current) {
+            host.innerHTML = '<p class="text-[9px] font-bold text-gray-500">No fabric change has been proposed for this piece.</p>';
+            return;
+        }
+        const money = current.comparable
+            ? '<p class="text-[10px] font-bold text-white">' + formatPrice(Math.abs(current.delta)) + (current.delta > 0 ? ' more' : (current.delta < 0 ? ' less' : ' the same')) + ' than the fabric on the order</p>'
+            : '<p class="text-[10px] font-bold text-amber-400">' + escapeHtml(current.comparison_note || 'The two fabrics cannot be compared on price.') + '</p>';
+        host.innerHTML =
+            '<p class="text-[10px] font-black uppercase tracking-widest ' + (current.state === 'proposed' ? 'text-primary-gold' : (current.state === 'approved' ? 'text-green-400' : 'text-gray-500')) + '">' + escapeHtml(current.label) + '</p>' +
+            '<p class="text-[10px] font-bold text-white">' + escapeHtml(current.from_name || 'the fabric on the order') + ' → ' + escapeHtml(current.to_name) + '</p>' +
+            '<p class="text-[10px] font-bold text-gray-400">' + escapeHtml(current.reason || '') + '</p>' + money +
+            (current.state === 'proposed' ? '<div class="flex flex-wrap gap-2 pt-2">' +
+                '<button type="button" onclick="decideSubstitution(' + current.id + ',' + itemId + ',\'approve\')" class="px-4 py-2 rounded-xl bg-primary-cyan text-black text-[9px] font-black uppercase tracking-widest">Approve the change</button>' +
+                '<button type="button" onclick="decideSubstitution(' + current.id + ',' + itemId + ',\'decline\')" class="px-4 py-2 rounded-xl bg-white/10 text-white text-[9px] font-black uppercase tracking-widest">Keep the original fabric</button>' +
+                '</div>' : '') +
+            '<p id="sub-cust-result-' + itemId + '" class="text-[9px] font-bold text-gray-500"></p>';
+    } catch (err) {
+        host.innerHTML = '<p class="text-[9px] font-bold text-red-400">' + escapeHtml(err.message || 'Could not read the proposal') + '</p>';
+    }
+}
+
+async function decideSubstitution(id, itemId, decision) {
+    const out = document.getElementById('sub-cust-result-' + itemId);
+    try {
+        const res = await fetch(`${API_BASE}/substitutions/${id}/decide`, {
+            method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision: decision })
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || 'Could not save your answer');
+        if (out) {
+            out.className = 'text-[9px] font-bold text-green-400';
+            out.textContent = decision === 'approve' ? 'Approved. The order now uses this fabric.' : 'Kept as it was.';
+        }
+        await openCustomerSubstitution(itemId);
+    } catch (err) {
+        if (out) { out.className = 'text-[9px] font-bold text-red-400'; out.textContent = err.message || 'Could not save your answer'; }
+    }
+}
+
+document.addEventListener('click', function (event) {
+    const s = event.target && event.target.closest ? event.target.closest('[data-substitution]') : null;
+    if (s) { openCustomerSubstitution(s.getAttribute('data-substitution')); }
 });
