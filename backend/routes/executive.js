@@ -218,7 +218,8 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
         });
     } catch (err) {
         console.error('Executive dashboard error:', err.message);
-        res.status(500).json({ error: 'Could not build the executive figures' });
+        // Admin-only, and the reason is the fastest way to repair it: no customer data here.
+        res.status(500).json({ error: 'Could not build the executive figures', detail: err.message });
     } finally {
         if (connection) connection.release();
     }
