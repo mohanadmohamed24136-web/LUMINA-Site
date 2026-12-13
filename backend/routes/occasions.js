@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/db');
-const { requireAuth, requireDesigner } = require('../middleware/auth');
+const { requireAuth, requireAdmin, requireDesigner } = require('../middleware/auth');
 const rules = require('../lib/occasions');
 
 let schemaPromise = null;
@@ -561,6 +561,34 @@ router.post('/occasions/:id/orders', requireAuth, async (req, res) => {
     } catch (err) {
         console.error('Occasion order link error:', err.message);
         res.status(500).json({ error: 'Could not link the order' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// Removing a group is an admin act, not something a participant can do to a shared
+// project. It clears the rows it created and unlinks any order that pointed at it; the
+// orders themselves are untouched.
+router.delete('/admin/occasions/:id', requireAuth, requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const id = Number(req.params.id);
+        if (!Number.isFinite(id)) return res.status(400).json({ error: 'Unknown group' });
+        const group = await loadGroup(connection, id);
+        if (!group) return res.status(404).json({ error: 'Group not found' });
+        const [members] = await connection.execute('DELETE FROM occasion_members WHERE group_id = ?', [id]);
+        const [proposals] = await connection.execute('DELETE FROM occasion_proposals WHERE group_id = ?', [id]);
+        const [quotes] = await connection.execute('DELETE FROM occasion_quotations WHERE group_id = ?', [id]);
+        const [orders] = await connection.execute('UPDATE orders SET occasion_group_id = NULL WHERE occasion_group_id = ?', [id]);
+        await connection.execute('DELETE FROM occasion_groups WHERE id = ?', [id]);
+        res.json({
+            removed: { group: { id, title: group.title, code: group.code }, members: members.affectedRows, proposals: proposals.affectedRows, quotations: quotes.affectedRows, orders_unlinked: orders.affectedRows }
+        });
+    } catch (err) {
+        console.error('Occasion delete error:', err.message);
+        res.status(500).json({ error: 'Could not remove the group' });
     } finally {
         if (connection) connection.release();
     }

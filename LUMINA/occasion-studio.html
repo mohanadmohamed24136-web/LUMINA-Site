@@ -191,6 +191,17 @@
             : '<div class="muted">Nothing proposed yet.</div>';
         html += '</div></div>';
 
+        if (state.me && (state.me.role === 'designer' || state.me.role === 'admin') && you.role) {
+            html += '<form id="proposal-form" class="mt-6 chip rounded p-4"><div class="label">PROPOSE FOR THIS GROUP</div>' +
+                '<div class="grid gap-2 mt-2 md:grid-cols-3">' +
+                '<input id="p-title" class="field rounded px-3 py-2 text-sm md:col-span-2" placeholder="What you would make for the group">' +
+                '<input id="p-amount" type="number" min="0" step="1" class="field rounded px-3 py-2 text-sm" placeholder="Your price, EGP">' +
+                '</div>' +
+                '<textarea id="p-desc" rows="2" class="field rounded px-3 py-2 text-sm w-full mt-2" placeholder="Fabric, cut, and how each piece follows that person&#39;s own measurements"></textarea>' +
+                '<button class="btn rounded px-4 py-2 text-sm mt-2">SEND THE PROPOSAL</button>' +
+                '<p class="muted text-[11px] mt-2">A proposal goes to the whole group. It never carries anybody else&#39;s measurements, and you will not see them either.</p></form>';
+        }
+
         if (!organiser && you.role) {
             html += '<div class="mt-6 grid gap-4 md:grid-cols-2">';
             html += '<form id="measure-form" class="chip rounded p-4"><div class="label">YOUR MEASUREMENTS (CM)</div>' +
@@ -251,6 +262,16 @@
             $('approve-form').addEventListener('submit', function (e) {
                 e.preventDefault();
                 run(api('POST', '/api/occasions/' + g.id + '/me/approve', { note: $('a-note').value }), 'You approved your specification.');
+            });
+        }
+        if ($('proposal-form')) {
+            $('proposal-form').addEventListener('submit', function (e) {
+                e.preventDefault();
+                run(api('POST', '/api/occasions/' + g.id + '/proposals', {
+                    title: $('p-title').value,
+                    description: $('p-desc').value,
+                    amount: $('p-amount').value === '' ? null : Number($('p-amount').value)
+                }), 'Proposal sent to the group.');
             });
         }
         if ($('order-form')) {
