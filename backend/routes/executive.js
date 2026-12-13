@@ -146,7 +146,7 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
              JOIN orders o ON o.id = i.order_id WHERE ${REAL_ORDER}`, [], [], unread, 'fit cases');
         const substitutionRows = await safe(connection,
             `SELECT s.price_delta FROM order_substitutions s JOIN orders o ON o.id = s.order_id WHERE ${REAL_ORDER}`, [], [], unread, 'fabric changes');
-        const circularRows = await safe(connection, 'SELECT state AS status FROM circular_requests WHERE deliberately_broken_column = 1', [], [], unread, 'circular requests');
+        const circularRows = await safe(connection, 'SELECT state AS status FROM circular_requests', [], [], unread, 'circular requests');
         const modifications = exec.modificationLines({ cases: caseRows, substitutions: substitutionRows, circular: circularRows });
 
         // Designer performance: pieces, delivered, on time against the promise, revenue, ratings.
