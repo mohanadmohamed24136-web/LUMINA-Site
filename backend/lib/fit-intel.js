@@ -135,6 +135,19 @@ function checkConsistency(garment, values, heightCm) {
         return { problems: [{ kind: 'unknown_garment', field: null, reason: 'This sheet does not name a garment type this record knows, so no rule can be applied to its numbers.' }] };
     }
     const clean = parseValues(values);
+    // A sheet nobody has filled in yet is empty, not eight separate problems. Saying that
+    // once is the honest reading of a draft.
+    const anyNumber = garment.fields.some((f) => num(clean[f.key]) !== null);
+    if (!anyNumber) {
+        return {
+            problems: [{
+                kind: 'empty_sheet',
+                field: null,
+                label: null,
+                reason: 'No number has been entered on this sheet yet, so there is nothing to check.'
+            }]
+        };
+    }
     const known = new Set(garment.fields.map((f) => f.key));
     for (const field of garment.fields) {
         const value = num(clean[field.key]);
@@ -196,6 +209,14 @@ function checkConsistency(garment, values, heightCm) {
 // review request the recheck loop already reads, and pressing the button is theirs.
 function remeasureSuggestion(flags, consistency) {
     const problems = (consistency && consistency.problems) || [];
+    // An empty draft needs filling in, not re-measuring: there is nothing to correct yet.
+    if (problems.length && problems.every((p) => p.kind === 'empty_sheet')) {
+        return {
+            needed: false,
+            fields: [],
+            note: 'This sheet has no numbers on it yet, so there is nothing to re-measure. It needs filling in first.'
+        };
+    }
     const wanted = [];
     for (const problem of problems) {
         if (problem.field && ['missing', 'out_of_range', 'taller_than_person', 'inseam_not_shorter'].includes(problem.kind) && !wanted.includes(problem.field)) {

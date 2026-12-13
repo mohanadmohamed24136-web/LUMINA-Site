@@ -117,3 +117,18 @@ test('nothing here produces a percentage', () => {
     const blob = JSON.stringify({ flags, suggestion, history });
     assert.equal(/%/.test(blob), false);
 });
+
+test('a sheet with no numbers is one empty sheet, not eight missing fields', () => {
+    const check = intel.checkConsistency(intel.garmentOrNull('shirt'), {}, null);
+    assert.equal(check.problems.length, 1);
+    assert.equal(check.problems[0].kind, 'empty_sheet');
+    assert.match(check.problems[0].reason, /nothing to check/);
+});
+
+test('an empty draft is not a re-measure: it needs filling in first', () => {
+    const check = intel.checkConsistency(intel.garmentOrNull('shirt'), {}, null);
+    const suggestion = intel.remeasureSuggestion([], check);
+    assert.equal(suggestion.needed, false);
+    assert.deepEqual(suggestion.fields, []);
+    assert.match(suggestion.note, /needs filling in first/);
+});

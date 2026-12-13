@@ -4357,7 +4357,10 @@ async function renderFitHistory() {
         } catch (err) { detail = null; }
         const garment = (sheet.garment_type || '').toString();
         let rows = '';
-        if (detail && detail.history && (detail.history.fields || []).length) {
+        const hasNumbers = !!(detail && detail.history && (detail.history.fields || []).some(function (f) { return f.latest !== null && f.latest !== undefined; }));
+        if (!hasNumbers && detail) {
+            rows = '<p class="text-[10px] font-bold text-gray-500">' + (currentLang === 'ar' ? 'مفيش أرقام على الورقة دي لسه.' : 'No numbers on this sheet yet.') + '</p>';
+        } else if (detail && detail.history && (detail.history.fields || []).length) {
             rows = detail.history.fields.map(function (field) {
                 const moves = (field.changes || []).map(function (c) {
                     return c.delta === 0 ? 'no change at v' + c.to_version : (c.delta > 0 ? '+' : '') + c.delta + ' cm at v' + c.to_version;
