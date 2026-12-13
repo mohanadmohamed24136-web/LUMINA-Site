@@ -114,4 +114,16 @@ function cancellationSummary(orders, cancellations) {
     return share;
 }
 
-module.exports = { MIN_SAMPLE, rate, average, onTime, marginAgainstEstimate, cancellationSummary, round2 };
+
+// One sentence that accounts for every row left out, so the screen never understates
+// how much of the history is ours rather than a customer's.
+function excludedNote(simulatedCount, markedCount) {
+    const total = (Number(simulatedCount) || 0) + (Number(markedCount) || 0);
+    if (!total) return 'No test or verification orders are recorded yet, so every figure above is from real orders.';
+    const parts = [];
+    if (Number(simulatedCount) > 0) parts.push(simulatedCount + ' from the simulated checkout');
+    if (Number(markedCount) > 0) parts.push(markedCount + ' marked as our own verification runs');
+    return total + ' order(s) are left out of every figure above (' + parts.join(' and ') + '): they are real rows, not real sales.';
+}
+
+module.exports = { excludedNote, MIN_SAMPLE, rate, average, onTime, marginAgainstEstimate, cancellationSummary, round2 };

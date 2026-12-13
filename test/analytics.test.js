@@ -55,3 +55,11 @@ test('an average needs a sample too', () => {
     assert.equal(one.enough, false);
     assert.equal(rules.average([]).value, null);
 });
+
+test('the left-out note accounts for every excluded row', () => {
+    assert.match(rules.excludedNote(17, 15), /^32 order\(s\)/);
+    assert.match(rules.excludedNote(17, 15), /17 from the simulated checkout and 15 marked as our own verification runs/);
+    assert.match(rules.excludedNote(0, 15), /^15 order\(s\)/);
+    assert.equal(/undefined|NaN/.test(rules.excludedNote(0, 0)), false);
+    assert.match(rules.excludedNote(0, 0), /every figure above is from real orders/);
+});

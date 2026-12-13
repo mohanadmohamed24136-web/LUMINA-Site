@@ -86,7 +86,7 @@ router.get('/admin/analytics', requireAuth, requireAdmin, async (req, res) => {
                 `SELECT i.designerEmail AS email, COUNT(*) AS pieces,
                         SUM(i.production_stage = 'delivery') AS delivered
                  FROM order_items i JOIN orders o ON o.id = i.order_id
-                 WHERE IFNULL(o.payment_simulated, 0) = 0
+                 WHERE IFNULL(o.payment_simulated, 0) = 0 AND IFNULL(o.is_test_order, 0) = 0
                  GROUP BY i.designerEmail`
             );
             designerRows.push(...rows);
@@ -113,7 +113,7 @@ router.get('/admin/analytics', requireAuth, requireAdmin, async (req, res) => {
                 delivered: Number(row.delivered) || 0
             })),
             notes: [
-                (Number(simulated.n) || 0) + ' test-payment order(s) are left out of every figure above: they are real rows but not real sales.',
+                rules.excludedNote(Number(simulated.n) || 0, Number(simulated.marked) || 0),
                 'Fit feedback is not recorded separately yet: the ratings counted here are the product reviews customers leave, not a fit-specific answer.',
                 'A rate is only shown as a result once there are at least ' + rules.MIN_SAMPLE + ' records behind it.'
             ]
