@@ -108,17 +108,25 @@ async function itemContext(connection, itemId) {
         );
         agreement = rows[0] || null;
     } catch (err) { agreement = null; }
+    // How many metres the piece was costed on. The specification holds it on its
+    // latest version (design_specs -> design_spec_versions.fields_json), so the metres
+    // come from the same figure the price was built on rather than a fresh guess.
     let metres = null;
     try {
         const [spec] = await connection.execute(
-            'SELECT fields_json FROM design_specs WHERE product_id = ? ORDER BY version DESC LIMIT 1',
+            `SELECT v.fields_json FROM design_specs s
+             JOIN design_spec_versions v ON v.spec_id = s.id
+             WHERE s.product_id = ? ORDER BY v.version DESC LIMIT 1`,
             [item.product_id]
         );
         if (spec.length && spec[0].fields_json) {
             const fields = typeof spec[0].fields_json === 'string' ? JSON.parse(spec[0].fields_json) : spec[0].fields_json;
             metres = rules.metresFor(fields && fields.fabric_metres);
         }
-    } catch (err) { metres = null; }
+    } catch (err) {
+        console.error('Substitution: could not read the metres:', err.message);
+        metres = null;
+    }
     return { item: item, agreement: agreement, metres: metres };
 }
 
