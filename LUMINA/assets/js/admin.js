@@ -1528,7 +1528,9 @@
             html += '<div class="adm-section-title" style="margin-top:12px">The numbers over time</div>' +
                 ((history.fields || []).map(function (field) {
                     var moves = (field.changes || []).length
-                        ? field.changes.map(function (c) { return (c.delta > 0 ? '+' : '') + c.delta + ' cm at v' + c.to_version; }).join(', ')
+                        ? field.changes.map(function (c) {
+                            return c.delta === 0 ? 'unchanged at v' + c.to_version : (c.delta > 0 ? '+' : '') + c.delta + ' cm at v' + c.to_version;
+                        }).join(', ')
                         : 'no change recorded';
                     return '<div class="adm-cell-sub">' + esc(field.label) + ': ' +
                         (field.latest === null || field.latest === undefined ? 'not recorded' : field.latest + ' cm') +
