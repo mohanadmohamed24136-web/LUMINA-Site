@@ -908,11 +908,9 @@ router.post('/measurements/:id/recheck', requireAuth, async (req, res) => {
             'UPDATE measurement_profiles SET values_json = ?, version = ?, status = ?, review_fields_json = NULL, updated_at = NOW() WHERE id = ?',
             [JSON.stringify(values), nextVersion, 'submitted', sheetId]
         );
-        await connection.execute(
-            `INSERT INTO measurement_versions (profile_id, version, values_json, fit_preference, height_cm, source)
-             VALUES (?, ?, ?, ?, ?, ?)`,
-            [sheetId, nextVersion, JSON.stringify(values), sheet.fit_preference || null, sheet.height_cm || null, 'recheck']
-        );
+        // The version row is written with the same helper every other save uses, so a
+        // re-measure lands in history exactly like a first submission.
+        await recordVersion(connection, sheet, nextVersion, values, 'recheck', new Date(), req.user.email);
         res.json({ sheet_id: sheetId, version: nextVersion, status: 'submitted', changes: changes });
     } catch (err) {
         console.error('Recheck answer error:', err.message);
