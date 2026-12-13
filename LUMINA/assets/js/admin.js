@@ -2399,17 +2399,17 @@
             html += '<div class="adm-card">';
             html += '<div class="adm-card-head"><div><div class="adm-section-title">Workshops and factories</div>' +
                 '<div class="adm-hint">Unverified means nobody has called them yet. The note is what the call taught you.</div></div></div>';
-            html += table('<th>Workshop</th><th>Area</th><th>Contact</th><th>Makes</th><th>Minimum</th><th>State</th><th class="adm-num">Orders</th><th>What it has done</th><th>Capacity</th><th class="adm-num">Actions</th>',
+            html += table('<th>Workshop</th><th>Area</th><th>Minimum</th><th>State</th><th class="adm-num">Orders</th><th>What it has done</th><th>Capacity</th><th class="adm-num">Actions</th>',
                 partners.map(function (p) {
                     var statePill = p.verification_state === 'verified' ? pill('verified', 'confirmed')
                         : (p.verification_state === 'rejected' ? pill('rejected', 'cancelled') : pill('unverified', 'pending'));
                     return '<tr>' +
                         '<td><div class="adm-cell-main">' + esc(p.business_name) + '</div>' +
                         (p.source_url ? '<div class="adm-cell-sub"><a href="' + esc(p.source_url) + '" target="_blank" rel="noopener">' + esc(p.source_note || 'source') + '</a></div>' : '') +
+                        '<div class="adm-cell-sub">' + esc(p.contact_phones || 'no phone on the listing') + '</div>' +
+                        '<div class="adm-cell-sub">' + esc(p.specialties || 'not stated') + '</div>' +
                         '</td>' +
                         '<td>' + esc(p.area || '—') + '</td>' +
-                        '<td>' + esc(p.contact_phones || 'no phone on the listing') + '</td>' +
-                        '<td class="adm-cell-sub">' + esc(p.specialties || 'not stated') + '</td>' +
                         '<td>' + esc(p.min_order || 'not published') + '</td>' +
                         '<td>' + statePill + (p.verification_note ? '<div class="adm-cell-sub">' + esc(p.verification_note) + '</div>' : '') + '</td>' +
                         '<td class="adm-num">' + Number(p.assignments || 0) + '</td>' +
