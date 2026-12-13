@@ -4358,8 +4358,21 @@ async function renderFitHistory() {
         const garment = (sheet.garment_type || '').toString();
         let rows = '';
         const hasNumbers = !!(detail && detail.history && (detail.history.fields || []).some(function (f) { return f.latest !== null && f.latest !== undefined; }));
+        const fieldProvenance = (detail && detail.fields) || [];
         if (!hasNumbers && detail) {
             rows = '<p class="text-[10px] font-bold text-gray-500">' + (currentLang === 'ar' ? 'مفيش أرقام على الورقة دي لسه.' : 'No numbers on this sheet yet.') + '</p>';
+        } else if (fieldProvenance.length) {
+            // Each number with where it came from. An estimate says so on the same line as
+            // the value, so a quick read cannot take it for a measurement.
+            rows = fieldProvenance.map(function (field) {
+                const tone = field.estimated ? 'text-amber-400' : 'text-gray-300';
+                return '<div class="py-1">' +
+                    '<div class="flex justify-between text-[10px] font-bold ' + tone + '">' +
+                    '<span>' + escapeHtml(field.label) + '</span>' +
+                    '<span>' + (field.value === null || field.value === undefined ? '—' : escapeHtml(String(field.value)) + ' cm') + '</span></div>' +
+                    '<p class="text-[9px] font-bold ' + (field.estimated ? 'text-amber-500' : 'text-gray-500') + '">' + escapeHtml(field.provenance) + '</p>' +
+                    '</div>';
+            }).join('');
         } else if (detail && detail.history && (detail.history.fields || []).length) {
             rows = detail.history.fields.map(function (field) {
                 const moves = (field.changes || []).map(function (c) {

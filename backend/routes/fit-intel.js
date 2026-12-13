@@ -10,6 +10,7 @@ const router = express.Router();
 const pool = require('../config/db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const intel = require('../lib/fit-intel');
+const provenance = require('../lib/field-provenance');
 
 function build(profile, versions, feedback) {
     const garment = intel.garmentOrNull(profile.garment_type);
@@ -162,11 +163,22 @@ router.get('/fit-intel/sheet/:id', requireAuth, async (req, res) => {
         const versions = await loadVersions(connection, profile.id);
         const feedback = await loadFeedback(connection, profile.id);
         const result = build(profile, versions, feedback);
+        // Every number with where it came from: the customer's own view must be able to tell
+        // an estimate from a measurement.
+        let marks = [];
+        try {
+            const [rows] = await connection.execute(
+                'SELECT profile_id, field_key, source, confirmed_at, review_status, note FROM measurement_field_marks WHERE profile_id = ?',
+                [profile.id]
+            );
+            marks = rows;
+        } catch (err) { marks = []; }
         res.json({
             sheet: result.sheet,
             history: result.history,
             problems: result.problems,
             feedback: result.feedback,
+            fields: provenance.fieldView(intel.garmentOrNull(profile.garment_type), profile.values_json, marks),
             next: result.problems.some((p) => p.kind === 'empty_sheet')
                 ? 'This sheet has no numbers on it yet. It needs filling in before anything can be checked.'
                 : (result.remeasure.needed

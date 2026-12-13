@@ -15,6 +15,7 @@ const { requireAuth, requireAdmin } = require('../middleware/auth');
 // module so a new garment is a data change and the rules can be tested alone.
 const fitRules = require('../lib/measurement-fit');
 const fitIntel = require('../lib/fit-intel');
+const provenance = require('../lib/field-provenance');
 const {
     UNIT, STEP, TOLERANCE_CM, METHODS, FIT_OPTIONS, FIT_LABELS,
     GARMENTS, garmentList, confidenceForSheet, versionSource,
@@ -175,6 +176,22 @@ const TABLES = [
     )`,
     // The blueprint's four post-delivery questions, tied to the garment and to the
     // exact version of the sheet the piece was made from.
+    // One mark per field: where the number came from, when it was confirmed, and what the
+    // studio did with it. A number without a mark is reported as having no source rather
+    // than being called measured.
+    `CREATE TABLE IF NOT EXISTS measurement_field_marks (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        profile_id INT NOT NULL,
+        field_key VARCHAR(64) NOT NULL,
+        source VARCHAR(24) NOT NULL,
+        confirmed_at DATETIME DEFAULT NULL,
+        review_status VARCHAR(16) NOT NULL DEFAULT 'unreviewed',
+        note VARCHAR(300) DEFAULT NULL,
+        recorded_by VARCHAR(255) DEFAULT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_field (profile_id, field_key),
+        FOREIGN KEY (profile_id) REFERENCES measurement_profiles(id) ON DELETE CASCADE
+    )`,
     `CREATE TABLE IF NOT EXISTS measurement_feedback (
         id INT AUTO_INCREMENT PRIMARY KEY,
         profile_id INT NOT NULL,
@@ -434,8 +451,10 @@ router.get('/admin/measurements', requireAdmin, async (req, res) => {
             }
         }
 
+        const marksBySheet = await readMarks(connection, ids);
         const queue = rows.map((row) => {
             const profile = sheetWithConfidence(row);
+            profile.fields = provenance.fieldView(garmentOrNull(row.garment_type), parseValues(row.values_json), marksBySheet[row.id] || []);
             const flags = profile.flags || {};
             const questions = Array.isArray(flags.questions) ? flags.questions : [];
             const contested = Array.isArray(flags.contested) ? flags.contested : [];
@@ -516,6 +535,14 @@ router.put('/admin/measurements/:id/review', requireAdmin, async (req, res) => {
             'UPDATE measurement_profiles SET status = ?, reviewer_email = ?, review_note = ?, review_fields_json = ?, reviewed_at = NOW() WHERE id = ?',
             [nextStatus, req.user.email, note || null, reviewFields, sheetId]
         );
+        // The decision lands on the numbers themselves. A re-measure marks the fields it
+        // asks about; a hold or a flag marks them all, because the whole sheet is stopped.
+        if (decision === 're_measure') {
+            await setReviewStatus(connection, sheetId, JSON.parse(reviewFields || '[]'), 're_measure');
+        } else {
+            const allFields = (garment ? garment.fields.map((f) => f.key) : []);
+            await setReviewStatus(connection, sheetId, allFields, nextStatus);
+        }
 
         // The order items cut from this sheet follow the decision: cleared lets them
         // into production, anything else holds them where they are.
@@ -679,6 +706,65 @@ async function ownSheet(connection, id, userEmail, statuses) {
     return { sheet };
 }
 
+// The marks are written beside the numbers, never instead of them: a failure here leaves
+// the sheet exactly as it was and shows in the log.
+async function recordFieldMarks(connection, profileId, values, source, confirmedAt, by, reviewStatus) {
+    const clean = values || {};
+    for (const key of Object.keys(clean)) {
+        if (clean[key] === null || clean[key] === undefined || clean[key] === '') continue;
+        try {
+            await connection.execute(
+                `INSERT INTO measurement_field_marks (profile_id, field_key, source, confirmed_at, review_status, recorded_by)
+                 VALUES (?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE source = VALUES(source), confirmed_at = VALUES(confirmed_at),
+                                         review_status = VALUES(review_status), recorded_by = VALUES(recorded_by)`,
+                [profileId, String(key).slice(0, 64), String(source || 'unknown'), confirmedAt || null, String(reviewStatus || 'unreviewed'), by || null]
+            );
+        } catch (err) {
+            console.error('Field mark write failed for sheet ' + profileId + ' field ' + key + ': ' + err.message);
+        }
+    }
+}
+
+async function readMarks(connection, profileIds) {
+    const ids = (profileIds || []).filter((id) => Number.isInteger(Number(id)));
+    if (!ids.length) return {};
+    const marks = {};
+    try {
+        const placeholders = ids.map(() => '?').join(',');
+        const [rows] = await connection.execute(
+            'SELECT profile_id, field_key, source, confirmed_at, review_status, note FROM measurement_field_marks WHERE profile_id IN (' + placeholders + ')',
+            ids
+        );
+        for (const row of rows) {
+            marks[row.profile_id] = marks[row.profile_id] || [];
+            marks[row.profile_id].push(row);
+        }
+    } catch (err) {
+        console.error('Field marks read failed: ' + err.message);
+    }
+    return marks;
+}
+
+async function setReviewStatus(connection, profileId, fieldKeys, status) {
+    const keys = (fieldKeys || []).map((key) => String(key));
+    if (!keys.length) return;
+    try {
+        const placeholders = keys.map(() => '?').join(',');
+        await connection.execute(
+            'UPDATE measurement_field_marks SET review_status = ? WHERE profile_id = ? AND field_key IN (' + placeholders + ')',
+            [String(status), profileId].concat(keys)
+        );
+    } catch (err) {
+        console.error('Field review write failed for sheet ' + profileId + ': ' + err.message);
+    }
+}
+
+async function fieldsFor(connection, sheet) {
+    const marks = await readMarks(connection, [sheet.id]);
+    return provenance.fieldView(garmentOrNull(sheet.garment_type), parseValues(sheet.values_json), marks[sheet.id] || []);
+}
+
 router.post('/measurements', requireAuth, async (req, res) => {
     let connection;
     try {
@@ -747,6 +833,9 @@ router.put('/measurements/:id', requireAuth, async (req, res) => {
         // The numbers that were just replaced stay readable: an order that was cut
         // from them can still be explained.
         await recordVersion(connection, Object.assign({}, sheet, { fit_preference: fit, height_cm: height }), nextVersion, checked.values, versionSource(sheet), sheet.confirmed_at, req.user.email);
+        // A number that has just been edited cannot keep an earlier review: it goes back to
+        // unreviewed so nobody reads a cleared sheet that no longer matches.
+        await recordFieldMarks(connection, sheet.id, checked.values, provenance.sourceFromVersionSource(versionSource(sheet)), sheet.confirmed_at, req.user.email, 'unreviewed');
         res.json({
             id: sheet.id,
             status: sheet.status,
@@ -846,6 +935,8 @@ router.post('/measurements/:id/answer', requireAuth, async (req, res) => {
             'UPDATE measurement_profiles SET values_json = ?, flags_json = ?, updated_at = NOW() WHERE id = ?',
             [JSON.stringify(values), JSON.stringify(flags), sheet.id]
         );
+        // Answering a question makes that one number the customer's own, with today's date.
+        await recordFieldMarks(connection, sheet.id, { [field.key]: values[field.key] }, 'customer_entered', new Date(), req.user.email, 'unreviewed');
         res.json({ values: values, contested: flags.contested });
     } catch (err) {
         console.error('Answer error:', err.message);
@@ -953,6 +1044,7 @@ router.post('/measurements/:id/recheck', requireAuth, async (req, res) => {
         // The version row is written with the same helper every other save uses, so a
         // re-measure lands in history exactly like a first submission.
         await recordVersion(connection, sheet, nextVersion, values, 'recheck', new Date(), req.user.email);
+        await recordFieldMarks(connection, sheetId, values, 'recheck', new Date(), req.user.email, 'unreviewed');
         res.json({ sheet_id: sheetId, version: nextVersion, status: 'submitted', changes: changes });
     } catch (err) {
         console.error('Recheck answer error:', err.message);
@@ -1030,6 +1122,9 @@ router.post('/measurements/:id/submit', requireAuth, async (req, res) => {
         // confirmed_at is the customer saying these are the numbers; the version row
         // is what makes that statement checkable later.
         await recordVersion(connection, sheet, nextVersion, checked.values, source, new Date(), req.user.email);
+        // The moment the customer says these are the numbers is the confirmation date every
+        // field carries from here on.
+        await recordFieldMarks(connection, sheet.id, checked.values, provenance.sourceFromVersionSource(source), new Date(), req.user.email, 'unreviewed');
         res.json({ id: sheet.id, status: 'submitted', version: nextVersion, source: source });
     } catch (err) {
         console.error('Submit sheet error:', err.message);
@@ -1073,7 +1168,10 @@ router.get('/measurements/:id', requireAuth, async (req, res) => {
         const row = rows[0];
         const isOwner = String(row.user_email).toLowerCase() === String(req.user.email).toLowerCase();
         if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Sheet not found' });
-        res.json(sheetWithConfidence(row));
+        const payload = sheetWithConfidence(row);
+        // Every number with its source, its confirmation date and its review state.
+        payload.fields = await fieldsFor(connection, row);
+        res.json(payload);
     } catch (err) {
         console.error('Read sheet error:', err.message);
         res.status(500).json({ error: 'Could not read the sheet' });

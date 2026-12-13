@@ -1527,6 +1527,15 @@
                 ' version(s) on record · status ' + esc(sheet.status || 'unknown') + '</div>' +
                 '<div class="adm-hint">' + esc(history.note || '') + '</div>';
 
+            if ((data.fields || []).length) {
+                html += '<div class="adm-section-title" style="margin-top:12px">Each number, and where it came from</div>' +
+                    data.fields.map(function (field) {
+                        return '<div class="adm-cell-sub" style="margin-bottom:4px">' + esc(field.label) + ': ' +
+                            (field.value === null || field.value === undefined ? '—' : field.value + ' cm') +
+                            ' · ' + esc(field.provenance) + '</div>';
+                    }).join('');
+            }
+
             html += '<div class="adm-section-title" style="margin-top:12px">The numbers over time</div>' +
                 ((history.fields || []).map(function (field) {
                     var moves = (field.changes || []).length
