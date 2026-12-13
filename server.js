@@ -17,18 +17,25 @@ const { attachSession, isSecretConfigured } = require('./backend/middleware/auth
 // ones that never touch a session, and the rewrites served the static index.html
 // for /api instead of JSON. It is reported loudly and the session routes fail
 // closed instead: no cookie can be verified, and sign-in answers 503.
-pricingRoutes.ensureSchemaOnce().catch((err) => {
-    console.error('Pricing schema check failed at boot:', err.message);
-});
-materialRoutes.ensureSchemaOnce().catch((err) => {
-    console.error('Materials schema check failed at boot:', err.message);
-});
-orderPassportRoutes.ensureSchemaOnce().catch((err) => {
-    console.error('Order passport schema check failed at boot:', err.message);
-});
-designSpecRoutes.ensureSchemaOnce().catch((err) => {
-    console.error('Design specification schema failed; the module will retry on its next request:', err && err.message);
-});
+// The schema guards run at boot so a cold start leaves the database ready. On a
+// serverless host the first connection can lose a race with the database waking up,
+// and a single failed attempt used to leave /api/health calling a working module
+// broken until somebody hit its own ready probe. One retry after a short pause costs
+// nothing and removes that false alarm; a real failure is still reported.
+function bootSchemaGuard(label, mod) {
+    const attempt = (remaining) => mod.ensureSchemaOnce().catch((err) => {
+        if (remaining > 0) {
+            return new Promise((resolve) => setTimeout(resolve, 1500)).then(() => attempt(remaining - 1));
+        }
+        console.error(label + ' schema check failed at boot; the module retries on its next request:', err && err.message);
+    });
+    return attempt(1);
+}
+
+bootSchemaGuard('Pricing', pricingRoutes);
+bootSchemaGuard('Materials', materialRoutes);
+bootSchemaGuard('Order passport', orderPassportRoutes);
+bootSchemaGuard('Design specification', designSpecRoutes);
 
 if (!isSecretConfigured()) {
     console.error('SESSION_SECRET is missing or shorter than 32 characters. Sign-in and sessions are disabled until it is set; the rest of the site keeps serving.');
