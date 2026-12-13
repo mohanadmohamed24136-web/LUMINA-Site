@@ -175,6 +175,9 @@
         return request('/admin/order-items/' + itemId + '/stage', { method: 'PUT', body: { stage: value || null } })
             .then(function () {
                 toast('Production stage updated');
+                // The passport is the record of the move that just happened, so it
+                // is read again rather than left showing the history from before.
+                if (currentDrawerOrderId) loadPassport(currentDrawerOrderId);
                 return load('orders', true);
             })
             .catch(function (err) {
@@ -680,9 +683,12 @@
         host.innerHTML = html + '</div>';
     }
 
+    var currentDrawerOrderId = null;
+
     function openOrderDrawer(orderId) {
         var order = ordersList().filter(function (o) { return String(o.id) === String(orderId); })[0];
         if (!order) return;
+        currentDrawerOrderId = order.id;
         var items = orderItems(order);
         var body = '<div class="adm-section-title">Shipping</div><dl class="adm-def">' +
             '<dt>Customer</dt><dd>' + esc(order.shipping_name || '—') + '</dd>' +
