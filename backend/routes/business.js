@@ -222,7 +222,7 @@ async function requestDetail(connection, request) {
         tiers: parseJson(request.tiers, []),
         branding: request.branding,
         size_distribution: parseJson(request.size_distribution, {}),
-        deadline: request.deadline ? String(request.deadline).slice(0, 10) : null,
+        deadline: request.deadline ? rules.dayText(request.deadline) : null,
         status: request.status,
         created_at: request.created_at,
         quotation: quotation ? {
@@ -594,7 +594,7 @@ router.get('/admin/business/units/:code', requireAuth, requireAdmin, async (req,
                 batch_number: row.batch_number,
                 delivered_at: row.delivered_at,
                 quantity: Number(row.quantity),
-                deadline: row.deadline ? String(row.deadline).slice(0, 10) : null
+                deadline: row.deadline ? rules.dayText(row.deadline) : null
             }
         });
     } catch (err) {

@@ -60,10 +60,18 @@ function tierPrice(tiers, quantity) {
     return price;
 }
 
+// A DATE or DATETIME comes back from the driver as a Date, and String() on that gives
+// the weekday rather than the date. One normaliser, used everywhere a date is shown.
+function dayText(value) {
+    if (!value) return '';
+    if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
+    return String(value).slice(0, 10);
+}
+
 // Production waits for a sample decision, and only an approval opens it.
 function sampleState(sample) {
     if (!sample) return { state: 'none', can_start: false, label: 'No sample requested yet' };
-    if (sample.status === 'approved') return { state: 'approved', can_start: true, label: 'Sample approved on ' + String(sample.decided_at || '').slice(0, 10) };
+    if (sample.status === 'approved') return { state: 'approved', can_start: true, label: 'Sample approved on ' + dayText(sample.decided_at) };
     if (sample.status === 'changes_requested') return { state: 'changes', can_start: false, label: 'Changes requested: ' + (sample.note || 'no note recorded') };
     return { state: 'waiting', can_start: false, label: 'Waiting for the business to answer' };
 }
@@ -109,6 +117,7 @@ function requestStage(request, quotation, sample, batches) {
 
 module.exports = {
     SIZES,
+    dayText,
     normaliseSizes,
     sizeTotal,
     cleanTiers,

@@ -64,3 +64,10 @@ test('the stage names what the request is actually waiting on', () => {
     assert.equal(rules.requestStage(request, { status: 'accepted' }, { status: 'approved' }, [{ units: 4 }]), 'delivering');
     assert.equal(rules.requestStage(request, { status: 'accepted' }, { status: 'approved' }, [{ units: 10 }]), 'delivered');
 });
+
+test('a date that arrives as a Date reads as a date, not a weekday', () => {
+    assert.equal(rules.dayText(new Date('2027-03-15T00:00:00Z')), '2027-03-15');
+    assert.equal(rules.dayText('2027-03-15'), '2027-03-15');
+    assert.equal(rules.dayText(null), '');
+    assert.match(rules.sampleState({ status: 'approved', decided_at: new Date('2026-12-13T08:00:00Z') }).label, /2026-12-13/);
+});
