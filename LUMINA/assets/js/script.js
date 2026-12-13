@@ -3525,6 +3525,10 @@ async function renderOrdersInDashboard() {
                         ${currentLang === 'ar' ? 'تغيير القماش' : 'A change of fabric'} · ${escapeHtml(item.product_name)}
                     </button>
                     <div id="sub-cust-${item.id}" class="hidden mt-2 space-y-1"></div>
+                    <button type="button" class="block text-[9px] font-black uppercase tracking-[0.2em] text-green-400" data-quality-cust="${item.id}">
+                        ${currentLang === 'ar' ? 'سجل الجودة' : 'The quality record'} · ${escapeHtml(item.product_name)}
+                    </button>
+                    <div id="qual-cust-${item.id}" class="hidden mt-2 space-y-1"></div>
                     `).join('')}
                     <button type="button" class="block text-[9px] font-black uppercase tracking-[0.2em] text-primary-gold" data-record="${order.id}">
                         ${currentLang === 'ar' ? 'سجل هذا الطلب' : 'The record of this order'}
@@ -4324,6 +4328,33 @@ async function openCustomerQuotation(itemId) {
         '<p id="q-cust-result-' + itemId + '" class="text-[9px] font-bold text-gray-500"></p>';
 }
 
+// What happened to this piece, in sentences, straight from the record. The missing
+// parts are named as missing: a record that is not complete says so rather than
+// looking finished.
+async function openCustomerQuality(itemId) {
+    const host = document.getElementById('qual-cust-' + itemId);
+    if (!host) return;
+    if (!host.classList.contains('hidden')) { host.classList.add('hidden'); return; }
+    host.classList.remove('hidden');
+    host.innerHTML = '<p class="text-[9px] font-bold text-gray-500">' + (currentLang === 'ar' ? 'بنقرأ السجل...' : 'Reading the record...') + '</p>';
+    try {
+        const res = await fetch(`${API_BASE}/quality/order-items/${itemId}/summary`, { credentials: 'include' });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || 'Could not read the record');
+        const sentences = data.sentences || [];
+        host.innerHTML =
+            '<p class="text-[9px] font-black uppercase tracking-widest ' + (data.complete ? 'text-green-400' : 'text-amber-400') + '">' +
+            (data.complete
+                ? (currentLang === 'ar' ? 'كل سطر في السجل وراه مستند' : 'Every line of this record has something behind it')
+                : (currentLang === 'ar' ? 'السجل لسه ناقص' : 'This record is not complete yet')) + '</p>' +
+            sentences.map(function (sentence) {
+                return '<p class="text-[10px] font-bold text-gray-300">' + escapeHtml(sentence) + '</p>';
+            }).join('');
+    } catch (err) {
+        host.innerHTML = '<p class="text-[9px] font-bold text-red-400">' + escapeHtml(err.message || 'Could not read the record') + '</p>';
+    }
+}
+
 async function acceptQuotation(revisionId, itemId) {
     const out = document.getElementById('q-cust-result-' + itemId);
     try {
@@ -4360,6 +4391,8 @@ async function askQuotationQuestion(revisionId, itemId) {
 document.addEventListener('click', function (event) {
     const q = event.target && event.target.closest ? event.target.closest('[data-quotation]') : null;
     if (q) { openCustomerQuotation(q.getAttribute('data-quotation')); }
+    const qual = event.target && event.target.closest ? event.target.closest('[data-quality-cust]') : null;
+    if (qual) { openCustomerQuality(qual.getAttribute('data-quality-cust')); }
 });
 
 // ---------------------------------------------------------------------------

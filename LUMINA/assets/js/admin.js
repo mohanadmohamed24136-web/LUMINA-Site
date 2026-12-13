@@ -755,7 +755,9 @@
         // the passport to finish rendering or it would be replaced by it.
         loadPassport(order.id)
             .then(function () { return loadCancelRequest(order.id); })
-            .then(function () { loadAssignment(order.id); });
+            .then(function () { loadAssignment(order.id); })
+            .then(function () { loadRecommendations(order.id); })
+            .then(function () { loadQualityRecords(order.id); });
     }
 
     // Who is making this order. Nothing is auto-assigned: the admin picks a workshop
@@ -791,6 +793,107 @@
                 target.appendChild(block);
             })
             .catch(function () { /* the drawer still works without this block */ });
+    }
+
+    // What the console suggests for this piece, why, and what it does not know. The
+    // suggestion never assigns: the select and the Assign button are the only way a piece
+    // moves, and the admin presses it.
+    function loadRecommendations(orderId) {
+        var order = ordersList().filter(function (o) { return String(o.id) === String(orderId); })[0];
+        if (!order) return Promise.resolve();
+        var items = orderItems(order);
+        if (!items.length) return Promise.resolve();
+        return Promise.all(items.map(function (item) {
+            return request('/admin/production/recommend/' + item.id)
+                .then(function (data) { return { item: item, data: data }; })
+                .catch(function () { return { item: item, data: null }; });
+        })).then(function (results) {
+            var target = document.getElementById('order-passport');
+            if (!target) return;
+            var block = document.createElement('div');
+            block.className = 'adm-card';
+            block.style.marginTop = '12px';
+            var html = '<div class="adm-section-title">Suggested workshops</div>' +
+                '<div class="adm-hint">Ranked on what is recorded: garment match, area, verification, and completed pieces where any exist. Nothing is assigned from here.</div>';
+            results.forEach(function (r) {
+                html += '<div class="adm-cell-main" style="margin-top:10px">' + esc(r.item.product_name) + '</div>';
+                if (!r.data) {
+                    html += '<div class="adm-cell-sub">Could not read the suggestions for this piece, so none are shown.</div>';
+                    return;
+                }
+                var piece = r.data.piece || {};
+                html += '<div class="adm-cell-sub">Garment type: ' + esc(piece.garment_type || 'not recorded') + ' (' + esc(piece.garment_type_source || 'source not recorded') + ')</div>';
+                var list = r.data.recommendations || [];
+                if (!list.length) {
+                    html += '<div class="adm-cell-sub" style="margin-top:4px">No suggestion to make. ' + esc(r.data.note || '') + '</div>';
+                } else {
+                    html += '<ol style="margin:6px 0 0 18px;padding:0">' + list.map(function (p) {
+                        return '<li class="adm-cell-sub" style="margin-bottom:6px">' +
+                            '<strong>' + esc(p.name) + '</strong> · ' + Number(p.score) + ' point(s) · ' +
+                            '<button class="adm-btn adm-btn--sm" data-pick-partner="' + Number(p.partner_id) + '">Choose below</button>' +
+                            '<div>' + esc((p.reasons || []).join(' · ') || 'No reason recorded') + '</div>' +
+                            (p.caveat ? '<div class="adm-hint">' + esc(p.caveat) + '</div>' : '') +
+                            '</li>';
+                    }).join('') + '</ol>';
+                    html += '<div class="adm-hint" style="margin-top:6px">' + esc(r.data.note || '') + '</div>';
+                }
+                if (r.data.caveat) html += '<div class="adm-hint">' + esc(r.data.caveat) + '</div>';
+            });
+            block.innerHTML = html;
+            target.appendChild(block);
+            Array.prototype.forEach.call(block.querySelectorAll('[data-pick-partner]'), function (btn) {
+                btn.addEventListener('click', function () {
+                    var select = document.getElementById('assign-partner');
+                    var wanted = btn.getAttribute('data-pick-partner');
+                    if (!select) { toast('The workshop list is not open on this drawer', 'err'); return; }
+                    select.value = wanted;
+                    if (select.value !== wanted) { toast('That workshop is not in the list above', 'err'); return; }
+                    toast('Chosen in the workshop list above. Press Assign to record it.');
+                });
+            });
+        }).catch(function () { /* the drawer still works without suggestions */ });
+    }
+
+    // The quality record for each piece in this order: every line names the row behind it,
+    // and a line with nothing behind it is missing, not pending.
+    function loadQualityRecords(orderId) {
+        var order = ordersList().filter(function (o) { return String(o.id) === String(orderId); })[0];
+        if (!order) return Promise.resolve();
+        var items = orderItems(order);
+        if (!items.length) return Promise.resolve();
+        return Promise.all(items.map(function (item) {
+            return request('/quality/order-items/' + item.id)
+                .then(function (data) { return { item: item, passport: data && data.passport }; })
+                .catch(function () { return { item: item, passport: null }; });
+        })).then(function (results) {
+            var target = document.getElementById('order-passport');
+            if (!target) return;
+            var block = document.createElement('div');
+            block.className = 'adm-card';
+            block.style.marginTop = '12px';
+            var html = '<div class="adm-section-title">Quality record</div>' +
+                '<div class="adm-hint">Every line comes from a row. A line with no row behind it is listed as missing, not as pending.</div>';
+            results.forEach(function (r) {
+                var passport = r.passport;
+                html += '<div class="adm-cell-main" style="margin-top:10px">' + esc(r.item.product_name) +
+                    ' <span class="adm-hint">piece ' + Number(r.item.id) + '</span></div>';
+                if (!passport) {
+                    html += '<div class="adm-cell-sub">Could not read the quality record for this piece.</div>';
+                    return;
+                }
+                var record = passport.record || { lines: [], missing: [], complete: false };
+                var lines = record.lines || [];
+                html += '<div class="adm-cell-sub">' + (record.complete
+                    ? 'Complete: every line has a row behind it.'
+                    : record.missing.length + ' of ' + lines.length + ' lines missing.') + '</div>';
+                html += lines.map(function (line) {
+                    return '<div class="adm-cell-sub" style="margin-top:3px">' + (line.present ? '\u2713 ' : '\u2717 ') +
+                        esc(line.label) + ': ' + esc(line.evidence) + '</div>';
+                }).join('');
+            });
+            block.innerHTML = html;
+            target.appendChild(block);
+        }).catch(function () { /* the record adds to the drawer and never blocks it */ });
     }
 
     function assignPartner(orderId, partnerId, acknowledge) {
@@ -2118,17 +2221,65 @@
 
     // The production network: every workshop we have a record of, with the state
     // somebody set and the listing the details came from. Nothing here is a quote.
+    // What needs a decision, grouped by the kind of problem so thirteen items read as a
+    // few problems with counts rather than thirteen separate alarms.
+    var MONITORING_GROUPS = {
+        missing_material: { title: 'No material recorded', hint: 'Neither the estimate nor the tech pack has a material for the piece.' },
+        late: { title: 'Past the promised date', hint: 'The promised date is the listing lead time counted from the order date.' },
+        due_soon: { title: 'Due soon', hint: 'Inside the warning window before the promised date.' },
+        unapproved_spec: { title: 'Tech pack version not approved', hint: 'A version is current that the customer has not approved.' },
+        capacity: { title: 'Workshop over its open-piece limit', hint: 'The workshop holding the piece has more open pieces than the limit.' }
+    };
+
+    function monitoringHtml(data) {
+        if (!data) {
+            return '<div class="adm-card"><div class="adm-card-body adm-muted">The production watch could not be read, so nothing is listed here. That is not the same as nothing being wrong.</div></div>';
+        }
+        var items = data.items || [];
+        if (!items.length) {
+            return '<div class="adm-card"><div class="adm-card-body adm-muted">Nothing is flagged: every open piece has a material, a promised date that has not passed, and an approved specification.</div></div>';
+        }
+        var groups = {};
+        items.forEach(function (item) { (groups[item.kind] = groups[item.kind] || []).push(item); });
+        var html = '<div class="adm-card"><div class="adm-card-head"><div><div class="adm-section-title">Production watch</div>' +
+            '<div class="adm-hint">' + items.length + ' item(s) need a decision, in ' + Object.keys(groups).length +
+            ' kind(s) of problem. ' + Number(data.high || 0) + ' are urgent.</div></div></div><div class="adm-card-body">';
+        Object.keys(MONITORING_GROUPS).forEach(function (kind) {
+            var list = groups[kind];
+            if (!list || !list.length) return;
+            var meta = MONITORING_GROUPS[kind];
+            html += '<div style="margin-bottom:16px">' +
+                '<div class="adm-cell-main">' + esc(meta.title) + ' ' + pill('pending', String(list.length)) + '</div>' +
+                '<div class="adm-hint">' + esc(meta.hint) + '</div>' +
+                list.map(function (item) {
+                    return '<div class="adm-item-row"><div><div class="adm-cell-sub">' + esc(item.what) + '</div>' +
+                        '<div class="adm-cell-sub" style="margin-top:2px">Next: ' + esc(item.action) + '</div></div>' +
+                        '<div class="adm-num">' + (item.order_id
+                            ? '<button class="adm-btn adm-btn--sm" data-monitor-order="' + Number(item.order_id) + '">Open the order</button>'
+                            : '') + '</div></div>';
+                }).join('') + '</div>';
+        });
+        html += (data.note ? '<div class="adm-hint">' + esc(data.note) + '</div>' : '') + '</div></div>';
+        return html;
+    }
+
     function renderProduction() {
         var host = $('#production-body');
         if (!host) return;
         host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">Reading the workshops…</div></div>';
-        request('/admin/production-partners').then(function (data) {
+        Promise.all([
+            request('/admin/production-partners'),
+            request('/admin/production/monitoring').catch(function () { return null; })
+        ]).then(function (all) {
+            var data = all[0];
             var partners = (data && data.partners) || [];
+            var html = monitoringHtml(all[1]);
             if (!partners.length) {
-                host.innerHTML = '<div class="adm-card">' + emptyState('No workshops yet', 'A partner record is added by the admin, with where its details came from.') + '</div>';
+                html += '<div class="adm-card">' + emptyState('No workshops yet', 'A partner record is added by the admin, with where its details came from.') + '</div>';
+                host.innerHTML = html;
                 return;
             }
-            var html = '<div class="adm-card">';
+            html += '<div class="adm-card">';
             html += '<div class="adm-card-head"><div><div class="adm-section-title">Workshops and factories</div>' +
                 '<div class="adm-hint">Unverified means nobody has called them yet. The note is what the call taught you.</div></div></div>';
             html += table('<th>Workshop</th><th>Area</th><th>Contact</th><th>Makes</th><th>Minimum</th><th>State</th><th class="adm-num">Orders</th><th class="adm-num">Actions</th>',
@@ -2336,7 +2487,7 @@
             if (target) openDesignerThread(target.getAttribute('data-message-designer'), target.getAttribute('data-name'));
         });
         document.addEventListener('click', function (event) {
-            var target = event.target.closest('[data-view], [data-goto], [data-page], [data-order], [data-rename], [data-product-status], [data-delete-product], [data-designer], [data-delete-user], [data-verify-user], [data-delete-feedback], [data-action], [data-retry], [data-sheet-clear], [data-sheet-flag], [data-sheet-hold], [data-sheet-delete]');
+            var target = event.target.closest('[data-view], [data-goto], [data-page], [data-order], [data-rename], [data-product-status], [data-delete-product], [data-designer], [data-delete-user], [data-verify-user], [data-delete-feedback], [data-action], [data-retry], [data-sheet-clear], [data-sheet-flag], [data-sheet-hold], [data-sheet-delete], [data-monitor-order]');
             if (!target) return;
 
             if (target.hasAttribute('data-view')) { navigate(target.getAttribute('data-view')); return; }
@@ -2372,6 +2523,7 @@
             if (target.hasAttribute('data-assign-order')) { runAssignment(target.getAttribute('data-assign-order')); return; }
             if (target.hasAttribute('data-partner-state')) { openPartnerStateDialog(target.getAttribute('data-partner-state')); return; }
             if (target.hasAttribute('data-order')) { openOrderDrawer(target.getAttribute('data-order')); return; }
+            if (target.hasAttribute('data-monitor-order')) { openOrderDrawer(target.getAttribute('data-monitor-order')); return; }
             if (target.hasAttribute('data-rename')) { openRenameDialog(target.getAttribute('data-rename')); return; }
             if (target.hasAttribute('data-product-status')) {
                 setProductStatus(target.getAttribute('data-product-status'), target.getAttribute('data-status'));

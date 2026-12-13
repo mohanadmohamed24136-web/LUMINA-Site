@@ -78,7 +78,12 @@ router.get('/admin/production/monitoring', requireAuth, requireAdmin, async (req
             });
         });
 
-        const items = intel.monitoringItems({ items: prepared, now: new Date(), openByPartner: openByPartner });
+        // The order each item belongs to, so the console can open the order from the watch
+        // list instead of making the admin hunt for it.
+        const orderByItem = {};
+        for (const row of rows) orderByItem[row.id] = row.order_id;
+        const items = intel.monitoringItems({ items: prepared, now: new Date(), openByPartner: openByPartner })
+            .map((item) => Object.assign({}, item, { order_id: orderByItem[item.item_id] || null }));
         res.json({
             count: items.length,
             high: items.filter((i) => i.severity === 'high').length,
