@@ -136,13 +136,21 @@ router.get('/admin/production/recommend/:itemId', requireAuth, requireAdmin, asy
             avg_completion_days: history[p.id] ? history[p.id].avg_days : null
         }));
 
-        const garment = String(item.product_type || '') === 'made_to_measure' ? 'tailoring' : 'garment';
+        // The garment type comes from the tech pack when there is one, because that is the
+        // only record of what the piece actually is. Without it, the listing type is a
+        // coarse proxy and the note says so.
+        const [specs] = await connection.execute(
+            'SELECT garment_type FROM design_specs WHERE product_id = ? ORDER BY id DESC LIMIT 1',
+            [item.product_id]
+        );
+        const specGarment = specs[0] && specs[0].garment_type ? String(specs[0].garment_type) : null;
+        const garment = specGarment || (String(item.product_type || '') === 'made_to_measure' ? 'tailoring' : 'garment');
         const result = intel.rankPartners(enriched, {
             garment_category: garment,
             location: String(item.shipping_address || '').split(',').slice(-1)[0].trim()
         });
         res.json({
-            piece: { id: item.id, product_name: item.product_name },
+            piece: { id: item.id, product_name: item.product_name, garment_type: garment, garment_type_source: specGarment ? 'tech pack' : 'listing type, because no tech pack is recorded' },
             recommendations: result.ranked.slice(0, 5),
             note: result.note,
             caveat: 'This is a suggestion with reasons attached. Assigning the piece is the admin call and is not done here.'
