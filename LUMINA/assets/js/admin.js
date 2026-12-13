@@ -12,7 +12,7 @@
         ? 'http://localhost:3000/api'
         : window.location.origin + '/api';
 
-    var VIEWS = ['overview', 'orders', 'products', 'measurements', 'materials', 'suppliers', 'production', 'analytics', 'moderation', 'gallery', 'designers', 'customers', 'conversations', 'feedback', 'money'];
+    var VIEWS = ['overview', 'executive', 'orders', 'products', 'measurements', 'materials', 'suppliers', 'production', 'analytics', 'moderation', 'gallery', 'designers', 'customers', 'conversations', 'feedback', 'money'];
     // The sidebar calls the last screen "Revenue", so that is the name people put
     // in the URL. The view is keyed "money" internally: accept either name, and
     // keep the address bar on the one people expect.
@@ -2095,6 +2095,7 @@
         materials: renderMaterials,
         suppliers: renderSuppliers,
         analytics: renderAnalytics,
+        executive: renderExecutive,
         production: renderProduction,
         money: renderMoney
     };
@@ -2102,7 +2103,7 @@
     var TITLES = {
         overview: 'Overview', orders: 'Orders', products: 'Products', moderation: 'Moderation', gallery: 'Gallery',
         designers: 'Designers', customers: 'Customers', feedback: 'Feedback', money: 'Revenue',
-        materials: 'Materials', conversations: 'Conversations', production: 'Production', suppliers: 'Suppliers', analytics: 'Analytics' };
+        materials: 'Materials', conversations: 'Conversations', production: 'Production', suppliers: 'Suppliers', analytics: 'Analytics', executive: 'Executive' };
 
     // Designer verification: read the application, set the state, leave a reason the
     // designer can read. A badge and a review trail, never a gate.
@@ -2177,6 +2178,135 @@
             (sample ? '<div class="adm-hint">' + esc(sample) + '</div>' : '') +
             (note ? '<div class="adm-cell-sub" style="margin-top:6px">' + esc(note) + '</div>' : '') +
             '</div>';
+    }
+
+    // The whole business on one page. Every figure is a sum or a count over rows, and
+    // every rate carries the count behind it; where a figure cannot be computed, the
+    // screen names it and says why instead of showing a number.
+    function execMoneyRow(label, value, note) {
+        return '<div class="adm-item-row"><div><div class="adm-cell-main">' + esc(label) + '</div>' +
+            (note ? '<div class="adm-cell-sub">' + esc(note) + '</div>' : '') + '</div>' +
+            '<div class="adm-num">' + esc(String(value)) + '</div></div>';
+    }
+
+    function execRate(rate, label) {
+        if (!rate) return '<div class="adm-cell-sub">' + esc(label) + ': nothing recorded.</div>';
+        var shown = rate.enough && rate.value !== null
+            ? rate.numerator + ' of ' + rate.denominator + ' (' + rate.value + '%)'
+            : (rate.denominator === 0 ? 'nothing recorded' : 'not shown: ' + rate.numerator + ' of ' + rate.denominator + ', too few to read as a rate');
+        return '<div class="adm-cell-sub">' + esc(label) + ': ' + esc(shown) + '</div>' +
+            (rate.note ? '<div class="adm-hint">' + esc(rate.note) + '</div>' : '');
+    }
+
+    function renderExecutive() {
+        var host = $('#executive-body');
+        if (!host) return;
+        host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">Counting the rows…</div></div>';
+        request('/admin/executive').then(function (data) {
+            var moneyData = data.money || {};
+            var margin = data.margin || {};
+            var mods = data.modifications || {};
+            var html = '';
+
+            html += '<div class="adm-card"><div class="adm-card-head"><div><div class="adm-section-title">Money</div>' +
+                '<div class="adm-hint">Booked is what was ordered; collected is what has a payment recorded against it. They are different numbers, and neither is profit.</div></div></div><div class="adm-card-body">';
+            html += execMoneyRow('Booked', money(moneyData.booked && moneyData.booked.value), moneyData.booked && moneyData.booked.note);
+            html += execMoneyRow('Collected', money(moneyData.collected && moneyData.collected.value), moneyData.collected && moneyData.collected.note);
+            html += execMoneyRow('Booked with no payment recorded', money(moneyData.gap && moneyData.gap.value), moneyData.gap && moneyData.gap.note);
+            html += execMoneyRow('Deposits marked paid' + (moneyData.deposits && moneyData.deposits.count ? ' (' + moneyData.deposits.count + ')' : ''), money(moneyData.deposits && moneyData.deposits.value), moneyData.deposits && moneyData.deposits.note);
+            html += execMoneyRow('Cancelled orders value', money(moneyData.cancelled && moneyData.cancelled.value), moneyData.cancelled && moneyData.cancelled.note);
+            html += execMoneyRow('Average order', moneyData.average_order && moneyData.average_order.value !== null ? money(moneyData.average_order.value) : 'not shown', moneyData.average_order && moneyData.average_order.note);
+            html += '</div></div>';
+
+            html += '<div class="adm-card"><div class="adm-card-head"><div><div class="adm-section-title">Margin against the estimate</div>' +
+                '<div class="adm-hint">Charged minus the cost lines the order carried. Only pieces with a real estimate are counted; a quote-only estimate is skipped and counted as skipped.</div></div></div><div class="adm-card-body">';
+            html += execMoneyRow('Charged', money(margin.charged), margin.counted + ' estimate(s) counted, ' + margin.skipped + ' skipped');
+            html += execMoneyRow('Cost', money(margin.cost), null);
+            html += execMoneyRow('Margin', margin.margin === null || margin.margin === undefined ? 'not shown' : money(margin.margin),
+                margin.enough && margin.margin_rate !== null && margin.margin_rate !== undefined ? 'Margin rate ' + margin.margin_rate + '%' : null);
+            if (!margin.enough && margin.note) html += '<div class="adm-hint">' + esc(margin.note) + '</div>';
+            html += '</div></div>';
+
+            var cancellations = data.cancellations || {};
+            html += '<div class="adm-card"><div class="adm-card-head"><div><div class="adm-section-title">Cancellations</div></div></div><div class="adm-card-body">' +
+                execRate(cancellations, 'Share of orders cancelled') +
+                ((cancellations.reasons || []).length
+                    ? '<div style="margin-top:8px">' + cancellations.reasons.map(function (r) {
+                        return '<div class="adm-cell-sub">' + esc(r.reason) + ': ' + r.count + '</div>';
+                    }).join('') + '</div>'
+                    : '<div class="adm-cell-sub">No cancellation reason has been recorded.</div>') +
+                '</div></div>';
+
+            html += '<div class="adm-card"><div class="adm-card-head"><div><div class="adm-section-title">What had to be fixed</div>' +
+                '<div class="adm-hint">Three tables count here: fit cases, fabric changes and the circular route. A cost is counted only where somebody wrote one.</div></div></div><div class="adm-card-body">';
+            var cases = mods.fit_cases || {};
+            html += execMoneyRow('Fit cases', String(cases.total || 0),
+                Object.keys(cases.by_kind || {}).map(function (k) { return k + ' ' + cases.by_kind[k]; }).join(', ') || 'none recorded');
+            html += execMoneyRow('Still open', String(cases.open || 0), cases.note);
+            html += execMoneyRow('Cost recorded', money(cases.cost_recorded), (cases.cost_missing || 0) + ' case(s) have no cost recorded');
+            var subs = mods.substitutions || {};
+            html += execMoneyRow('Fabric changes', String(subs.total || 0), subs.note);
+            html += execMoneyRow('Change to the quoted price', money(subs.price_delta), (subs.unknown_delta || 0) + ' with no comparable price');
+            var circ = mods.circular || {};
+            html += execMoneyRow('Circular requests', String(circ.total || 0),
+                Object.keys(circ.by_state || {}).map(function (k) { return k + ' ' + circ.by_state[k]; }).join(', ') || circ.note);
+            html += '</div></div>';
+
+            var designers = data.designers || [];
+            html += '<div class="adm-card"><div class="adm-card-head"><div><div class="adm-section-title">Designers</div>' +
+                '<div class="adm-hint">Pieces, delivery against the promise, ratings and the value of the pieces sold. On-time and ratings are stated as counts first.</div></div></div><div class="adm-card-body">';
+            if (!designers.length) {
+                html += emptyState('No designer on an order yet', 'This table fills when a piece on a real order carries a designer.');
+            } else {
+                html += table('<th>Designer</th><th class="adm-num">Pieces</th><th class="adm-num">Delivered</th><th>On time</th><th>Rating</th><th class="adm-num">Value sold</th>',
+                    designers.map(function (d) {
+                        var onTime = d.on_time || {};
+                        var rating = d.rating || {};
+                        return '<tr><td class="adm-cell-main">' + esc(d.email) + '</td>' +
+                            '<td class="adm-num">' + Number(d.pieces || 0) + '</td>' +
+                            '<td class="adm-num">' + Number(d.delivered || 0) + '</td>' +
+                            '<td>' + (onTime.enough ? esc(onTime.numerator + ' of ' + onTime.denominator) : '<span class="adm-hint">' + esc(onTime.note || 'nothing recorded') + '</span>') + '</td>' +
+                            '<td>' + (rating.count ? esc(String(rating.value)) + ' <span class="adm-hint">from ' + rating.count + (rating.enough ? '' : ', too few to read as an average') + '</span>' : '<span class="adm-hint">no rating</span>') + '</td>' +
+                            '<td class="adm-num">' + money(d.revenue) + '</td></tr>';
+                    }).join(''));
+            }
+            html += '</div></div>';
+
+            var workshops = data.workshops || [];
+            html += '<div class="adm-card"><div class="adm-card-head"><div><div class="adm-section-title">Workshops</div>' +
+                '<div class="adm-hint">Measured from stage records: pieces assigned, delivered, on time against the listing lead time, and defect cases.</div></div></div><div class="adm-card-body">';
+            if (!workshops.length) {
+                html += emptyState('No workshop has been assigned a piece', 'A workshop appears here once an order has been assigned to it.');
+            } else {
+                html += table('<th>Workshop</th><th>State</th><th class="adm-num">Pieces</th><th class="adm-num">Delivered</th><th>On time</th><th class="adm-num">Days</th><th class="adm-num">Defects</th>',
+                    workshops.map(function (w) {
+                        var onTime = w.on_time || {};
+                        return '<tr><td class="adm-cell-main">' + esc(w.name) + '</td>' +
+                            '<td>' + pill(w.verification_state === 'verified' ? 'approved' : 'pending', w.verification_state || 'unverified') + '</td>' +
+                            '<td class="adm-num">' + Number(w.pieces || 0) + '</td>' +
+                            '<td class="adm-num">' + Number(w.delivered || 0) + '</td>' +
+                            '<td>' + (onTime.enough ? esc(onTime.numerator + ' of ' + onTime.denominator) : '<span class="adm-hint">' + esc(onTime.note || 'nothing recorded') + '</span>') + '</td>' +
+                            '<td class="adm-num">' + (w.average_days === null || w.average_days === undefined ? '—' : w.average_days) + '</td>' +
+                            '<td class="adm-num">' + Number(w.defect_cases || 0) + '</td></tr>';
+                    }).join(''));
+            }
+            html += '</div></div>';
+
+            html += '<div class="adm-card"><div class="adm-card-head"><div><div class="adm-section-title">What this page cannot tell you</div>' +
+                '<div class="adm-hint">Each of these is a figure a dashboard usually shows. None of them has rows behind it here, so none of them is on the page.</div></div></div><div class="adm-card-body">' +
+                (data.cannot || []).map(function (item) {
+                    return '<div class="adm-cell-sub" style="margin-bottom:6px"><strong>' + esc(item.label) + '</strong>: ' + esc(item.why) + '</div>';
+                }).join('') + '</div></div>';
+
+            if ((data.notes || []).length) {
+                html += '<div class="adm-card"><div class="adm-card-body">' +
+                    data.notes.map(function (note) { return '<div class="adm-hint">' + esc(note) + '</div>'; }).join('') +
+                    '</div></div>';
+            }
+            host.innerHTML = html;
+        }).catch(function (err) {
+            host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">' + esc(err.message || 'The executive figures could not be read') + '</div></div>';
+        });
     }
 
     function renderAnalytics() {

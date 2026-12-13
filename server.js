@@ -40,6 +40,8 @@ const qualityRoutes = require('./backend/routes/quality');
 const productionIntelRoutes = require('./backend/routes/production-intel');
 // Fit history, unusual measurement changes, and what feedback says about the numbers.
 const fitIntelRoutes = require('./backend/routes/fit-intel');
+// The executive dashboard: computable figures, and the ones that have no basis.
+const executiveRoutes = require('./backend/routes/executive');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -249,6 +251,7 @@ app.use('/api', designerCalendarRoutes.router);
 app.use('/api', circularRoutes.router);
 app.use('/api', qualityRoutes.router);
 app.use('/api', fitIntelRoutes.router);
+app.use('/api', executiveRoutes.router);
 app.use('/api', productionIntelRoutes.router);
 app.use('/api', apiRoutes);
 
