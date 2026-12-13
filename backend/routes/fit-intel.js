@@ -167,9 +167,11 @@ router.get('/fit-intel/sheet/:id', requireAuth, async (req, res) => {
             history: result.history,
             problems: result.problems,
             feedback: result.feedback,
-            next: result.remeasure.needed
-                ? 'Some numbers here need another look. The studio decides whether to ask you for a re-measure.'
-                : 'Nothing on this sheet needs another look.'
+            next: result.problems.some((p) => p.kind === 'empty_sheet')
+                ? 'This sheet has no numbers on it yet. It needs filling in before anything can be checked.'
+                : (result.remeasure.needed
+                    ? 'Some numbers here need another look. The studio decides whether to ask you for a re-measure.'
+                    : 'Nothing on this sheet needs another look.')
         });
     } catch (err) {
         console.error('Fit intel own sheet error:', err.message);

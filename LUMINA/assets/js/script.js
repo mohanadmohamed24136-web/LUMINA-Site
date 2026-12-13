@@ -4371,7 +4371,9 @@ async function renderFitHistory() {
                     (moves ? ' <span class="text-gray-500">(' + escapeHtml(moves) + ')</span>' : '') + '</span></div>';
             }).join('');
         }
-        const problems = (detail && detail.problems) || [];
+        const problems = ((detail && detail.problems) || []).filter(function (p) {
+            return !(p.kind === 'empty_sheet' && !hasNumbers);
+        });
         const feedback = (detail && detail.feedback) || null;
         cards.push(
             '<div class="glass p-6 rounded-[2rem] border border-white/5 space-y-3">' +
