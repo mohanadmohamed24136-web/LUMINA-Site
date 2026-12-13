@@ -816,7 +816,22 @@ async function approvedSpecFor(connection, productId, userEmail) {
         if (!approved) {
             return { error: 'Review and approve the production specification for this piece before ordering it.' };
         }
-        return { spec_id: spec.id, version: spec.current_version };
+        // The material the customer approved, so the order can record which fabric it
+        // was agreed on rather than only that a specification existed.
+        let materialId = null;
+        try {
+            const [versions] = await connection.execute(
+                'SELECT fields_json FROM design_spec_versions WHERE spec_id = ? AND version = ? LIMIT 1',
+                [spec.id, spec.current_version]
+            );
+            if (versions.length > 0) {
+                const fields = typeof versions[0].fields_json === 'string' ? JSON.parse(versions[0].fields_json) : versions[0].fields_json;
+                if (fields && fields.material_id) materialId = Number(fields.material_id) || null;
+            }
+        } catch (materialErr) {
+            console.error('Could not read the material on the specification:', materialErr.message);
+        }
+        return { spec_id: spec.id, version: spec.current_version, material_id: materialId };
     } catch (err) {
         // Before the design-specs schema exists there is nothing to approve.
         console.error('Could not read the production specification, continuing without it:', err.message);
@@ -2694,7 +2709,8 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
                     orderItemId: itemResult.insertId,
                     item: item,
                     spec: specsByItem[item.id] || null,
-                    sheet: sheetsByItem[item.id] || null
+                    sheet: sheetsByItem[item.id] || null,
+                    materialId: specsByItem[item.id] ? specsByItem[item.id].material_id : null
                 });
             } catch (passportErr) {
                 console.error('Could not record the agreement for item ' + itemResult.insertId + ':', passportErr.message);
