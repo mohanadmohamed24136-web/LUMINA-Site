@@ -43,11 +43,23 @@ function ownerVerificationOrder(order) {
     return created.getTime() >= new Date(WINDOW_START + 'T00:00:00Z').getTime();
 }
 
+// A third piece of evidence that needs no guessing: the row itself names a simulated
+// payment. The only checkout that writes that string is our own simulated one, so an
+// order carrying it can only have come from a run of ours. No real customer's payment
+// method says "Simulated".
+function simulatedMethodOrder(order) {
+    const method = String((order && order.payment_method) || '');
+    return /simulated/i.test(method);
+}
+
 // The reason, or null when the order is not ours to mark.
 function testReason(order) {
     if (!order) return null;
     if (isTestAddress(order.user_email)) {
         return 'Test account (' + order.user_email + ')';
+    }
+    if (simulatedMethodOrder(order)) {
+        return 'Payment method names a simulated checkout (' + order.payment_method + ')';
     }
     if (ownerVerificationOrder(order)) {
         return 'Owner account, no payment collected, cancelled the same day, inside the verification window';
@@ -55,4 +67,4 @@ function testReason(order) {
     return null;
 }
 
-module.exports = { TEST_ADDRESS_PATTERNS, OWNER_ACCOUNT, WINDOW_START, isTestAddress, ownerVerificationOrder, testReason };
+module.exports = { TEST_ADDRESS_PATTERNS, OWNER_ACCOUNT, WINDOW_START, isTestAddress, ownerVerificationOrder, simulatedMethodOrder, testReason };

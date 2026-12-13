@@ -29,3 +29,12 @@ test('the owner account only counts with every other piece of evidence', () => {
 test('a real customer order gets no reason at all', () => {
     assert.equal(rules.testReason({ user_email: 'roronabeel23@gmail.com', payment_method: 'transfer', status: 'cancelled', created_at: '2026-12-12T10:00:00Z' }), null);
 });
+
+test('a row whose payment method says simulated is ours, and says so', () => {
+    const order = { user_email: 'roronabeel23@gmail.com', payment_method: 'Direct Protocol (Simulated)', status: 'delivered', created_at: '2026-06-01T10:00:00Z' };
+    assert.ok(rules.simulatedMethodOrder(order));
+    assert.match(rules.testReason(order), /simulated checkout/);
+    assert.equal(rules.simulatedMethodOrder({ payment_method: 'Stripe Card' }), false);
+    assert.equal(rules.simulatedMethodOrder({ payment_method: 'transfer' }), false);
+    assert.equal(rules.simulatedMethodOrder({}), false);
+});
