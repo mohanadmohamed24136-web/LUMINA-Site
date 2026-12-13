@@ -35,6 +35,9 @@ const businessRoutes = require('./backend/routes/business');
 const designerCalendarRoutes = require('./backend/routes/designer-calendar');
 // Circular: alterations, repairs and redesigns on a piece the customer received.
 const circularRoutes = require('./backend/routes/circular');
+// The quality passport, production monitoring and partner recommendations.
+const qualityRoutes = require('./backend/routes/quality');
+const productionIntelRoutes = require('./backend/routes/production-intel');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -242,6 +245,8 @@ app.use('/api', occasionRoutes.router);
 app.use('/api', businessRoutes.router);
 app.use('/api', designerCalendarRoutes.router);
 app.use('/api', circularRoutes.router);
+app.use('/api', qualityRoutes.router);
+app.use('/api', productionIntelRoutes.router);
 app.use('/api', apiRoutes);
 
 // An API path that no route matched answers in JSON for every method. Only GET
