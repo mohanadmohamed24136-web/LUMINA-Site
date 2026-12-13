@@ -10,7 +10,7 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/db');
-const { requireAuth, requireDesigner } = require('../middleware/auth');
+const { requireAuth, requireDesigner, requireAdmin } = require('../middleware/auth');
 const rules = require('../lib/design-spec');
 
 let schemaPromise = null;
