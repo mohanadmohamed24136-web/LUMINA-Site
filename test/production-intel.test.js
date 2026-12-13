@@ -83,3 +83,11 @@ test('partners are not ranked on history that does not exist', () => {
     assert.match(withHistory.note, /1 of 2 partner/);
     assert.ok(withHistory.ranked[0].reasons.some((r) => /Average 9 days/.test(r)));
 });
+
+test('a partner that matches nothing is not returned as a low score', () => {
+    const result = intel.rankPartners([
+        { id: 1, business_name: 'Print shop', garment_categories: 'printing', specialties: 'mugs', open_pieces: 0 }
+    ], { garment_category: 'tailoring' });
+    assert.deepEqual(result.ranked, []);
+    assert.match(result.note, /nothing to recommend yet/);
+});

@@ -239,13 +239,19 @@ function rankPartners(partners, need) {
         });
     }
     ranked.sort((a, b) => b.score - a.score);
-    const withHistory = ranked.filter((r) => r.history_pieces > 0).length;
-    return {
-        ranked: ranked,
-        note: withHistory === 0
-            ? 'No partner has a completed piece on record yet, so nothing here is ranked on performance. The order is capability and location only.'
-            : withHistory + ' of ' + ranked.length + ' partner(s) have recorded history; the rest are ranked on capability only.'
-    };
+    // A partner that matches nothing and has no history is not a recommendation with a
+    // low score; it is not a recommendation. Saying so beats a list of zeroes.
+    const useful = ranked.filter((r) => r.capability_match || r.score > 0 || r.history_pieces > 0);
+    const withHistory = useful.filter((r) => r.history_pieces > 0).length;
+    let note;
+    if (useful.length === 0) {
+        note = 'No recorded partner matches this garment and none has completed a piece, so there is nothing to recommend yet. The list is empty rather than ranked on nothing.';
+    } else if (withHistory === 0) {
+        note = 'No partner has a completed piece on record yet, so nothing here is ranked on performance. The order is capability and location only.';
+    } else {
+        note = withHistory + ' of ' + useful.length + ' partner(s) have recorded history; the rest are ranked on capability only.';
+    }
+    return { ranked: useful, note: note };
 }
 
 module.exports = {
