@@ -31,6 +31,7 @@ function moneyLines(input) {
         booked: {
             value: booked,
             orders: orders,
+            orders_on_record: allOrders,
             note: orders
                 ? 'Every order that is not cancelled and not a test order.'
                 : (allOrders

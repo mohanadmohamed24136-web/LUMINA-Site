@@ -159,6 +159,8 @@
             // are shown, because the rest have nothing to open yet.
             if (!/^\d+$/.test(designerId || '')) {
                 say('Designers on LUMINA');
+                const heading = document.querySelector('main h2');
+                if (heading) heading.textContent = 'Designers';
                 bioEl.hidden = false;
                 bioEl.textContent = 'Everyone who has published a piece here, and how much of their work is on the store.';
                 fetch(API_BASE + '/designers')

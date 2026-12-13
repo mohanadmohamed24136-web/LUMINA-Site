@@ -117,6 +117,7 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
             booked: orderTotals[0].booked,
             orderCount: orderTotals[0].live,
             allOrderCount: orderTotals[0].total,
+            // Counted so the page can say what it left out rather than describing an empty book.
             cancelledValue: orderTotals[0].cancelled_value,
             collected: (Number(manual.value) || 0) + (Number(ledger.tied_value) || 0),
             ledgerRows: ledger.untied_rows,
