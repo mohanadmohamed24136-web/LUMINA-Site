@@ -3499,11 +3499,20 @@ async function renderOrdersInDashboard() {
                         </div>
                     `).join('')}
                 </div>
-                <div class="pt-4 border-t border-white/5">
+                <div class="pt-4 border-t border-white/5 space-y-3">
                     <button type="button" class="text-[9px] font-black uppercase tracking-[0.2em] text-primary-cyan" data-breakdown="${order.id}">
                         ${currentLang === 'ar' ? 'كيف يتكوّن السعر' : 'How this price is made'}
                     </button>
                     <div id="breakdown-${order.id}" class="hidden mt-3 space-y-1"></div>
+                    <button type="button" class="block text-[9px] font-black uppercase tracking-[0.2em] text-primary-gold" data-record="${order.id}">
+                        ${currentLang === 'ar' ? 'سجل هذا الطلب' : 'The record of this order'}
+                    </button>
+                    <div id="record-${order.id}" class="hidden mt-2 space-y-1"></div>
+                    ${order.status === 'cancelled' ? '' : `
+                    <button type="button" class="block text-[9px] font-black uppercase tracking-[0.2em] text-gray-500" data-cancel-request="${order.id}">
+                        ${currentLang === 'ar' ? 'طلب إلغاء الطلب' : 'Ask to cancel this order'}
+                    </button>
+                    <div id="cancel-${order.id}" class="hidden mt-2"></div>`}
                 </div>
             </div>
         `).join('');
@@ -3546,6 +3555,83 @@ document.addEventListener('click', async function (event) {
         }).join('<div class="h-3"></div>');
     } catch (err) {
         host.innerHTML = '<p class="text-[10px] font-bold text-red-400">' + escapeHtml(err.message || 'Could not read the breakdown') + '</p>';
+    }
+});
+
+// The customer's own record of the order: what was agreed, and what has happened to
+// it since, in their words rather than the console's.
+document.addEventListener('click', async function (event) {
+    var recordButton = event.target && event.target.closest ? event.target.closest('[data-record]') : null;
+    if (recordButton) {
+        var orderId = recordButton.getAttribute('data-record');
+        var host = document.getElementById('record-' + orderId);
+        if (!host) return;
+        if (!host.classList.contains('hidden')) { host.classList.add('hidden'); return; }
+        host.classList.remove('hidden');
+        host.innerHTML = '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' + (currentLang === 'ar' ? 'جارٍ التحميل...' : 'Loading...') + '</p>';
+        try {
+            var res = await fetch(API_BASE + '/orders/' + encodeURIComponent(orderId) + '/passport', { credentials: 'include' });
+            var data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Could not read the record');
+            var lines = (data.agreements || []).map(function (a) {
+                var bits = [a.design_name];
+                if (a.specification) bits.push((currentLang === 'ar' ? 'المواصفات نسخة ' : 'specification v') + a.specification.version);
+                if (a.measurement) bits.push((currentLang === 'ar' ? 'ورقة القياس نسخة ' : 'measurements v') + a.measurement.version);
+                if (a.material) bits.push(a.material.name);
+                return '<p class="text-[10px] font-bold text-gray-400">' + escapeHtml(bits.join(' · ')) + ' · ' + formatPrice(a.unit_price) +
+                    ' · ' + escapeHtml(new Date(a.agreed_at).toLocaleDateString()) + '</p>';
+            }).join('');
+            var stages = ((data.customer && data.customer.stages) || []).map(function (s) {
+                var who = s.by === 'you' ? (currentLang === 'ar' ? 'أنت' : 'you') : 'LUMINA';
+                return '<p class="text-[9px] font-bold text-gray-500">' + escapeHtml(new Date(s.at).toLocaleString()) + ' · ' +
+                    escapeHtml(s.from_label) + ' → ' + escapeHtml(s.to_label) + ' · ' + who + '</p>';
+            }).join('');
+            var request = data.customer && data.customer.cancel_request;
+            var requestLine = request
+                ? '<p class="text-[9px] font-black uppercase tracking-widest ' + (request.status === 'pending' ? 'text-amber-400' : (request.status === 'declined' ? 'text-gray-500' : 'text-primary-cyan')) + '">' +
+                  (request.status === 'pending' ? (currentLang === 'ar' ? 'طلب الإلغاء قيد المراجعة' : 'Cancellation asked, waiting for us')
+                    : request.status === 'declined' ? (currentLang === 'ar' ? 'طلب الإلغاء مرفوض' : 'Cancellation declined')
+                    : (currentLang === 'ar' ? 'تم الإلغاء' : 'Cancelled at your request')) + '</p>' +
+                  (request.decision_note ? '<p class="text-[9px] text-gray-500">' + escapeHtml(request.decision_note) + '</p>' : '')
+                : '';
+            host.innerHTML = lines + (stages ? '<div class="pt-1 space-y-0.5">' + stages + '</div>' : '') + requestLine;
+        } catch (err) {
+            host.innerHTML = '<p class="text-[10px] font-bold text-red-400">' + escapeHtml(err.message || 'Could not read the record') + '</p>';
+        }
+        return;
+    }
+
+    var cancelButton = event.target && event.target.closest ? event.target.closest('[data-cancel-request]') : null;
+    if (!cancelButton) return;
+    var id = cancelButton.getAttribute('data-cancel-request');
+    var box = document.getElementById('cancel-' + id);
+    if (!box) return;
+    if (!box.classList.contains('hidden')) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    box.innerHTML = '<textarea id="cancel-reason-' + id + '" rows="2" placeholder="' + (currentLang === 'ar' ? 'لماذا تريد الإلغاء؟' : 'Why would you like to cancel?') + '" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"></textarea>' +
+        '<button type="button" class="mt-2 px-5 py-2 bg-white/10 text-white rounded-xl text-[9px] font-black uppercase tracking-widest" data-send-cancel="' + id + '">' +
+        (currentLang === 'ar' ? 'أرسل الطلب' : 'Send the request') + '</button>' +
+        '<p class="text-[9px] text-gray-500 mt-1">' + (currentLang === 'ar' ? 'نراجعه ونؤكده، ولن يتغير الطلب وحده.' : 'We review it and confirm. The order does not change on its own.') + '</p>';
+});
+
+document.addEventListener('click', async function (event) {
+    var send = event.target && event.target.closest ? event.target.closest('[data-send-cancel]') : null;
+    if (!send) return;
+    var id = send.getAttribute('data-send-cancel');
+    var field = document.getElementById('cancel-reason-' + id);
+    var reason = field ? field.value.trim() : '';
+    var box = document.getElementById('cancel-' + id);
+    if (reason.length < 3) { if (box) box.innerHTML = '<p class="text-[10px] font-bold text-amber-400">' + (currentLang === 'ar' ? 'اكتب سبباً قصيراً.' : 'Write a short reason.') + '</p>'; return; }
+    send.disabled = true;
+    try {
+        var res = await fetch(API_BASE + '/orders/' + encodeURIComponent(id) + '/cancel-request', {
+            method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: reason })
+        });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not send the request');
+        if (box) box.innerHTML = '<p class="text-[10px] font-bold text-primary-cyan">' + (currentLang === 'ar' ? 'وصلنا طلبك. نراجعه ونرد عليك.' : 'We have your request and will come back to you.') + '</p>';
+    } catch (err) {
+        if (box) box.innerHTML = '<p class="text-[10px] font-bold text-red-400">' + escapeHtml(err.message || 'Could not send the request') + '</p>';
     }
 });
 

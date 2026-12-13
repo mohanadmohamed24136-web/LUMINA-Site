@@ -50,6 +50,18 @@ const TABLES = [
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_order (order_id, created_at)
     )`,
+    `CREATE TABLE IF NOT EXISTS order_cancel_requests (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        order_id INT NOT NULL,
+        user_email VARCHAR(255) NOT NULL,
+        reason VARCHAR(500) NOT NULL,
+        status VARCHAR(16) NOT NULL DEFAULT 'pending',
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        decided_by VARCHAR(255) DEFAULT NULL,
+        decided_at DATETIME DEFAULT NULL,
+        decision_note VARCHAR(500) DEFAULT NULL,
+        INDEX idx_order (order_id, status)
+    )`,
     `CREATE TABLE IF NOT EXISTS order_cancellations (
         id INT AUTO_INCREMENT PRIMARY KEY,
         order_id INT NOT NULL,
@@ -204,6 +216,170 @@ async function stageAtCancel(connection, orderId, status) {
     return furthest || status || 'pending';
 }
 
+// A customer asking to cancel. It is a request, not a status change: the admin
+// decides, and the order only becomes cancelled when they confirm.
+router.post('/orders/:id/cancel-request', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        const orderId = parseInt(req.params.id, 10);
+        const reason = String((req.body && req.body.reason) || '').trim();
+        if (!Number.isInteger(orderId) || orderId <= 0) return res.status(400).json({ error: 'An order id is required' });
+        if (reason.length < 3) return res.status(400).json({ error: 'Say why you would like to cancel, in a few words.' });
+        if (reason.length > 500) return res.status(400).json({ error: 'Keep the reason under 500 characters.' });
+
+        connection = await pool.getConnection();
+        const [orders] = await connection.execute('SELECT id, user_email, status FROM orders WHERE id = ?', [orderId]);
+        if (orders.length === 0) return res.status(404).json({ error: 'Order not found' });
+        const order = orders[0];
+        if (String(order.user_email || '').toLowerCase() !== String(req.user.email || '').toLowerCase()) {
+            return res.status(403).json({ error: 'That order belongs to somebody else.' });
+        }
+        if (order.status === 'cancelled') return res.status(409).json({ error: 'This order is already cancelled.' });
+        if (order.status === 'delivered') return res.status(409).json({ error: 'A delivered order cannot be cancelled here. Message us and we will sort it out.' });
+
+        const [pending] = await connection.execute(
+            "SELECT id FROM order_cancel_requests WHERE order_id = ? AND status = 'pending' LIMIT 1",
+            [orderId]
+        );
+        if (pending.length > 0) {
+            return res.status(409).json({ error: 'You have already asked to cancel this order. We are looking at it.' });
+        }
+
+        await connection.execute(
+            'INSERT INTO order_cancel_requests (order_id, user_email, reason, status) VALUES (?, ?, ?, ?)',
+            [orderId, req.user.email, reason, 'pending']
+        );
+        try {
+            await recordStageEvent(connection, {
+                orderId: orderId,
+                from: order.status,
+                to: order.status,
+                actorEmail: req.user.email,
+                actorRole: 'customer',
+                note: 'Asked to cancel: ' + reason
+            });
+        } catch (eventErr) {
+            console.error('Could not record the cancellation request on the timeline:', eventErr.message);
+        }
+        res.status(201).json({ success: true, state: 'pending' });
+    } catch (err) {
+        console.error('Cancel request error:', err.message);
+        res.status(500).json({ error: 'Could not send the request' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// The admin's queue of requests, newest first.
+router.get('/admin/cancel-requests', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+        connection = await pool.getConnection();
+        const [rows] = await connection.execute(
+            "SELECT r.*, o.order_id AS order_code, o.status AS order_status, o.total_amount FROM order_cancel_requests r LEFT JOIN orders o ON o.id = r.order_id WHERE r.status = 'pending' ORDER BY r.created_at ASC LIMIT 100"
+        );
+        res.json({ requests: rows.map((row) => ({
+            id: row.id,
+            order_id: row.order_id,
+            order_code: row.order_code,
+            order_status: row.order_status,
+            total_amount: row.total_amount === null ? null : Number(row.total_amount),
+            user_email: row.user_email,
+            reason: row.reason,
+            created_at: row.created_at
+        })), count: rows.length });
+    } catch (err) {
+        console.error('Read cancel requests error:', err.message);
+        res.status(500).json({ error: 'Could not read the requests' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// The admin confirms or declines. Confirming runs the same cancellation the console
+// already does, and the record names the customer as the party who asked.
+router.post('/admin/cancel-requests/:id/decide', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+        const requestId = parseInt(req.params.id, 10);
+        const decision = String((req.body && req.body.decision) || '').toLowerCase();
+        const note = String((req.body && req.body.note) || '').trim().slice(0, 500);
+        if (!Number.isInteger(requestId) || requestId <= 0) return res.status(400).json({ error: 'A request id is required' });
+        if (!['approve', 'decline'].includes(decision)) return res.status(400).json({ error: 'Decision must be approve or decline' });
+
+        connection = await pool.getConnection();
+        const [requests] = await connection.execute('SELECT * FROM order_cancel_requests WHERE id = ?', [requestId]);
+        if (requests.length === 0) return res.status(404).json({ error: 'Request not found' });
+        const request = requests[0];
+        if (request.status !== 'pending') return res.status(409).json({ error: 'That request was already decided.' });
+
+        if (decision === 'decline') {
+            await connection.execute(
+                "UPDATE order_cancel_requests SET status = 'declined', decided_by = ?, decided_at = NOW(), decision_note = ? WHERE id = ?",
+                [req.user.email, note || null, requestId]
+            );
+            return res.json({ success: true, status: 'declined' });
+        }
+
+        await connection.beginTransaction();
+        const [orders] = await connection.execute('SELECT id, status FROM orders WHERE id = ? FOR UPDATE', [request.order_id]);
+        if (orders.length === 0) {
+            await connection.rollback();
+            return res.status(404).json({ error: 'Order not found' });
+        }
+        const order = orders[0];
+        const previousStatus = order.status;
+        if (previousStatus !== 'cancelled') {
+            await connection.execute('UPDATE orders SET status = ? WHERE id = ?', ['cancelled', order.id]);
+            const [items] = await connection.execute('SELECT product_id, quantity FROM order_items WHERE order_id = ?', [order.id]);
+            for (const item of items) {
+                if (!item.product_id) continue;
+                await connection.execute(
+                    'UPDATE products SET quantity = quantity + ?, isSold = 0 WHERE id = ?',
+                    [item.quantity || 1, item.product_id]
+                );
+            }
+            try {
+                await recordStageEvent(connection, {
+                    orderId: order.id,
+                    from: previousStatus,
+                    to: 'cancelled',
+                    actorEmail: req.user.email,
+                    actorRole: 'admin',
+                    note: 'Cancellation confirmed at the customer request: ' + request.reason
+                });
+                const stage = await stageAtCancel(connection, order.id, previousStatus);
+                await recordCancellation(connection, {
+                    orderId: order.id,
+                    requestedBy: request.user_email,
+                    requestedByRole: 'customer',
+                    reason: request.reason,
+                    stage: stage
+                });
+            } catch (recordErr) {
+                console.error('Could not record the cancellation on the passport:', recordErr.message);
+            }
+        }
+        await connection.execute(
+            "UPDATE order_cancel_requests SET status = 'approved', decided_by = ?, decided_at = NOW(), decision_note = ? WHERE id = ?",
+            [req.user.email, note || null, requestId]
+        );
+        await connection.commit();
+        res.json({ success: true, status: 'approved' });
+    } catch (err) {
+        if (connection) await connection.rollback().catch(() => {});
+        console.error('Decide cancel request error:', err.message);
+        res.status(500).json({ error: 'Could not decide the request' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 /* ---------- the read ---------- */
 
 // One order's passport. The customer who placed it, or an admin, can read it.
@@ -238,6 +414,10 @@ router.get('/orders/:id/passport', requireAuth, async (req, res) => {
             'SELECT * FROM order_cancellations WHERE order_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
             [orderId]
         );
+        const [requests] = await connection.execute(
+            'SELECT * FROM order_cancel_requests WHERE order_id = ? ORDER BY created_at DESC, id DESC LIMIT 1',
+            [orderId]
+        );
 
         res.json(rules.passportView({
             order: {
@@ -250,7 +430,22 @@ router.get('/orders/:id/passport', requireAuth, async (req, res) => {
             },
             agreements: agreements,
             events: events,
-            cancellation: cancellations[0] || null
+            cancellation: cancellations[0] || null,
+            // The customer's own reading of the same record: who moved it becomes
+            // "you" or "LUMINA", and the open request is theirs to see.
+            viewer: req.user.role === 'admin' ? 'admin' : 'customer',
+            customer: {
+                stages: events.map((row) => ({
+                    at: row.created_at,
+                    label: rules.stageLabel(row.to_stage || row.from_stage),
+                    from_label: rules.stageLabel(row.from_stage),
+                    to_label: rules.stageLabel(row.to_stage),
+                    by: String(row.actor_email || '').toLowerCase() === String(req.user.email || '').toLowerCase() ? 'you' : 'lum'
+                })),
+                cancel_request: requests[0]
+                    ? { status: requests[0].status, reason: requests[0].reason, created_at: requests[0].created_at, decision_note: requests[0].decision_note || null }
+                    : null
+            }
         }));
     } catch (err) {
         console.error('Read order passport error:', err.message);

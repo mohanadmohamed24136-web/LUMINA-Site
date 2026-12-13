@@ -738,6 +738,47 @@
             ]
         });
         loadPassport(order.id);
+        loadCancelRequest(order.id);
+    }
+
+    // A customer's cancellation request, with the two buttons that decide it. The
+    // order only changes when the admin confirms, and the record then names the
+    // customer as the party who asked.
+    function loadCancelRequest(orderId) {
+        var host = document.getElementById('order-passport');
+        if (!host) return;
+        request('/admin/cancel-requests').then(function (data) {
+            var mine = (data.requests || []).filter(function (r) { return String(r.order_id) === String(orderId); })[0];
+            if (!mine) return;
+            var target = document.getElementById('order-passport');
+            if (!target) return;
+            var block = document.createElement('div');
+            block.className = 'adm-card';
+            block.style.marginTop = '12px';
+            block.innerHTML = '<div class="adm-section-title">Cancellation requested</div>' +
+                '<div class="adm-cell-sub">Asked by ' + esc(mine.user_email) + ' on ' + esc(dateTimeLabel(mine.created_at)) + '</div>' +
+                '<div class="adm-cell-sub" style="margin-top:4px">' + esc(mine.reason) + '</div>' +
+                '<div class="adm-actions" style="margin-top:8px">' +
+                '<button class="adm-btn adm-btn--primary adm-btn--sm" data-cancel-approve="' + mine.id + '">Confirm cancellation</button>' +
+                '<button class="adm-btn adm-btn--sm" data-cancel-decline="' + mine.id + '">Decline</button>' +
+                '</div>';
+            target.appendChild(block);
+            var approve = block.querySelector('[data-cancel-approve]');
+            var decline = block.querySelector('[data-cancel-decline]');
+            if (approve) approve.addEventListener('click', function () { decideCancel(mine.id, 'approve'); });
+            if (decline) decline.addEventListener('click', function () { decideCancel(mine.id, 'decline'); });
+        }).catch(function () { /* the queue is a convenience, not the drawer's job */ });
+    }
+
+    function decideCancel(requestId, decision) {
+        var note = decision === 'decline' ? (window.prompt('Why is it staying open? The customer sees this.', '') || '') : '';
+        request('/admin/cancel-requests/' + requestId + '/decide', { method: 'POST', body: { decision: decision, note: note } })
+            .then(function () {
+                toast(decision === 'approve' ? 'Order cancelled at the customer request' : 'Request declined');
+                drawer.close();
+                return refreshData(['orders', 'stats', 'finance']).then(function () { render(state.view); });
+            })
+            .catch(function (err) { toast(err.message || 'Could not decide the request', 'error'); });
     }
 
     // The agreement behind the order, the moves it has been through, and the
