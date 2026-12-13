@@ -580,8 +580,12 @@
         // One request to the studio's own route. The page never picks a provider and
         // never holds a key; it sends a prompt and a request key, and the server does
         // the rest. The key makes a second press the same request, not a second image.
-        async function requestStudioGeneration(prompt, index, signal) {
-            const key = 'studio-' + index + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        // The generator calls this as (prompt, signal), so the second argument is the
+        // abort signal and not an index. Building the key from it produced
+        // "studio-[object AbortSignal]-..." and the server refused it, which is how
+        // this was found: the studio said the request key was not valid.
+        async function requestStudioGeneration(prompt, signal) {
+            const key = 'studio' + Date.now().toString(36) + Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 8);
             const response = await fetch(`${API_BASE}/ai/generations`, {
                 method: 'POST',
                 credentials: 'include',
