@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Occasion Studio | LUMINA</title>
+    <meta name="description" content="One group, one occasion, one deadline. Everyone measures themselves, the group agrees a direction, and each participant approves their own specification.">
+    <link rel="icon" type="image/x-icon" href="assets/images/favicon.ico">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background: #0d0d0f; color: #efeae1; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+        .card { background: #15151a; border: 1px solid #26262e; }
+        .chip { background: #1e1e26; border: 1px solid #2e2e39; }
+        .field { background: #101015; border: 1px solid #2e2e39; color: #efeae1; }
+        .field:focus { outline: none; border-color: #c8b58a; }
+        .btn { background: #c8b58a; color: #14140f; font-weight: 600; }
+        .btn:hover { background: #d8c79c; }
+        .btn-ghost { border: 1px solid #3a3a46; color: #efeae1; }
+        .muted { color: #9a968d; }
+        .ok { color: #9fd6a5; }
+        .warn { color: #e0b072; }
+        .bad { color: #e08b8b; }
+        .label { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #8b877f; }
+    </style>
+</head>
+<body class="min-h-screen">
+<header class="border-b border-[#26262e]">
+    <div class="max-w-5xl mx-auto px-5 py-4 flex items-center justify-between">
+        <a href="index.html" class="text-lg tracking-[0.3em]">LUMINA</a>
+        <nav class="text-xs tracking-[0.2em] muted flex gap-5">
+            <a href="index.html" class="hover:text-[#c8b58a]">SHOP</a>
+            <a href="customer-dashboard.html" class="hover:text-[#c8b58a]">MY ACCOUNT</a>
+        </nav>
+    </div>
+</header>
+
+<main class="max-w-5xl mx-auto px-5 py-10">
+    <h1 class="text-3xl md:text-4xl tracking-tight">Occasion Studio</h1>
+    <p class="muted mt-2 max-w-2xl">One group, one occasion, one deadline. Each participant records their own measurements and approves their own specification. Nobody else, including the organiser, can read your numbers.</p>
+
+    <div id="notice" class="mt-5 text-sm hidden"></div>
+
+    <div id="signed-out" class="card rounded-lg p-6 mt-8 hidden">
+        <p class="text-lg">Sign in to open a group project.</p>
+        <p class="muted text-sm mt-2">Groups belong to the account that created or joined them, so this page needs your account.</p>
+        <a href="login.html" class="btn inline-block rounded mt-4 px-5 py-2 text-sm">SIGN IN</a>
+    </div>
+
+    <div id="signed-in" class="hidden">
+        <section class="mt-8">
+            <div class="flex items-baseline justify-between">
+                <h2 class="label">YOUR GROUPS</h2>
+                <button id="refresh" class="text-xs muted hover:text-[#c8b58a]">REFRESH</button>
+            </div>
+            <div id="groups" class="mt-3 grid gap-3 md:grid-cols-2"></div>
+        </section>
+
+        <section class="mt-10 grid gap-4 md:grid-cols-2">
+            <form id="create-form" class="card rounded-lg p-5">
+                <h2 class="label">START A GROUP</h2>
+                <div class="mt-3 grid gap-3">
+                    <input id="c-title" class="field rounded px-3 py-2 text-sm" placeholder="What is the group for? (a title)" required>
+                    <input id="c-occasion" class="field rounded px-3 py-2 text-sm" placeholder="Occasion (wedding, graduation, a shoot)">
+                    <label class="label">DEADLINE
+                        <input id="c-deadline" type="date" class="field rounded px-3 py-2 text-sm w-full mt-1">
+                    </label>
+                    <textarea id="c-people" class="field rounded px-3 py-2 text-sm" rows="3" placeholder="Participants, one email per line"></textarea>
+                    <button type="submit" class="btn rounded px-4 py-2 text-sm">CREATE THE GROUP</button>
+                </div>
+                <p id="create-msg" class="text-sm mt-3"></p>
+            </form>
+
+            <form id="join-form" class="card rounded-lg p-5">
+                <h2 class="label">JOIN WITH AN INVITE CODE</h2>
+                <div class="mt-3 grid gap-3">
+                    <input id="j-code" class="field rounded px-3 py-2 text-sm" placeholder="The code from your invitation">
+                    <button type="submit" class="btn rounded px-4 py-2 text-sm">JOIN THE GROUP</button>
+                </div>
+                <p id="join-msg" class="text-sm mt-3"></p>
+            </form>
+        </section>
+
+        <section id="detail" class="mt-10 hidden"></section>
+    </div>
+</main>
+
+<script>
+(function () {
+    'use strict';
+    var state = { me: null, groups: [], current: null };
+
+    function $(id) { return document.getElementById(id); }
+    function esc(v) { return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function money(v, c) { return (c || 'EGP') + ' ' + Number(v || 0).toLocaleString('en-GB'); }
+
+    function notice(text, kind) {
+        var el = $('notice');
+        el.className = 'mt-5 text-sm ' + (kind === 'bad' ? 'bad' : kind === 'warn' ? 'warn' : 'ok');
+        el.textContent = text;
+        if (!text) el.className = 'mt-5 text-sm hidden';
+    }
+
+    function api(method, url, body) {
+        return fetch(url, {
+            method: method,
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: body ? JSON.stringify(body) : undefined
+        }).then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (d) {
+                if (!r.ok) throw new Error(d.error || ('Request failed (' + r.status + ')'));
+                return d;
+            });
+        });
+    }
+
+    function stageLabel(stage) {
+        return {
+            inviting: 'Waiting for everyone to join',
+            measuring: 'Waiting for measurements',
+            direction: 'Waiting for a design direction',
+            designing: 'Waiting for the designer',
+            quoting: 'Waiting for the group quotation',
+            approving: 'Waiting for approvals',
+            ready: 'Everyone approved, ready to order',
+            'in production': 'In production'
+        }[stage] || stage || '';
+    }
+
+    function renderGroups() {
+        var host = $('groups');
+        if (!state.groups.length) {
+            host.innerHTML = '<div class="card rounded-lg p-5 text-sm muted">No groups yet. Start one, or join with the code from your invitation.</div>';
+            return;
+        }
+        host.innerHTML = state.groups.map(function (g) {
+            var you = g.you || {};
+            return '<button data-group="' + g.id + '" class="card rounded-lg p-5 text-left hover:border-[#c8b58a]">' +
+                '<div class="flex items-center justify-between"><span class="text-lg">' + esc(g.title) + '</span>' +
+                '<span class="chip rounded px-2 py-1 text-[11px]">' + esc(you.role === 'organiser' ? 'ORGANISER' : 'PARTICIPANT') + '</span></div>' +
+                '<div class="muted text-sm mt-1">' + esc(g.occasion || 'Occasion not set') + ' · ' + esc(g.deadline || 'no deadline') + ' · ' + esc(g.deadline_state ? g.deadline_state.label : '') + '</div>' +
+                '<div class="text-sm mt-3">' + esc(stageLabel(g.stage)) + '</div>' +
+                '<div class="muted text-xs mt-2">' + g.member_count + ' member' + (g.member_count === 1 ? '' : 's') + ' · ' + g.approved_count + ' approved</div>' +
+                '</button>';
+        }).join('');
+        Array.prototype.forEach.call(host.querySelectorAll('[data-group]'), function (b) {
+            b.addEventListener('click', function () { openGroup(b.getAttribute('data-group')); });
+        });
+    }
+
+    function renderDetail() {
+        var g = state.current;
+        var host = $('detail');
+        if (!g) { host.classList.add('hidden'); host.innerHTML = ''; return; }
+        var organiser = g.organiser && g.organiser.you;
+        var you = g.you || {};
+        var html = '<div class="card rounded-lg p-6">';
+        html += '<div class="flex items-start justify-between gap-4"><div><h2 class="text-2xl">' + esc(g.title) + '</h2>' +
+            '<div class="muted text-sm mt-1">' + esc(g.occasion || 'Occasion not set') + ' · ' + esc(g.deadline || 'no deadline') + ' · ' + esc(g.deadline_state ? g.deadline_state.label : '') + '</div></div>' +
+            '<button id="close-detail" class="btn-ghost rounded px-3 py-1 text-xs">CLOSE</button></div>';
+        html += '<div class="mt-4 text-sm"><span class="chip rounded px-2 py-1">' + esc(stageLabel(g.stage)) + '</span>' +
+            '<span class="muted ml-3">' + g.member_count + ' member' + (g.member_count === 1 ? '' : 's') + ' · ' + g.measured_count + ' measured · ' + g.approved_count + ' approved</span></div>';
+        html += '<div class="mt-5"><div class="label">DESIGN DIRECTION</div><div class="text-sm mt-1">' + esc(g.design_direction || 'Not set yet') + '</div></div>';
+        if (organiser) {
+            html += '<form id="direction-form" class="mt-3 flex gap-2"><input id="d-direction" class="field rounded px-3 py-2 text-sm flex-1" placeholder="Set or change the direction the group is working towards">' +
+                '<button class="btn rounded px-4 py-2 text-sm">SET</button></form>';
+        }
+        html += '<div class="mt-6"><div class="label">MEMBERS</div><div class="mt-2 text-sm">';
+        html += (g.members || []).map(function (m) {
+            var flags = [];
+            if (m.joined) flags.push('joined'); else flags.push('invited');
+            if (m.has_measurements || m.measurement_count) flags.push('measured');
+            if (m.approved || m.approved_at) flags.push('approved');
+            return '<div class="flex justify-between border-b border-[#26262e] py-2"><span>' + esc(m.display_name || m.email) + '</span><span class="muted">' + esc(flags.join(' · ')) + '</span></div>';
+        }).join('');
+        html += '</div></div>';
+
+        if (g.quotation) {
+            html += '<div class="mt-6"><div class="label">GROUP QUOTATION</div><div class="text-sm mt-1">' + money(g.quotation.total_amount, g.quotation.currency) +
+                ' across ' + g.quotation.participant_count + ' participant' + (g.quotation.participant_count === 1 ? '' : 's') + ' · ' +
+                (g.quotation.per_participant || []).map(function (p) { return money(p, g.quotation.currency); }).join(' + ') + '</div>' +
+                (g.quotation.note ? '<div class="muted text-xs mt-1">' + esc(g.quotation.note) + '</div>' : '') + '</div>';
+        } else if (organiser) {
+            html += '<form id="quote-form" class="mt-6 flex gap-2"><input id="q-total" type="number" min="1" step="1" class="field rounded px-3 py-2 text-sm w-40" placeholder="Total, EGP">' +
+                '<input id="q-note" class="field rounded px-3 py-2 text-sm flex-1" placeholder="What the quotation covers"><button class="btn rounded px-4 py-2 text-sm">ISSUE ONE QUOTATION</button></form>';
+        }
+
+        html += '<div class="mt-6"><div class="label">PROPOSALS</div><div class="text-sm mt-2">';
+        html += (g.proposals && g.proposals.length)
+            ? g.proposals.map(function (p) { return '<div class="border-b border-[#26262e] py-2"><span>' + esc(p.title) + '</span> <span class="muted">' + (p.amount === null ? 'no price yet' : money(p.amount, p.currency)) + '</span></div>'; }).join('')
+            : '<div class="muted">Nothing proposed yet.</div>';
+        html += '</div></div>';
+
+        if (!organiser && you.role) {
+            html += '<div class="mt-6 grid gap-4 md:grid-cols-2">';
+            html += '<form id="measure-form" class="chip rounded p-4"><div class="label">YOUR MEASUREMENTS (CM)</div>' +
+                '<div class="grid grid-cols-2 gap-2 mt-2">' +
+                ['height', 'bust', 'waist', 'hips', 'shoulder', 'sleeve', 'inseam', 'neck'].map(function (f) {
+                    var v = (you.measurements && you.measurements[f]) || '';
+                    return '<label class="text-xs muted">' + f + '<input data-measure="' + f + '" value="' + esc(v) + '" class="field rounded px-2 py-1 w-full mt-1" inputmode="decimal"></label>';
+                }).join('') + '</div>' +
+                '<button class="btn rounded px-4 py-2 text-sm mt-3">SAVE MY MEASUREMENTS</button>' +
+                '<p class="muted text-[11px] mt-2">Only you can read these. The organiser sees that you measured, never the numbers.</p></form>';
+            html += '<div class="chip rounded p-4"><div class="label">YOUR APPROVAL</div>' +
+                '<div class="text-sm mt-2">' + (you.approved ? '<span class="ok">You approved your specification.</span>' : 'Not approved yet.') + '</div>' +
+                '<form id="approve-form" class="mt-3"><input id="a-note" class="field rounded px-3 py-2 text-sm w-full" placeholder="Anything the designer should know">' +
+                '<button class="btn rounded px-4 py-2 text-sm mt-2">APPROVE MY SPECIFICATION</button></form>' +
+                '<div class="label mt-4">YOUR ORDERS IN THIS GROUP</div>' +
+                '<div class="text-sm mt-1">' + ((g.your_orders || []).length ? g.your_orders.map(function (o) { return '<div>' + esc(o.order_id) + ' · ' + esc(o.status) + '</div>'; }).join('') : '<span class="muted">None linked yet.</span>') + '</div>' +
+                '<form id="order-form" class="mt-3 flex gap-2"><input id="o-id" class="field rounded px-3 py-2 text-sm flex-1" placeholder="Order number from your account">' +
+                '<button class="btn rounded px-3 py-2 text-sm">LINK</button></form></div>';
+            html += '</div>';
+        }
+        html += '</div>';
+        host.innerHTML = html;
+        host.classList.remove('hidden');
+        $('close-detail').addEventListener('click', function () { state.current = null; renderDetail(); });
+        bindDetail(g, organiser);
+    }
+
+    function bindDetail(g, organiser) {
+        function run(promise, okText) {
+            return promise.then(function (d) {
+                if (d.group) { state.current = d.group; refreshList(d.group); renderDetail(); }
+                notice(okText, 'ok');
+            }).catch(function (err) { notice(err.message, 'bad'); });
+        }
+        if (organiser && $('direction-form')) {
+            $('direction-form').addEventListener('submit', function (e) {
+                e.preventDefault();
+                run(api('POST', '/api/occasions/' + g.id + '/direction', { design_direction: $('d-direction').value }), 'Direction set.');
+            });
+        }
+        if (organiser && $('quote-form')) {
+            $('quote-form').addEventListener('submit', function (e) {
+                e.preventDefault();
+                run(api('POST', '/api/occasions/' + g.id + '/quotations', { total_amount: Number($('q-total').value), note: $('q-note').value }), 'Group quotation issued.');
+            });
+        }
+        if ($('measure-form')) {
+            $('measure-form').addEventListener('submit', function (e) {
+                e.preventDefault();
+                var values = {};
+                Array.prototype.forEach.call(document.querySelectorAll('[data-measure]'), function (input) {
+                    if (input.value !== '') values[input.getAttribute('data-measure')] = input.value;
+                });
+                run(api('PUT', '/api/occasions/' + g.id + '/me/measurements', { measurements: values }), 'Your measurements are saved. Only you can read them.');
+            });
+        }
+        if ($('approve-form')) {
+            $('approve-form').addEventListener('submit', function (e) {
+                e.preventDefault();
+                run(api('POST', '/api/occasions/' + g.id + '/me/approve', { note: $('a-note').value }), 'You approved your specification.');
+            });
+        }
+        if ($('order-form')) {
+            $('order-form').addEventListener('submit', function (e) {
+                e.preventDefault();
+                run(api('POST', '/api/occasions/' + g.id + '/orders', { order_id: Number($('o-id').value) }), 'Order linked to the group.');
+            });
+        }
+    }
+
+    function refreshList(group) {
+        var i = state.groups.findIndex(function (g) { return g.id === group.id; });
+        if (i === -1) state.groups.unshift(group); else state.groups[i] = group;
+        renderGroups();
+    }
+
+    function openGroup(id) {
+        api('GET', '/api/occasions/' + id).then(function (d) {
+            state.current = d.group;
+            renderDetail();
+            $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }).catch(function (err) { notice(err.message, 'bad'); });
+    }
+
+    function loadGroups() {
+        return api('GET', '/api/occasions/mine').then(function (d) {
+            state.groups = d.groups || [];
+            renderGroups();
+        }).catch(function (err) { notice(err.message, 'bad'); });
+    }
+
+    $('create-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var people = $('c-people').value.split(/[\n,]/).map(function (s) { return s.trim(); }).filter(Boolean).map(function (email) { return { email: email }; });
+        api('POST', '/api/occasions', {
+            title: $('c-title').value,
+            occasion: $('c-occasion').value,
+            deadline: $('c-deadline').value || null,
+            participants: people
+        }).then(function (d) {
+            var codes = (d.invited || []).map(function (p) { return p.email + ': ' + p.invite_code; }).join(' · ');
+            $('create-msg').className = 'text-sm ok mt-3';
+            $('create-msg').textContent = 'Group created. Invite codes: ' + (codes || 'nobody invited yet');
+            $('create-form').reset();
+            state.current = d.group;
+            refreshList(d.group);
+            renderDetail();
+        }).catch(function (err) {
+            $('create-msg').className = 'text-sm bad mt-3';
+            $('create-msg').textContent = err.message;
+        });
+    });
+
+    $('join-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        api('POST', '/api/occasions/join', { code: $('j-code').value }).then(function (d) {
+            $('join-msg').className = 'text-sm ok mt-3';
+            $('join-msg').textContent = 'You joined ' + d.group.title + '.';
+            $('join-form').reset();
+            state.current = d.group;
+            refreshList(d.group);
+            renderDetail();
+        }).catch(function (err) {
+            $('join-msg').className = 'text-sm bad mt-3';
+            $('join-msg').textContent = err.message;
+        });
+    });
+
+    $('refresh').addEventListener('click', function () { loadGroups(); });
+
+    api('GET', '/api/auth/profile').then(function (d) {
+        state.me = d;
+        $('signed-in').classList.remove('hidden');
+        return loadGroups();
+    }).catch(function () {
+        $('signed-out').classList.remove('hidden');
+    });
+})();
+</script>
+</body>
+</html>
