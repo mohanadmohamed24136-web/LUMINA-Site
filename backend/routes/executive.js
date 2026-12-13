@@ -85,7 +85,8 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
              FROM orders o WHERE ${REAL_ORDER}`
         );
         const [[excluded]] = await connection.execute(
-            `SELECT IFNULL(SUM(IFNULL(payment_simulated,0) = 1), 0) AS simulated,
+            `SELECT COUNT(*) AS all_orders,
+                    IFNULL(SUM(IFNULL(payment_simulated,0) = 1), 0) AS simulated,
                     IFNULL(SUM(IFNULL(is_test_order,0) = 1 AND IFNULL(payment_simulated,0) = 0), 0) AS marked
              FROM orders`
         );
@@ -116,7 +117,7 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
         const money = exec.moneyLines({
             booked: orderTotals[0].booked,
             orderCount: orderTotals[0].live,
-            allOrderCount: orderTotals[0].total,
+            allOrderCount: Number(excluded.all_orders) || 0,
             // Counted so the page can say what it left out rather than describing an empty book.
             cancelledValue: orderTotals[0].cancelled_value,
             collected: (Number(manual.value) || 0) + (Number(ledger.tied_value) || 0),
