@@ -120,7 +120,7 @@
     }
 
     function testPill(simulated) {
-        return Number(simulated) === 1 ? pill('test', 'Test payment') : pill('neutral', 'Real payment');
+        return Number(simulated) === 1 ? pill('test', 'Test order') : pill('neutral', 'Real order');
     }
 
     function $(sel, root) { return (root || document).querySelector(sel); }
@@ -370,7 +370,11 @@
     var OPEN = { pending: 1, processing: 1, confirmed: 1, shipped: 1 };
 
     function isPaid(order) { return !!PAID[String(order.status).toLowerCase()]; }
-    function isReal(order) { return Number(order.payment_simulated) !== 1; }
+    // One answer everywhere in the console: a row is ours when the checkout was simulated
+    // or when it was marked as a verification run, whichever evidence caught it.
+    function isReal(order) {
+        return Number(order.payment_simulated) !== 1 && Number(order.is_test_order) !== 1;
+    }
 
     function revenueSummary() {
         var real = 0, simulated = 0, refunds = 0, realCount = 0, testCount = 0;
@@ -678,7 +682,7 @@
                     '<td><div class="adm-cell-main">' + esc(o.shipping_name || '—') + '</div><div class="adm-cell-sub">' + esc(o.user_email) + '</div></td>' +
                     '<td class="adm-num">' + num(orderItems(o).reduce(function (n, i) { return n + Number(i.quantity || 1); }, 0)) + '</td>' +
                     '<td class="adm-num">' + money(o.total_amount) + '</td>' +
-                    '<td>' + testPill(o.payment_simulated) + '</td>' +
+                    '<td>' + testPill(isReal(o) ? 0 : 1) + '</td>' +
                     '<td>' + statusPill(o.status) + '</td>' +
                     '<td class="adm-nowrap"><div class="adm-cell-main">' + esc(ago(o.created_at)) + '</div><div class="adm-cell-sub">' + esc(dateLabel(o.created_at)) + '</div></td>' +
                     '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm" data-order="' + esc(o.id) + '">' + icon('eye') + 'Open</button></div></td>' +
@@ -703,7 +707,10 @@
             '<dt>Phone</dt><dd>' + esc(order.shipping_phone || '—') + '</dd>' +
             '<dt>Address</dt><dd>' + esc(order.shipping_address || '—') + '</dd>' +
             '<dt>Placed</dt><dd>' + esc(dateTimeLabel(order.created_at)) + '</dd>' +
-            '<dt>Payment</dt><dd>' + testPill(order.payment_simulated) + ' <span class="adm-hint">' + esc(order.payment_method || '') + '</span></dd>' +
+            '<dt>Payment</dt><dd>' + testPill(isReal(order) ? 0 : 1) + ' <span class="adm-hint">' + esc(order.payment_method || '') + '</span></dd>' +
+            (Number(order.is_test_order) === 1
+                ? '<dt>Marked as test</dt><dd><div class="adm-cell-sub">' + esc(order.test_order_reason || 'reason not recorded') + '</div></dd>'
+                : '') +
             '<dt>Status</dt><dd>' + statusPill(order.status) + '</dd>' +
             (Number(order.payment_manual) === 1
                 ? '<dt>Manual payment</dt><dd>' + esc(manualLabel(order.payment_method)) +
@@ -1822,7 +1829,7 @@
                     '<td>' + pill(String(t.transaction_type) === 'refund' ? 'cancelled' : 'confirmed', String(t.transaction_type || 'payment')) + '</td>' +
                     '<td class="adm-hint">' + esc(t.payment_method || '—') + '</td>' +
                     '<td class="adm-num">' + money(t.amount) + '</td>' +
-                    '<td>' + testPill(t.payment_simulated) + '</td>' +
+                    '<td>' + testPill(isReal(t) ? 0 : 1) + '</td>' +
                     '<td class="adm-nowrap">' + esc(dateTimeLabel(t.created_at)) + '</td>' +
                     '</tr>';
             }).join(''),
@@ -1841,7 +1848,8 @@
     }
 
     function updateChrome() {
-        var open = ordersList().filter(function (o) { return !!OPEN[String(o.status)]; }).length;
+        // The badge is work waiting on us: an order of our own is not work, so it never counts.
+        var open = ordersList().filter(function (o) { return !!OPEN[String(o.status)] && isReal(o); }).length;
         var pending = pendingProducts().length;
         setCount('orders', open);
         setCount('pending', pending);
