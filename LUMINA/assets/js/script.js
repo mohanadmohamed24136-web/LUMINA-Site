@@ -3499,12 +3499,55 @@ async function renderOrdersInDashboard() {
                         </div>
                     `).join('')}
                 </div>
+                <div class="pt-4 border-t border-white/5">
+                    <button type="button" class="text-[9px] font-black uppercase tracking-[0.2em] text-primary-cyan" data-breakdown="${order.id}">
+                        ${currentLang === 'ar' ? 'كيف يتكوّن السعر' : 'How this price is made'}
+                    </button>
+                    <div id="breakdown-${order.id}" class="hidden mt-3 space-y-1"></div>
+                </div>
             </div>
         `).join('');
     } catch (err) {
         container.innerHTML = '<div class="py-20 text-center text-red-500 font-black uppercase text-[10px] tracking-widest">Could not load the data.</div>';
     }
 }
+
+// The customer's own view of how a price is made: design, materials, making and
+// delivery, adding up to their total. Supplier, unit cost and margin are not in this
+// response at all, so there is nothing here to leak.
+document.addEventListener('click', async function (event) {
+    var button = event.target && event.target.closest ? event.target.closest('[data-breakdown]') : null;
+    if (!button) return;
+    var orderId = button.getAttribute('data-breakdown');
+    var host = document.getElementById('breakdown-' + orderId);
+    if (!host) return;
+    if (!host.classList.contains('hidden')) { host.classList.add('hidden'); return; }
+    host.classList.remove('hidden');
+    host.innerHTML = '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' + (currentLang === 'ar' ? 'جارٍ الحساب...' : 'Working it out...') + '</p>';
+    try {
+        var res = await fetch(API_BASE + '/orders/' + encodeURIComponent(orderId) + '/breakdown', { credentials: 'include' });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not read the breakdown');
+        var items = data.items || [];
+        if (!items.length) {
+            host.innerHTML = '<p class="text-[10px] font-bold text-gray-500">' + (currentLang === 'ar' ? 'لا يوجد تفصيل سعري على هذا الطلب.' : 'No price breakdown on this order.') + '</p>';
+            return;
+        }
+        host.innerHTML = items.map(function (item) {
+            if (item.state !== 'estimated' || !item.customer) {
+                return '<p class="text-[10px] font-bold text-amber-400">' + (currentLang === 'ar' ? 'السعر عند الطلب' : 'Price on request') + ' — ' + escapeHtml(item.reason || '') + '</p>';
+            }
+            var rows = (item.customer.lines || []).map(function (line) {
+                var label = currentLang === 'ar' ? (line.label_ar || line.label_en) : line.label_en;
+                return '<div class="flex justify-between text-[10px] font-bold text-gray-400"><span>' + escapeHtml(label) + '</span><span>' + formatPrice(line.amount) + '</span></div>';
+            }).join('');
+            return rows + '<div class="flex justify-between text-[11px] font-black text-white pt-2 border-t border-white/10"><span>' +
+                (currentLang === 'ar' ? 'الإجمالي' : 'Total') + '</span><span>' + formatPrice(item.customer.total) + '</span></div>';
+        }).join('<div class="h-3"></div>');
+    } catch (err) {
+        host.innerHTML = '<p class="text-[10px] font-bold text-red-400">' + escapeHtml(err.message || 'Could not read the breakdown') + '</p>';
+    }
+});
 
 // Production stages, in the order a piece moves through them. They sit under the
 // order status the admin owns; the designer only ever moves their own piece.
