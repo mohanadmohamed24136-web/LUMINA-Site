@@ -10,6 +10,7 @@ const designSpecRoutes = require('./backend/routes/design-specs');
 const orderPassportRoutes = require('./backend/routes/order-passport');
 const materialRoutes = require('./backend/routes/materials');
 const pricingRoutes = require('./backend/routes/pricing');
+const designerWorkspaceRoutes = require('./backend/routes/designer-workspace');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -86,6 +87,7 @@ app.get(['/health', '/api/health'], (req, res) => {
     const passportReport = orderPassportRoutes.schemaReport();
     const materialReport = materialRoutes.schemaReport();
     const pricingReport = pricingRoutes.schemaReport();
+    const workspaceReport = designerWorkspaceRoutes.schemaReport();
     res.json({
         ok: true,
         path: req.url,
@@ -114,6 +116,11 @@ app.get(['/health', '/api/health'], (req, res) => {
             state: pricingReport.state,
             applied: pricingReport.applied.length,
             failed: pricingReport.failed.length
+        },
+        designerWorkspace: {
+            state: workspaceReport.state,
+            applied: workspaceReport.applied.length,
+            failed: workspaceReport.failed.length
         }
     });
 });
@@ -141,6 +148,8 @@ app.use('/api', designSpecRoutes.router);
 app.use('/api', orderPassportRoutes.router);
 app.use('/api', materialRoutes.router);
 app.use('/api', pricingRoutes.router);
+// The designer workspace: real order counts, deadlines, earnings, and capacity.
+app.use('/api', designerWorkspaceRoutes.router);
 app.use('/api', apiRoutes);
 
 // An API path that no route matched answers in JSON for every method. Only GET

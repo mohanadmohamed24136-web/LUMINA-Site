@@ -159,6 +159,12 @@
                                 </button>
                             </li>
                             <li class="shrink-0 lg:w-full">
+                                <button onclick="showTab('workspace')" class="nav-btn w-full flex items-center gap-4 px-6 py-4 rounded-2xl bg-white/5 text-gray-400 hover:text-white hover:bg-white/10 transition-all group/btn">
+                                    <i data-lucide="layout-dashboard" class="w-4 h-4 group-hover/btn:scale-110 transition-transform"></i>
+                                    <span class="text-[11px] font-black uppercase tracking-widest">Workspace</span>
+                                </button>
+                            </li>
+                            <li class="shrink-0 lg:w-full">
                                 <button onclick="showTab('profile')" class="nav-btn w-full flex items-center gap-4 px-6 py-4 rounded-2xl bg-white/5 text-primary-cyan border border-primary-cyan/20 hover:bg-primary-cyan/10 transition-all group/btn">
                                     <i data-lucide="user" class="w-4 h-4 group-hover/btn:scale-110 transition-transform"></i>
                                     <span class="text-[11px] font-black uppercase tracking-widest">Profile Details</span>
@@ -207,6 +213,68 @@
 
             <!-- Main Content: Right Column -->
             <main class="flex-1 space-y-10 md:space-y-14 animate-fade-in" style="animation-delay: 0.1s">
+                <!-- Workspace Tab: what is waiting, what is being made, what is due, and how much
+                     the studio will take on. Every number comes from real orders. -->
+                <div id="tab-workspace" class="tab-content hidden space-y-8 md:space-y-10">
+                    <header class="space-y-3">
+                        <div class="flex items-center gap-3">
+                            <div class="w-2 h-8 bg-primary-cyan rounded-full"></div>
+                            <h1 class="luxury-title text-5xl md:text-7xl text-white leading-none">Workspace</h1>
+                        </div>
+                        <p class="text-[10px] md:text-xs font-bold text-gray-500 uppercase tracking-widest">Your studio, from real orders</p>
+                    </header>
+
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+                        <div class="glass p-6 md:p-8 rounded-[2rem] border border-white/5">
+                            <p class="text-[9px] font-black text-gray-500 uppercase tracking-widest">New orders</p>
+                            <h3 id="ws-new" class="luxury-title text-3xl md:text-4xl text-white mt-2">0</h3>
+                            <p class="text-[8px] font-bold text-gray-600 uppercase tracking-widest mt-1">not started yet</p>
+                        </div>
+                        <div class="glass p-6 md:p-8 rounded-[2rem] border border-white/5">
+                            <p class="text-[9px] font-black text-gray-500 uppercase tracking-widest">Being made</p>
+                            <h3 id="ws-making" class="luxury-title text-3xl md:text-4xl text-primary-cyan mt-2">0</h3>
+                            <p class="text-[8px] font-bold text-gray-600 uppercase tracking-widest mt-1">cut, checked or shipping</p>
+                        </div>
+                        <div class="glass p-6 md:p-8 rounded-[2rem] border border-white/5">
+                            <p class="text-[9px] font-black text-gray-500 uppercase tracking-widest">Due this week</p>
+                            <h3 id="ws-due" class="luxury-title text-3xl md:text-4xl text-primary-gold mt-2">0</h3>
+                            <p id="ws-late" class="text-[8px] font-bold text-gray-600 uppercase tracking-widest mt-1">nothing late</p>
+                        </div>
+                        <div class="glass p-6 md:p-8 rounded-[2rem] border border-white/5">
+                            <p class="text-[9px] font-black text-gray-500 uppercase tracking-widest">Your pieces on live orders</p>
+                            <h3 id="ws-earned" class="luxury-title text-2xl md:text-3xl text-white mt-2">EGP 0</h3>
+                            <p id="ws-earned-delivered" class="text-[8px] font-bold text-gray-600 uppercase tracking-widest mt-1">nothing delivered yet</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8">
+                        <div class="glass p-6 md:p-8 rounded-[2rem] border border-white/5 space-y-4">
+                            <h2 class="text-xs font-black uppercase tracking-widest text-white">Next deadlines</h2>
+                            <div id="ws-deadlines" class="space-y-3">
+                                <p class="text-[10px] font-bold text-gray-500">Reading your orders...</p>
+                            </div>
+                            <p class="text-[8px] font-bold text-gray-600 uppercase tracking-widest">A deadline is the order date plus the lead time on the listing.</p>
+                        </div>
+
+                        <div class="glass p-6 md:p-8 rounded-[2rem] border border-white/5 space-y-5">
+                            <h2 class="text-xs font-black uppercase tracking-widest text-white">How much you take on</h2>
+                            <p id="ws-capacity-state" class="text-[10px] font-bold text-gray-400">Reading your setting...</p>
+                            <div class="space-y-2">
+                                <label for="ws-capacity-input" class="text-[9px] font-black uppercase tracking-widest text-gray-500">Pieces at once</label>
+                                <input id="ws-capacity-input" type="number" min="1" max="500" step="1" placeholder="No limit"
+                                    class="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 text-sm font-bold text-white outline-none focus:border-primary-cyan/30">
+                                <p class="text-[8px] font-bold text-gray-600 uppercase tracking-widest">Leave it empty to take work without a limit.</p>
+                            </div>
+                            <label class="flex items-center gap-3 text-[10px] font-black uppercase tracking-widest text-gray-400">
+                                <input id="ws-capacity-paused" type="checkbox" class="w-4 h-4 accent-primary-cyan">
+                                Pause new orders
+                            </label>
+                            <button onclick="saveDesignerCapacity()" class="w-full bg-primary-cyan text-black py-4 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em] active:scale-[0.98] transition-all">Save capacity</button>
+                            <p id="ws-capacity-saved" class="text-[9px] font-bold text-gray-500"></p>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Profile Tab -->
                 <div id="tab-profile" class="tab-content hidden space-y-8 md:space-y-10">
                     <header class="space-y-3">

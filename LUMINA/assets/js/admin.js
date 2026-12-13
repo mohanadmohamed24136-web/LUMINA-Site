@@ -737,8 +737,9 @@
                 { label: 'Cancel order', icon: 'x', kind: 'danger', onClick: function () { confirmCancelOrder(order); } }
             ]
         });
-        loadPassport(order.id);
-        loadCancelRequest(order.id);
+        // The request block is appended to the passport card, so it has to wait for
+        // the passport to finish rendering or it would be replaced by it.
+        loadPassport(order.id).then(function () { loadCancelRequest(order.id); });
     }
 
     // A customer's cancellation request, with the two buttons that decide it. The
@@ -785,8 +786,8 @@
     // cancellation if there is one. Read from the order's own passport route.
     function loadPassport(orderId) {
         var host = document.getElementById('order-passport');
-        if (!host) return;
-        request('/orders/' + orderId + '/passport').then(function (data) {
+        if (!host) return Promise.resolve();
+        return request('/orders/' + orderId + '/passport').then(function (data) {
             var target = document.getElementById('order-passport');
             if (!target) return;
             target.innerHTML = passportHtml(data);

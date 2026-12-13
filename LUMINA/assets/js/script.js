@@ -1938,6 +1938,10 @@ function showTab(tabId) {
         renderDesignerOrders();
     }
 
+    if (tabId === 'workspace' && typeof loadDesignerWorkspace === 'function') {
+        loadDesignerWorkspace();
+    }
+
     if (tabId === 'share' && typeof loadSharePieces === 'function') {
         loadSharePieces();
     }
@@ -2335,6 +2339,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const tabParam = urlParams.get('tab');
     if (tabParam) {
         showTab(tabParam);
+    } else if (document.getElementById('tab-workspace')) {
+        // A designer landing on their own portal starts at the workspace: what is
+        // waiting, what is being made, what is due, and how much they take on.
+        showTab('workspace');
     }
 
     const user = currentUser;
@@ -3938,3 +3946,117 @@ async function upgradeToPremium() {
 }
 
 
+
+// ---------------------------------------------------------------------------
+// Module 7: the designer's workspace.
+//
+// Every number here is counted from real order rows on the server. The earnings
+// line is the agreed price of the designer's own pieces; the platform's cost and
+// margin are never part of that response, so there is nothing here to leak.
+// ---------------------------------------------------------------------------
+
+function wsText(id, value) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+}
+
+function wsCapacityLine(capacity) {
+    if (!capacity) return 'No setting yet.';
+    if (capacity.paused) return 'Paused: new orders are refused until you unpause.';
+    if (capacity.max_active_pieces === null || capacity.max_active_pieces === undefined) {
+        return 'No limit. You are taking work without a cap.';
+    }
+    const used = capacity.in_progress;
+    const limit = capacity.max_active_pieces;
+    if (capacity.at_capacity) return 'At capacity: ' + used + ' of ' + limit + ' pieces. New orders are refused.';
+    return used + ' of ' + limit + ' pieces in hand. ' + capacity.remaining + ' more before you stop taking orders.';
+}
+
+async function loadDesignerWorkspace() {
+    const host = document.getElementById('tab-workspace');
+    if (!host || !currentUser) return;
+    const list = document.getElementById('ws-deadlines');
+    try {
+        const res = await fetch(`${API_BASE}/designer/workspace`, { credentials: 'include' });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || 'Could not read the workspace');
+
+        wsText('ws-new', String(data.counts.new_orders));
+        wsText('ws-making', String(data.counts.making));
+        wsText('ws-due', String(data.counts.due_soon));
+        wsText('ws-late', data.counts.overdue > 0
+            ? data.counts.overdue + ' late'
+            : 'nothing late');
+        const lateEl = document.getElementById('ws-late');
+        if (lateEl) lateEl.className = 'text-[8px] font-bold uppercase tracking-widest mt-1 ' + (data.counts.overdue > 0 ? 'text-red-400' : 'text-gray-600');
+
+        wsText('ws-earned', formatPrice(data.earnings.live));
+        wsText('ws-earned-delivered', data.earnings.delivered > 0
+            ? formatPrice(data.earnings.delivered) + ' already delivered'
+            : 'nothing delivered yet');
+
+        if (list) {
+            if (!data.deadlines || data.deadlines.length === 0) {
+                list.innerHTML = '<p class="text-[10px] font-bold text-gray-500">Nothing with a deadline yet. A deadline appears once an order has a lead time on its listing.</p>';
+            } else {
+                list.innerHTML = data.deadlines.map(function (row) {
+                    const when = new Date(row.due_at);
+                    const date = when.toLocaleDateString();
+                    const stage = row.state === 'making' ? 'being made' : 'not started';
+                    return '<div class="flex items-center justify-between gap-3 px-4 py-3 bg-white/5 rounded-2xl border border-white/5">' +
+                        '<div class="space-y-0.5">' +
+                        '<p class="text-[10px] font-black uppercase tracking-tight text-white">' + escapeHtml(row.product_name || 'Piece') + '</p>' +
+                        '<p class="text-[8px] font-bold uppercase tracking-widest text-gray-500">#' + escapeHtml(row.order_code || row.order_id) + ' · ' + escapeHtml(stage) + '</p>' +
+                        '</div>' +
+                        '<span class="text-[9px] font-black uppercase tracking-widest ' + (row.late ? 'text-red-400' : 'text-primary-gold') + '">' +
+                        (row.late ? 'late · ' : '') + escapeHtml(date) + '</span>' +
+                        '</div>';
+                }).join('');
+            }
+        }
+
+        const capacity = data.capacity || {};
+        wsText('ws-capacity-state', wsCapacityLine(capacity));
+        const input = document.getElementById('ws-capacity-input');
+        if (input && document.activeElement !== input) {
+            input.value = capacity.max_active_pieces === null || capacity.max_active_pieces === undefined ? '' : String(capacity.max_active_pieces);
+        }
+        const paused = document.getElementById('ws-capacity-paused');
+        if (paused) paused.checked = !!capacity.paused;
+        if (window.lucide) lucide.createIcons();
+    } catch (err) {
+        if (list) list.innerHTML = '<p class="text-[10px] font-bold text-red-400">' + escapeHtml(err.message || 'Could not read the workspace') + '</p>';
+        wsText('ws-capacity-state', 'Could not read your capacity setting.');
+    }
+}
+
+async function saveDesignerCapacity() {
+    const saved = document.getElementById('ws-capacity-saved');
+    const input = document.getElementById('ws-capacity-input');
+    const paused = document.getElementById('ws-capacity-paused');
+    const raw = input ? String(input.value || '').trim() : '';
+    try {
+        const res = await fetch(`${API_BASE}/designer/capacity`, {
+            method: 'PUT',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                max_active_pieces: raw === '' ? null : Number(raw),
+                paused: paused ? paused.checked : false
+            })
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || 'Could not save the capacity setting');
+        if (saved) {
+            saved.className = 'text-[9px] font-bold text-green-400';
+            saved.textContent = 'Saved.';
+        }
+        wsText('ws-capacity-state', wsCapacityLine(data.capacity));
+        if (window.lucide) lucide.createIcons();
+    } catch (err) {
+        if (saved) {
+            saved.className = 'text-[9px] font-bold text-red-400';
+            saved.textContent = err.message || 'Could not save the capacity setting';
+        }
+    }
+}

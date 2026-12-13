@@ -11,6 +11,9 @@ const { v4: uuidv4 } = require('uuid');
 const authReturn = require('../../LUMINA/assets/js/auth-return');
 const orderPassport = require('./order-passport');
 const pricingRoutes = require('./pricing');
+// The designer's capacity: how many pieces a studio will make at once, enforced
+// where the order is taken.
+const designerWorkspace = require('./designer-workspace');
 const nodemailer = require('nodemailer');
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = (stripeKey && stripeKey.trim() !== '') ? require('stripe')(stripeKey) : null;
@@ -2634,6 +2637,22 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
             const spec = await approvedSpecFor(connection, item.id, user_email);
             if (spec.error) throw badRequest(spec.error);
             if (spec.spec_id) specsByItem[item.id] = spec;
+        }
+
+        // A designer may cap how many pieces they will make at once, or pause new
+        // orders entirely. A made-to-measure piece is work somebody has to do, so it
+        // is checked here, before the order row exists, against the count of pieces
+        // that studio already has in hand. Stock pieces ship from the shelf and are
+        // not part of the cap.
+        const requestedByDesigner = {};
+        for (const item of resolvedItems) {
+            if (item.product_type !== 'made_to_measure' || !item.designerEmail) continue;
+            const key = String(item.designerEmail).toLowerCase();
+            requestedByDesigner[key] = (requestedByDesigner[key] || 0) + item.quantity;
+        }
+        for (const [designerEmail, requestedPieces] of Object.entries(requestedByDesigner)) {
+            const blocked = await designerWorkspace.capacityBlockReason(connection, designerEmail, requestedPieces);
+            if (blocked) throw badRequest(blocked);
         }
 
         // Half now, half before the balance is due. Recorded as money owed, not
