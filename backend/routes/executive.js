@@ -40,6 +40,31 @@ async function safe(connection, sql, params, fallback, unread, label) {
     }
 }
 
+// The ledger gained its order id after the first payment rows were written. The dashboard
+// makes sure the column exists before reading it, so a cold instance that skipped the boot
+// migration still shows the split instead of an empty money block.
+let ledgerColumnPromise = null;
+async function ensureLedgerColumn(connection) {
+    if (!ledgerColumnPromise) {
+        ledgerColumnPromise = (async () => {
+            const [columns] = await connection.execute('SHOW COLUMNS FROM transactions');
+            if (!columns.map((column) => column.Field).includes('order_id')) {
+                await connection.execute('ALTER TABLE transactions ADD COLUMN order_id INT DEFAULT NULL');
+                try {
+                    await connection.execute('ALTER TABLE transactions ADD INDEX idx_order (order_id)');
+                } catch (indexErr) {
+                    console.error('transactions order_id index: ' + indexErr.message);
+                }
+            }
+            return true;
+        })().catch((err) => {
+            ledgerColumnPromise = null;
+            throw err;
+        });
+    }
+    return ledgerColumnPromise;
+}
+
 function firstRow(rows, shape) {
     return (rows && rows[0]) ? rows[0] : shape;
 }
@@ -65,6 +90,11 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
              FROM orders`
         );
 
+        try {
+            await ensureLedgerColumn(connection);
+        } catch (err) {
+            unread.push({ block: 'ledger order id column', reason: err.message });
+        }
         const ledgerRows = await safe(connection,
             `SELECT COUNT(*) AS rows_n,
                     IFNULL(SUM(order_id IS NULL), 0) AS untied_rows,
