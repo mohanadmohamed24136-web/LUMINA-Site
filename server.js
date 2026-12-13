@@ -7,6 +7,7 @@ const apiRoutes = require('./backend/routes/api');
 const measurementRoutes = require('./backend/routes/measurements');
 const galleryRoutes = require('./backend/routes/gallery');
 const designSpecRoutes = require('./backend/routes/design-specs');
+const orderPassportRoutes = require('./backend/routes/order-passport');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -14,6 +15,9 @@ const { attachSession, isSecretConfigured } = require('./backend/middleware/auth
 // ones that never touch a session, and the rewrites served the static index.html
 // for /api instead of JSON. It is reported loudly and the session routes fail
 // closed instead: no cookie can be verified, and sign-in answers 503.
+orderPassportRoutes.ensureSchemaOnce().catch((err) => {
+    console.error('Order passport schema check failed at boot:', err.message);
+});
 designSpecRoutes.ensureSchemaOnce().catch((err) => {
     console.error('Design specification schema failed; the module will retry on its next request:', err && err.message);
 });
@@ -62,6 +66,7 @@ app.get(['/health', '/api/health'], (req, res) => {
     // endpoint. The detail is behind the admin route.
     const report = measurementRoutes.schemaReport();
     const specReport = designSpecRoutes.schemaReport();
+    const passportReport = orderPassportRoutes.schemaReport();
     res.json({
         ok: true,
         path: req.url,
@@ -75,6 +80,11 @@ app.get(['/health', '/api/health'], (req, res) => {
             state: specReport.state,
             applied: specReport.applied.length,
             failed: specReport.failed.length
+        },
+        orderPassport: {
+            state: passportReport.state,
+            applied: passportReport.applied.length,
+            failed: passportReport.failed.length
         }
     });
 });
@@ -99,6 +109,7 @@ app.use('/api', measurementRoutes.router);
 // The gallery of finished pieces: public list, customer consent, admin review.
 app.use('/api', galleryRoutes.router);
 app.use('/api', designSpecRoutes.router);
+app.use('/api', orderPassportRoutes.router);
 app.use('/api', apiRoutes);
 
 // An API path that no route matched answers in JSON for every method. Only GET
