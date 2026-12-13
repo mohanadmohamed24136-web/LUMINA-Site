@@ -291,4 +291,27 @@ router.put('/admin/designer-verifications/:email', requireAuth, requireAdmin, as
     }
 });
 
+// Removing an application outright. The admin's queue should hold real designers and
+// nothing else, so a record created by mistake, or by a test account, can go.
+router.delete('/admin/designer-verifications/:email', requireAuth, requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        const designerEmail = String(req.params.email || '').trim();
+        if (!designerEmail) return res.status(400).json({ error: 'A designer email is required' });
+        connection = await pool.getConnection();
+        const [pieces] = await connection.execute('DELETE FROM designer_verification_pieces WHERE designer_email = ?', [designerEmail]);
+        const [record] = await connection.execute('DELETE FROM designer_verifications WHERE designer_email = ?', [designerEmail]);
+        if (!record.affectedRows && !pieces.affectedRows) {
+            return res.status(404).json({ error: 'No application from that designer' });
+        }
+        res.json({ success: true, pieces_removed: pieces.affectedRows || 0, applications_removed: record.affectedRows || 0 });
+    } catch (err) {
+        console.error('Admin verification delete error:', err.message);
+        res.status(500).json({ error: 'Could not delete the application' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 module.exports = { router, ensureSchemaOnce, schemaReport };
