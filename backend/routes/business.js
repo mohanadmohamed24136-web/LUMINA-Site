@@ -630,4 +630,29 @@ router.delete('/admin/business/requests/:id', requireAuth, requireAdmin, async (
     }
 });
 
+// Removing a company profile, for cleanup: refused while it still has requests, so a
+// delete can never take real history with it by accident.
+router.delete('/admin/business/:id', requireAuth, requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const id = Number(req.params.id);
+        const [rows] = await connection.execute('SELECT * FROM business_accounts WHERE id = ?', [id]);
+        const business = rows[0];
+        if (!business) return res.status(404).json({ error: 'Company not found' });
+        const [requests] = await connection.execute('SELECT COUNT(*) AS n FROM business_requests WHERE business_id = ?', [id]);
+        if (Number(requests[0].n) > 0) {
+            return res.status(409).json({ error: 'That company still has ' + requests[0].n + ' request(s). Remove the requests first.' });
+        }
+        await connection.execute('DELETE FROM business_accounts WHERE id = ?', [id]);
+        res.json({ removed: { company: business.company_name, owner_email: business.owner_email } });
+    } catch (err) {
+        console.error('Admin business delete error:', err.message);
+        res.status(500).json({ error: 'Could not remove the company' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 module.exports = { router, schemaReport };
