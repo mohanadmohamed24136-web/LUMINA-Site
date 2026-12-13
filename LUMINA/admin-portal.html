@@ -64,6 +64,7 @@
         <button class="adm-nav-item" data-view="products"><svg><use href="#i-box"/></svg>Products<span class="adm-nav-count" data-count="products" hidden></span></button>
         <button class="adm-nav-item" data-view="measurements"><svg><use href="#i-pencil"/></svg>Measurements<span class="adm-nav-count" data-count="measurements" hidden></span></button>
         <button class="adm-nav-item" data-view="materials"><svg><use href="#i-box"/></svg>Materials</button>
+        <button class="adm-nav-item" data-view="production"><svg><use href="#i-box"/></svg>Production</button>
         <button class="adm-nav-item" data-view="moderation"><svg><use href="#i-shield"/></svg>Moderation<span class="adm-nav-count" data-count="pending" hidden></span></button>
         <button class="adm-nav-item" data-view="gallery"><svg><use href="#i-box"/></svg>Gallery</button>
       </div>
@@ -171,6 +172,16 @@
           <div class="adm-page-actions"><button class="adm-btn adm-btn--primary" id="material-new">Add a material</button></div>
         </div>
         <div id="materials-body"></div>
+      </section>
+
+      <section class="adm-view" data-view-panel="production">
+        <div class="adm-page-head">
+          <div>
+            <h1 class="adm-page-title">Production</h1>
+            <p class="adm-page-sub">The workshops and factories that could make a piece, as records rather than a note on an order. Every one starts unverified: the state changes when somebody has actually spoken to them, and the note says what they were told. Assigning a workshop to an order is a person's decision, recorded with who made it and when.</p>
+          </div>
+        </div>
+        <div id="production-body"></div>
       </section>
 
       <section class="adm-view" data-view-panel="measurements">

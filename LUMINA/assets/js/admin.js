@@ -12,7 +12,7 @@
         ? 'http://localhost:3000/api'
         : window.location.origin + '/api';
 
-    var VIEWS = ['overview', 'orders', 'products', 'measurements', 'materials', 'moderation', 'gallery', 'designers', 'customers', 'conversations', 'feedback', 'money'];
+    var VIEWS = ['overview', 'orders', 'products', 'measurements', 'materials', 'production', 'moderation', 'gallery', 'designers', 'customers', 'conversations', 'feedback', 'money'];
     // The sidebar calls the last screen "Revenue", so that is the name people put
     // in the URL. The view is keyed "money" internally: accept either name, and
     // keep the address bar on the one people expect.
@@ -156,6 +156,13 @@
                     var message = (body && (body.error || body.message)) || ('Request failed (' + res.status + ')');
                     var err = new Error(message);
                     err.status = res.status;
+                    // The body travels with the error: a refusal can carry the next
+                    // question (an unverified workshop asks to be acknowledged).
+                    if (body && typeof body === 'object') {
+                        Object.keys(body).forEach(function (key) {
+                            if (key !== 'error' && key !== 'message') err[key] = body[key];
+                        });
+                    }
                     throw err;
                 }
                 return body;
@@ -739,7 +746,79 @@
         });
         // The request block is appended to the passport card, so it has to wait for
         // the passport to finish rendering or it would be replaced by it.
-        loadPassport(order.id).then(function () { loadCancelRequest(order.id); });
+        loadPassport(order.id)
+            .then(function () { return loadCancelRequest(order.id); })
+            .then(function () { loadAssignment(order.id); });
+    }
+
+    // Who is making this order. Nothing is auto-assigned: the admin picks a workshop
+    // from the records, and the pick is stored with who made it and when. An
+    // unverified workshop can be attached, but not silently: the console asks first
+    // and the acknowledgement is kept on the record.
+    function loadAssignment(orderId) {
+        var host = document.getElementById('order-passport');
+        if (!host) return Promise.resolve();
+        return Promise.all([request('/admin/orders/' + orderId + '/assignment'), request('/admin/production-partners')])
+            .then(function (results) {
+                var current = results[0] && results[0].current;
+                var partners = (results[1] && results[1].partners) || [];
+                var target = document.getElementById('order-passport');
+                if (!target) return;
+                var block = document.createElement('div');
+                block.className = 'adm-card';
+                block.style.marginTop = '12px';
+                var options = partners.map(function (p) {
+                    return '<option value="' + p.id + '">' + esc(p.business_name) + ' — ' + esc(p.verification_state) + '</option>';
+                }).join('');
+                var now = current
+                    ? '<div class="adm-cell-sub">Being made by <strong>' + esc(current.business_name) + '</strong> · assigned by ' +
+                      esc(current.assigned_by) + ' on ' + esc(dateTimeLabel(current.assigned_at)) +
+                      (current.unverified_ack ? ' · <span style="color:#c9a227">attached while ' + esc(current.partner_state_at_assignment) + '</span>' : '') + '</div>'
+                    : '<div class="adm-cell-sub">No workshop assigned yet.</div>';
+                block.innerHTML = '<div class="adm-section-title">Production workshop</div>' + now +
+                    '<div class="adm-field" style="margin-top:8px"><label class="adm-label" for="assign-partner">Assign a workshop</label>' +
+                    '<select class="adm-input" id="assign-partner">' + (options || '<option value="">No workshops on record</option>') + '</select></div>' +
+                    '<div class="adm-actions" style="margin-top:8px">' +
+                    '<button class="adm-btn adm-btn--primary adm-btn--sm" data-assign-order="' + orderId + '">Assign</button>' +
+                    '</div>';
+                target.appendChild(block);
+            })
+            .catch(function () { /* the drawer still works without this block */ });
+    }
+
+    function assignPartner(orderId, partnerId, acknowledge) {
+        return request('/admin/orders/' + orderId + '/assignment', {
+            method: 'POST',
+            body: { partner_id: Number(partnerId), acknowledge_unverified: !!acknowledge }
+        });
+    }
+
+    function runAssignment(orderId, partnerId) {
+        var select = document.getElementById('assign-partner');
+        var id = partnerId || (select ? select.value : '');
+        if (!id) { toast('Choose a workshop first', 'err'); return; }
+        assignPartner(orderId, id, false).then(function () {
+            toast('Workshop assigned and recorded');
+            drawer.close();
+            openOrderDrawer(orderId);
+        }).catch(function (err) {
+            if (err && err.needs_acknowledgement) {
+                confirmDialog({
+                    title: 'This workshop is not verified',
+                    body: '<p>' + esc(err.message) + '</p><p class="adm-hint">Confirming records that you attached an unverified workshop, with your name and the time.</p>',
+                    confirmLabel: 'Attach anyway',
+                    danger: false,
+                    onConfirm: function () { return assignPartner(orderId, id, true); }
+                }).then(function (ok) {
+                    if (!ok) return;
+                    toast('Workshop assigned, with the unverified state on the record');
+                    drawer.close();
+                    openOrderDrawer(orderId);
+                });
+                return;
+            }
+            toast((err && err.message) || 'Could not assign the workshop', 'err');
+        });
     }
 
     // A customer's cancellation request, with the two buttons that decide it. The
@@ -1789,13 +1868,90 @@
         conversations: renderConversations,
         feedback: renderFeedback,
         materials: renderMaterials,
+        production: renderProduction,
         money: renderMoney
     };
 
     var TITLES = {
         overview: 'Overview', orders: 'Orders', products: 'Products', moderation: 'Moderation', gallery: 'Gallery',
         designers: 'Designers', customers: 'Customers', feedback: 'Feedback', money: 'Revenue',
-        materials: 'Materials', conversations: 'Conversations' };
+        materials: 'Materials', conversations: 'Conversations', production: 'Production' };
+
+    // The production network: every workshop we have a record of, with the state
+    // somebody set and the listing the details came from. Nothing here is a quote.
+    function renderProduction() {
+        var host = $('#production-body');
+        if (!host) return;
+        host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">Reading the workshops…</div></div>';
+        request('/admin/production-partners').then(function (data) {
+            var partners = (data && data.partners) || [];
+            if (!partners.length) {
+                host.innerHTML = '<div class="adm-card">' + emptyState('No workshops yet', 'A partner record is added by the admin, with where its details came from.') + '</div>';
+                return;
+            }
+            var html = '<div class="adm-card">';
+            html += '<div class="adm-card-head"><div><div class="adm-section-title">Workshops and factories</div>' +
+                '<div class="adm-hint">Unverified means nobody has called them yet. The note is what the call taught you.</div></div></div>';
+            html += table('<th>Workshop</th><th>Area</th><th>Contact</th><th>Makes</th><th>Minimum</th><th>State</th><th class="adm-num">Orders</th><th class="adm-num">Actions</th>',
+                partners.map(function (p) {
+                    var statePill = p.verification_state === 'verified' ? pill('verified', 'confirmed')
+                        : (p.verification_state === 'rejected' ? pill('rejected', 'cancelled') : pill('unverified', 'pending'));
+                    return '<tr>' +
+                        '<td><div class="adm-cell-main">' + esc(p.business_name) + '</div>' +
+                        (p.source_url ? '<div class="adm-cell-sub"><a href="' + esc(p.source_url) + '" target="_blank" rel="noopener">' + esc(p.source_note || 'source') + '</a></div>' : '') +
+                        '</td>' +
+                        '<td>' + esc(p.area || '—') + '</td>' +
+                        '<td>' + esc(p.contact_phones || 'no phone on the listing') + '</td>' +
+                        '<td class="adm-cell-sub">' + esc(p.specialties || 'not stated') + '</td>' +
+                        '<td>' + esc(p.min_order || 'not published') + '</td>' +
+                        '<td>' + statePill + (p.verification_note ? '<div class="adm-cell-sub">' + esc(p.verification_note) + '</div>' : '') + '</td>' +
+                        '<td class="adm-num">' + Number(p.assignments || 0) + '</td>' +
+                        '<td class="adm-num"><button class="adm-btn adm-btn--sm" data-partner-state="' + p.id + '">Set state</button></td>' +
+                        '</tr>';
+                }).join(''));
+            html += '</div>';
+            host.innerHTML = html;
+        }).catch(function (err) {
+            host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">' + esc(err.message || 'The workshops could not be read') + '</div></div>';
+        });
+    }
+
+    // The state is only worth recording with the words that justify it.
+    function openPartnerStateDialog(partnerId) {
+        var options = ['unverified', 'verified', 'rejected'].map(function (s) {
+            return '<option value="' + s + '">' + s + '</option>';
+        }).join('');
+        modal.show({
+            title: 'Set the verification state',
+            body: '<div class="adm-field"><label class="adm-label" for="partner-state">State</label>' +
+                '<select class="adm-input" id="partner-state">' + options + '</select></div>' +
+                '<div class="adm-field"><label class="adm-label" for="partner-state-note">What did the call tell you? <span class="adm-hint">required unless you are clearing the state</span></label>' +
+                '<textarea class="adm-input" id="partner-state-note" rows="3" placeholder="Spoke to X on this date. Minimum is N pieces, sample costs Y, N working days."></textarea></div>',
+            actions: [
+                { label: 'Cancel', onClick: function () { modal.close(); } },
+                {
+                    label: 'Save state',
+                    kind: 'primary',
+                    onClick: function (btn) {
+                        var stateEl = document.getElementById('partner-state');
+                        var noteEl = document.getElementById('partner-state-note');
+                        btn.disabled = true;
+                        request('/admin/production-partners/' + partnerId + '/verification', {
+                            method: 'PUT',
+                            body: { state: stateEl ? stateEl.value : '', note: noteEl ? noteEl.value.trim() : '' }
+                        }).then(function () {
+                            modal.close();
+                            toast('State saved');
+                            renderProduction();
+                        }).catch(function (err) {
+                            btn.disabled = false;
+                            toast(err.message || 'That did not work', 'err');
+                        });
+                    }
+                }
+            ]
+        });
+    }
 
     // Every conversation in the store, with who is in it and what was last said.
     function renderConversations() {
@@ -1967,6 +2123,8 @@
                 render(view);
                 return;
             }
+            if (target.hasAttribute('data-assign-order')) { runAssignment(target.getAttribute('data-assign-order')); return; }
+            if (target.hasAttribute('data-partner-state')) { openPartnerStateDialog(target.getAttribute('data-partner-state')); return; }
             if (target.hasAttribute('data-order')) { openOrderDrawer(target.getAttribute('data-order')); return; }
             if (target.hasAttribute('data-rename')) { openRenameDialog(target.getAttribute('data-rename')); return; }
             if (target.hasAttribute('data-product-status')) {

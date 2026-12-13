@@ -13,6 +13,8 @@ const pricingRoutes = require('./backend/routes/pricing');
 const designerWorkspaceRoutes = require('./backend/routes/designer-workspace');
 // Admin-only data repairs that must not wait for a database session.
 const maintenanceRoutes = require('./backend/routes/maintenance');
+// The production network: workshops as records, with a person's assignment on each order.
+const workshopRoutes = require('./backend/routes/workshops');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -90,6 +92,7 @@ app.get(['/health', '/api/health'], (req, res) => {
     const materialReport = materialRoutes.schemaReport();
     const pricingReport = pricingRoutes.schemaReport();
     const workspaceReport = designerWorkspaceRoutes.schemaReport();
+    const workshopReport = workshopRoutes.schemaReport();
     res.json({
         ok: true,
         path: req.url,
@@ -123,6 +126,12 @@ app.get(['/health', '/api/health'], (req, res) => {
             state: workspaceReport.state,
             applied: workspaceReport.applied.length,
             failed: workspaceReport.failed.length
+        },
+        productionPartners: {
+            state: workshopReport.state,
+            applied: (workshopReport.applied || []).length,
+            failed: (workshopReport.failed || []).length,
+            seeded: workshopReport.seeded || 0
         }
     });
 });
@@ -153,6 +162,7 @@ app.use('/api', pricingRoutes.router);
 // The designer workspace: real order counts, deadlines, earnings, and capacity.
 app.use('/api', designerWorkspaceRoutes.router);
 app.use('/api', maintenanceRoutes.router);
+app.use('/api', workshopRoutes.router);
 app.use('/api', apiRoutes);
 
 // An API path that no route matched answers in JSON for every method. Only GET
