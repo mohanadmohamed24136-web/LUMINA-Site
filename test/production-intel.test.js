@@ -91,3 +91,41 @@ test('a partner that matches nothing is not returned as a low score', () => {
     assert.deepEqual(result.ranked, []);
     assert.match(result.note, /nothing to recommend yet/);
 });
+
+test('a partner already at its recorded capacity is pushed down with the number in the reason', () => {
+    const partners = [
+        { id: 1, business_name: 'Full shop', garment_categories: 'shirt', area: 'Tanta', verification_state: 'verified', open_pieces: 6, capacity_pieces_month: 6, completed_pieces: 0 },
+        { id: 2, business_name: 'Room to spare', garment_categories: 'shirt', area: 'Tanta', verification_state: 'verified', open_pieces: 1, capacity_pieces_month: 6, completed_pieces: 0 }
+    ];
+    const result = intel.rankPartners(partners, { garment_category: 'shirt' });
+    assert.equal(result.ranked[0].name, 'Room to spare');
+    const full = result.ranked.find((r) => r.name === 'Full shop');
+    assert.ok(full.reasons.some((r) => /recorded capacity of 6 a month/.test(r)));
+    assert.equal(full.capacity_pieces_month, 6);
+});
+
+test('measured on-time history adds a reason and says it as a count, not a percentage', () => {
+    const partners = [
+        { id: 3, business_name: 'Reliable', garment_categories: 'shirt', area: 'Tanta', verification_state: 'verified', open_pieces: 0, completed_pieces: 3, avg_completion_days: 5, on_time_pieces: 3, late_pieces: 0 },
+        { id: 4, business_name: 'Slow', garment_categories: 'shirt', area: 'Tanta', verification_state: 'verified', open_pieces: 0, completed_pieces: 3, avg_completion_days: 5, on_time_pieces: 0, late_pieces: 3 }
+    ];
+    const result = intel.rankPartners(partners, { garment_category: 'shirt' });
+    const reliable = result.ranked.find((r) => r.name === 'Reliable');
+    const slow = result.ranked.find((r) => r.name === 'Slow');
+    assert.ok(reliable.reasons.some((r) => /on time 3 of 3/.test(r)));
+    assert.ok(slow.reasons.some((r) => /on time 0 of 3/.test(r)));
+    assert.ok(reliable.score > slow.score);
+    assert.equal(/%/.test(JSON.stringify(result)), false);
+});
+
+test('defect cases are counted against the partner with the number shown', () => {
+    const partners = [{ id: 5, business_name: 'Rework', garment_categories: 'shirt', verification_state: 'verified', completed_pieces: 2, avg_completion_days: 6, defect_cases: 2 }];
+    const result = intel.rankPartners(partners, { garment_category: 'shirt' });
+    assert.ok(result.ranked[0].reasons.some((r) => /2 defect or repair case/.test(r)));
+});
+
+test('when no partner has a capacity, the note says capacity is not part of the ranking', () => {
+    const partners = [{ id: 6, business_name: 'Uncalled', garment_categories: 'shirt', verification_state: 'unverified' }];
+    const result = intel.rankPartners(partners, { garment_category: 'shirt' });
+    assert.match(result.note, /no recorded capacity, so capacity is not part of their ranking/);
+});

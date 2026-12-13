@@ -96,6 +96,34 @@ async function seedIfEmpty(connection, report) {
     }
 }
 
+// Capacity as a number, separate from the free-text note, so ranking can use it. Each
+// column is added only when it is missing; the guard never rewrites existing rows.
+const COLUMNS = [
+    { name: 'capacity_pieces_month', ddl: 'ALTER TABLE production_partners ADD COLUMN capacity_pieces_month INT DEFAULT NULL' },
+    { name: 'turnaround_days', ddl: 'ALTER TABLE production_partners ADD COLUMN turnaround_days INT DEFAULT NULL' },
+    { name: 'capacity_source', ddl: 'ALTER TABLE production_partners ADD COLUMN capacity_source VARCHAR(500) DEFAULT NULL' },
+    { name: 'capacity_recorded_by', ddl: 'ALTER TABLE production_partners ADD COLUMN capacity_recorded_by VARCHAR(255) DEFAULT NULL' },
+    { name: 'capacity_recorded_at', ddl: 'ALTER TABLE production_partners ADD COLUMN capacity_recorded_at DATETIME DEFAULT NULL' }
+];
+
+async function ensureColumns(connection, report) {
+    const [present] = await connection.execute('SHOW COLUMNS FROM production_partners');
+    const have = new Set(present.map((row) => row.Field));
+    for (const column of COLUMNS) {
+        if (have.has(column.name)) {
+            report.present.push('production_partners.' + column.name);
+            continue;
+        }
+        try {
+            await connection.execute(column.ddl);
+            report.applied.push('production_partners.' + column.name);
+        } catch (err) {
+            report.failed.push({ target: 'production_partners.' + column.name, error: err.message });
+            console.error('workshops: could not add ' + column.name + ': ' + err.message);
+        }
+    }
+}
+
 async function ensureSchema(connection) {
     const report = { state: 'running', applied: [], present: [], failed: [], seeded: 0 };
     for (const ddl of TABLES) {
@@ -108,6 +136,7 @@ async function ensureSchema(connection) {
             console.error('workshops: could not create ' + name + ': ' + err.message);
         }
     }
+    await ensureColumns(connection, report);
     if (report.failed.length === 0) await seedIfEmpty(connection, report);
     report.state = report.failed.length === 0 ? 'done' : 'partial';
     lastReport = report;
@@ -166,6 +195,11 @@ function partnerView(row) {
         garment_categories: row.garment_categories,
         equipment: row.equipment,
         capacity_note: row.capacity_note,
+        capacity_pieces_month: row.capacity_pieces_month === null || row.capacity_pieces_month === undefined ? null : Number(row.capacity_pieces_month),
+        turnaround_days: row.turnaround_days === null || row.turnaround_days === undefined ? null : Number(row.turnaround_days),
+        capacity_source: row.capacity_source || null,
+        capacity_recorded_by: row.capacity_recorded_by || null,
+        capacity_recorded_at: row.capacity_recorded_at || null,
         min_order: row.min_order,
         turnaround: row.turnaround,
         pricing_note: row.pricing_note,
@@ -194,8 +228,59 @@ router.get('/admin/production-partners', requireAuth, requireAdmin, async (req, 
         );
         const assigned = {};
         for (const row of counts) assigned[row.partner_id] = Number(row.n);
+
+        // What each partner actually did, from the stage records. The promised date is the
+        // longest listing lead time on the order counted from the order date; a piece with
+        // no lead time is counted as having no promise rather than as on time.
+        const [history] = await connection.execute(
+            `SELECT a.partner_id,
+                    COUNT(DISTINCT a.order_id) AS pieces,
+                    AVG(CASE WHEN d.delivered_at IS NULL THEN NULL ELSE TIMESTAMPDIFF(DAY, o.created_at, d.delivered_at) END) AS avg_days,
+                    SUM(CASE WHEN d.delivered_at IS NULL OR p.lead_time_days IS NULL THEN 0
+                             WHEN d.delivered_at <= DATE_ADD(o.created_at, INTERVAL p.lead_time_days DAY) THEN 1 ELSE 0 END) AS on_time,
+                    SUM(CASE WHEN d.delivered_at IS NULL OR p.lead_time_days IS NULL THEN 0
+                             WHEN d.delivered_at > DATE_ADD(o.created_at, INTERVAL p.lead_time_days DAY) THEN 1 ELSE 0 END) AS late,
+                    SUM(CASE WHEN d.delivered_at IS NULL OR p.lead_time_days IS NULL THEN 1 ELSE 0 END) AS no_promise,
+                    SUM(CASE WHEN d.delivered_at IS NULL THEN 1 ELSE 0 END) AS still_open
+             FROM order_workshop_assignments a
+             JOIN orders o ON o.id = a.order_id AND o.status <> 'cancelled'
+             LEFT JOIN (SELECT order_id, MIN(created_at) AS delivered_at FROM order_stage_events WHERE to_stage = 'delivery' GROUP BY order_id) d
+                    ON d.order_id = a.order_id
+             LEFT JOIN (SELECT i.order_id, MAX(pr.lead_time_days) AS lead_time_days FROM order_items i
+                        JOIN products pr ON pr.id = i.product_id GROUP BY i.order_id) p
+                    ON p.order_id = a.order_id
+             GROUP BY a.partner_id`
+        );
+        const [cases] = await connection.execute(
+            `SELECT a.partner_id, COUNT(*) AS n
+             FROM fit_cases c
+             JOIN order_items i ON i.id = c.order_item_id
+             JOIN order_workshop_assignments a ON a.order_id = i.order_id
+             WHERE c.kind IN ('defect', 'repair')
+             GROUP BY a.partner_id`
+        );
+        const casesByPartner = {};
+        for (const row of cases) casesByPartner[row.partner_id] = Number(row.n);
+        const historyByPartner = {};
+        for (const row of history) {
+            historyByPartner[row.partner_id] = {
+                pieces: Number(row.pieces || 0),
+                delivered: Number(row.pieces || 0) - Number(row.still_open || 0),
+                avg_days: row.avg_days === null || row.avg_days === undefined ? null : Math.round(Number(row.avg_days) * 10) / 10,
+                on_time: Number(row.on_time || 0),
+                late: Number(row.late || 0),
+                no_promise: Number(row.no_promise || 0),
+                defect_cases: casesByPartner[row.partner_id] || 0,
+                note: Number(row.pieces || 0) === 0
+                    ? 'No piece has been assigned to this workshop, so there is no record of what it delivers.'
+                    : null
+            };
+        }
         res.json({
-            partners: rows.map((row) => Object.assign(partnerView(row), { assignments: assigned[row.id] || 0 })),
+            partners: rows.map((row) => Object.assign(partnerView(row), {
+                assignments: assigned[row.id] || 0,
+                history: historyByPartner[row.id] || { pieces: 0, delivered: 0, avg_days: null, on_time: 0, late: 0, no_promise: 0, defect_cases: 0, note: 'No piece has been assigned to this workshop, so there is no record of what it delivers.' }
+            })),
             states: ['unverified', 'verified', 'rejected']
         });
     } catch (err) {
@@ -333,6 +418,54 @@ router.post('/admin/orders/:id/assignment', requireAuth, requireAdmin, async (re
     } catch (err) {
         console.error('Order assignment error:', err.message);
         res.status(500).json({ error: 'Could not record the assignment' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// Capacity as a number, with where it came from. A workshop that was never called has no
+// capacity here: an empty field is honest, a guess is not.
+router.put('/admin/production-partners/:id/capacity', requireAuth, requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const partnerId = parseInt(req.params.id, 10);
+        if (!Number.isInteger(partnerId)) return res.status(400).json({ error: 'Unknown workshop' });
+        const pieces = req.body && req.body.capacity_pieces_month !== undefined && req.body.capacity_pieces_month !== null && req.body.capacity_pieces_month !== ''
+            ? Number(req.body.capacity_pieces_month) : null;
+        const days = req.body && req.body.turnaround_days !== undefined && req.body.turnaround_days !== null && req.body.turnaround_days !== ''
+            ? Number(req.body.turnaround_days) : null;
+        const source = String((req.body && req.body.source) || '').trim().slice(0, 500);
+        if (pieces !== null && (!Number.isFinite(pieces) || pieces < 0 || pieces > 100000)) {
+            return res.status(400).json({ error: 'Pieces a month has to be a whole number' });
+        }
+        if (days !== null && (!Number.isFinite(days) || days < 0 || days > 3650)) {
+            return res.status(400).json({ error: 'Turnaround in days has to be a whole number' });
+        }
+        if ((pieces !== null || days !== null) && !source) {
+            return res.status(400).json({ error: 'Say where the number came from: who told you, and when' });
+        }
+        const [rows] = await connection.execute('SELECT id, business_name FROM production_partners WHERE id = ?', [partnerId]);
+        if (!rows[0]) return res.status(404).json({ error: 'Workshop not found' });
+        await connection.execute(
+            `UPDATE production_partners
+             SET capacity_pieces_month = ?, turnaround_days = ?, capacity_source = ?,
+                 capacity_recorded_by = ?, capacity_recorded_at = NOW()
+             WHERE id = ?`,
+            [pieces === null ? null : Math.round(pieces), days === null ? null : Math.round(days), source || null, req.user.email, partnerId]
+        );
+        res.json({
+            success: true,
+            partner_id: partnerId,
+            capacity_pieces_month: pieces === null ? null : Math.round(pieces),
+            turnaround_days: days === null ? null : Math.round(days),
+            capacity_source: source || null,
+            recorded_by: req.user.email
+        });
+    } catch (err) {
+        console.error('Partner capacity error:', err.message);
+        res.status(500).json({ error: 'Could not save the capacity' });
     } finally {
         if (connection) connection.release();
     }

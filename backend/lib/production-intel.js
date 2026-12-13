@@ -224,9 +224,26 @@ function rankPartners(partners, need) {
             reasons.push('Average ' + partner.avg_completion_days + ' days over ' + completed + ' recorded piece(s)');
         }
         const open = Number(partner.open_pieces || 0);
-        if (open >= CAPACITY_OPEN_LIMIT) {
+        const capacity = Number(partner.capacity_pieces_month || 0);
+        if (capacity > 0 && open >= capacity) {
+            score -= 2;
+            reasons.push(open + ' open pieces against a recorded capacity of ' + capacity + ' a month');
+        } else if (open >= CAPACITY_OPEN_LIMIT) {
             score -= 2;
             reasons.push(open + ' open pieces already');
+        }
+        // What the partner actually did, measured from stage records rather than from a
+        // number somebody typed. Shown as "N of M", never as a percentage.
+        const onTime = Number(partner.on_time_pieces || 0);
+        const late = Number(partner.late_pieces || 0);
+        if (onTime + late > 0) {
+            score += 2 * (onTime / (onTime + late));
+            reasons.push('Delivered on time ' + onTime + ' of ' + (onTime + late) + ' piece(s) with a promised date');
+        }
+        const defects = Number(partner.defect_cases || 0);
+        if (defects > 0) {
+            score -= 1;
+            reasons.push(defects + ' defect or repair case(s) on record');
         }
         ranked.push({
             partner_id: partner.id,
@@ -234,6 +251,10 @@ function rankPartners(partners, need) {
             score: Math.round(score * 10) / 10,
             capability_match: capability,
             history_pieces: completed,
+            capacity_pieces_month: capacity > 0 ? capacity : null,
+            on_time_pieces: onTime,
+            late_pieces: late,
+            defect_cases: defects,
             reasons: reasons,
             caveat: completed === 0 ? 'No completed pieces on record, so this is ranked on capability only' : null
         });
@@ -250,6 +271,10 @@ function rankPartners(partners, need) {
         note = 'No partner has a completed piece on record yet, so nothing here is ranked on performance. The order is capability and location only.';
     } else {
         note = withHistory + ' of ' + useful.length + ' partner(s) have recorded history; the rest are ranked on capability only.';
+    }
+    const withCapacity = useful.filter((r) => Number(r.capacity_pieces_month || 0) > 0).length;
+    if (useful.length && withCapacity < useful.length) {
+        note += ' ' + (useful.length - withCapacity) + ' of ' + useful.length + ' have no recorded capacity, so capacity is not part of their ranking.';
     }
     return { ranked: useful, note: note };
 }

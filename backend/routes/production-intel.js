@@ -135,10 +135,44 @@ router.get('/admin/production/recommend/:itemId', requireAuth, requireAdmin, asy
         const history = {};
         for (const row of completed) history[row.partner_id] = { pieces: Number(row.pieces), avg_days: row.avg_days === null ? null : Math.round(Number(row.avg_days) * 10) / 10 };
 
+        // On time against the promised date, and defect cases, measured from the records
+        // rather than typed into the partner row.
+        const [delivery] = await connection.execute(
+            `SELECT a.partner_id,
+                    SUM(CASE WHEN d.delivered_at IS NULL OR p.lead_time_days IS NULL THEN 0
+                             WHEN d.delivered_at <= DATE_ADD(o.created_at, INTERVAL p.lead_time_days DAY) THEN 1 ELSE 0 END) AS on_time,
+                    SUM(CASE WHEN d.delivered_at IS NULL OR p.lead_time_days IS NULL THEN 0
+                             WHEN d.delivered_at > DATE_ADD(o.created_at, INTERVAL p.lead_time_days DAY) THEN 1 ELSE 0 END) AS late
+             FROM order_workshop_assignments a
+             JOIN orders o ON o.id = a.order_id AND o.status <> 'cancelled'
+             LEFT JOIN (SELECT order_id, MIN(created_at) AS delivered_at FROM order_stage_events WHERE to_stage = 'delivery' GROUP BY order_id) d
+                    ON d.order_id = a.order_id
+             LEFT JOIN (SELECT i.order_id, MAX(pr.lead_time_days) AS lead_time_days FROM order_items i
+                        JOIN products pr ON pr.id = i.product_id GROUP BY i.order_id) p
+                    ON p.order_id = a.order_id
+             GROUP BY a.partner_id`
+        );
+        const onTime = {};
+        for (const row of delivery) onTime[row.partner_id] = { on_time: Number(row.on_time || 0), late: Number(row.late || 0) };
+        const [defectRows] = await connection.execute(
+            `SELECT a.partner_id, COUNT(*) AS n
+             FROM fit_cases c
+             JOIN order_items i ON i.id = c.order_item_id
+             JOIN order_workshop_assignments a ON a.order_id = i.order_id
+             WHERE c.kind IN ('defect', 'repair')
+             GROUP BY a.partner_id`
+        );
+        const defects = {};
+        for (const row of defectRows) defects[row.partner_id] = Number(row.n);
+
         const enriched = partners.map((p) => Object.assign({}, p, {
             open_pieces: openByPartner[p.id] || 0,
             completed_pieces: history[p.id] ? history[p.id].pieces : 0,
-            avg_completion_days: history[p.id] ? history[p.id].avg_days : null
+            avg_completion_days: history[p.id] ? history[p.id].avg_days : null,
+            capacity_pieces_month: p.capacity_pieces_month === null || p.capacity_pieces_month === undefined ? null : Number(p.capacity_pieces_month),
+            on_time_pieces: onTime[p.id] ? onTime[p.id].on_time : 0,
+            late_pieces: onTime[p.id] ? onTime[p.id].late : 0,
+            defect_cases: defects[p.id] || 0
         }));
 
         // The garment type comes from the tech pack when there is one, because that is the

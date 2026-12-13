@@ -173,6 +173,8 @@
     // Production stages per piece. They sit under the order status, which the admin
     // still owns; this screen can set any of them, the designer can only go forward.
     var PRODUCTION_STAGES = ['in_production', 'quality_check', 'delivery'];
+    // The partner rows as last read, so a dialog opened from the table has its data.
+    var lastPartners = [];
     var STAGE_LABELS = { '': 'Not started', 'in_production': 'In production', 'quality_check': 'Quality check', 'delivery': 'Out for delivery' };
     var MANUAL_METHODS = [{ value: 'transfer', label: 'Bank transfer' }, { value: 'cash_on_delivery', label: 'Cash on delivery' }, { value: 'other', label: 'Other' }];
 
@@ -2387,6 +2389,7 @@
         ]).then(function (all) {
             var data = all[0];
             var partners = (data && data.partners) || [];
+            lastPartners = partners;
             var html = monitoringHtml(all[1]);
             if (!partners.length) {
                 html += '<div class="adm-card">' + emptyState('No workshops yet', 'A partner record is added by the admin, with where its details came from.') + '</div>';
@@ -2396,7 +2399,7 @@
             html += '<div class="adm-card">';
             html += '<div class="adm-card-head"><div><div class="adm-section-title">Workshops and factories</div>' +
                 '<div class="adm-hint">Unverified means nobody has called them yet. The note is what the call taught you.</div></div></div>';
-            html += table('<th>Workshop</th><th>Area</th><th>Contact</th><th>Makes</th><th>Minimum</th><th>State</th><th class="adm-num">Orders</th><th class="adm-num">Actions</th>',
+            html += table('<th>Workshop</th><th>Area</th><th>Contact</th><th>Makes</th><th>Minimum</th><th>State</th><th class="adm-num">Orders</th><th>What it has done</th><th>Capacity</th><th class="adm-num">Actions</th>',
                 partners.map(function (p) {
                     var statePill = p.verification_state === 'verified' ? pill('verified', 'confirmed')
                         : (p.verification_state === 'rejected' ? pill('rejected', 'cancelled') : pill('unverified', 'pending'));
@@ -2410,13 +2413,82 @@
                         '<td>' + esc(p.min_order || 'not published') + '</td>' +
                         '<td>' + statePill + (p.verification_note ? '<div class="adm-cell-sub">' + esc(p.verification_note) + '</div>' : '') + '</td>' +
                         '<td class="adm-num">' + Number(p.assignments || 0) + '</td>' +
-                        '<td class="adm-num"><button class="adm-btn adm-btn--sm" data-partner-state="' + p.id + '">Set state</button></td>' +
+                        '<td class="adm-cell-sub">' + partnerHistoryLine(p.history) + '</td>' +
+                        '<td class="adm-cell-sub">' + (p.capacity_pieces_month === null || p.capacity_pieces_month === undefined
+                            ? 'not recorded'
+                            : Number(p.capacity_pieces_month) + ' a month' + (p.turnaround_days ? ', ' + Number(p.turnaround_days) + ' days' : '')) +
+                            (p.capacity_source ? '<div class="adm-hint">' + esc(p.capacity_source) + '</div>' : '') + '</td>' +
+                        '<td class="adm-num"><div class="adm-actions">' +
+                        '<button class="adm-btn adm-btn--sm" data-partner-state="' + p.id + '">Set state</button>' +
+                        '<button class="adm-btn adm-btn--sm" data-partner-capacity="' + p.id + '">Capacity</button>' +
+                        '</div></td>' +
                         '</tr>';
                 }).join(''));
             html += '</div>';
             host.innerHTML = html;
         }).catch(function (err) {
             host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">' + esc(err.message || 'The workshops could not be read') + '</div></div>';
+        });
+    }
+
+    // What a workshop has actually delivered, from stage records: pieces, on time against
+    // the promised date, how long it took, and any defect case. No score, no percentage.
+    function partnerHistoryLine(history) {
+        if (!history) return 'nothing recorded';
+        if (!history.pieces) return 'no piece assigned yet, so nothing is known about what it delivers';
+        var bits = [];
+        bits.push(history.pieces + (history.pieces === 1 ? ' piece assigned' : ' pieces assigned'));
+        if (history.delivered) bits.push(history.delivered + ' delivered');
+        if (history.on_time || history.late) {
+            bits.push('on time ' + history.on_time + ' of ' + (history.on_time + history.late));
+        } else if (history.no_promise) {
+            bits.push('no promised date to judge ' + (history.no_promise === 1 ? 'it' : 'them') + ' against');
+        }
+        if (history.avg_days !== null && history.avg_days !== undefined) bits.push(history.avg_days + ' days on average');
+        if (history.defect_cases) bits.push(history.defect_cases + (history.defect_cases === 1 ? ' defect case' : ' defect cases'));
+        return esc(bits.join(' · '));
+    }
+
+    // Capacity is a number with a source, because a number without one is a guess.
+    function openPartnerCapacityDialog(partner) {
+        var current = partner.capacity_pieces_month === null || partner.capacity_pieces_month === undefined ? '' : partner.capacity_pieces_month;
+        var days = partner.turnaround_days === null || partner.turnaround_days === undefined ? '' : partner.turnaround_days;
+        modal.show({
+            title: 'Capacity: ' + partner.business_name,
+            body: '<div class="adm-field"><label class="adm-label" for="cap-pieces">Pieces a month</label>' +
+                '<input class="adm-input" id="cap-pieces" inputmode="numeric" value="' + esc(String(current)) + '" placeholder="Leave empty if nobody has said"></div>' +
+                '<div class="adm-field"><label class="adm-label" for="cap-days">Turnaround in days</label>' +
+                '<input class="adm-input" id="cap-days" inputmode="numeric" value="' + esc(String(days)) + '" placeholder="Leave empty if nobody has said"></div>' +
+                '<div class="adm-field"><label class="adm-label" for="cap-source">Where did the number come from? <span class="adm-hint">required when you enter one</span></label>' +
+                '<textarea class="adm-input" id="cap-source" rows="3" placeholder="Spoke to X on this date. They take N pieces a month, N working days.">' + esc(partner.capacity_source || '') + '</textarea></div>',
+            actions: [
+                { label: 'Cancel', onClick: function () { modal.close(); } },
+                {
+                    label: 'Save',
+                    kind: 'primary',
+                    onClick: function (btn) {
+                        var piecesEl = document.getElementById('cap-pieces');
+                        var daysEl = document.getElementById('cap-days');
+                        var sourceEl = document.getElementById('cap-source');
+                        btn.disabled = true;
+                        request('/admin/production-partners/' + partner.id + '/capacity', {
+                            method: 'PUT',
+                            body: {
+                                capacity_pieces_month: piecesEl && piecesEl.value.trim() !== '' ? Number(piecesEl.value.trim()) : null,
+                                turnaround_days: daysEl && daysEl.value.trim() !== '' ? Number(daysEl.value.trim()) : null,
+                                source: sourceEl ? sourceEl.value.trim() : ''
+                            }
+                        }).then(function () {
+                            modal.close();
+                            toast('Capacity saved');
+                            renderProduction();
+                        }).catch(function (err) {
+                            btn.disabled = false;
+                            toast(err.message || 'That did not work', 'err');
+                        });
+                    }
+                }
+            ]
         });
     }
 
@@ -2601,7 +2673,7 @@
             if (target) openDesignerThread(target.getAttribute('data-message-designer'), target.getAttribute('data-name'));
         });
         document.addEventListener('click', function (event) {
-            var target = event.target.closest('[data-view], [data-goto], [data-page], [data-order], [data-rename], [data-product-status], [data-delete-product], [data-designer], [data-delete-user], [data-verify-user], [data-delete-feedback], [data-action], [data-retry], [data-sheet-clear], [data-sheet-flag], [data-sheet-hold], [data-sheet-delete], [data-monitor-order], [data-fit-history]');
+            var target = event.target.closest('[data-view], [data-goto], [data-page], [data-order], [data-rename], [data-product-status], [data-delete-product], [data-designer], [data-delete-user], [data-verify-user], [data-delete-feedback], [data-action], [data-retry], [data-sheet-clear], [data-sheet-flag], [data-sheet-hold], [data-sheet-delete], [data-monitor-order], [data-fit-history], [data-partner-capacity]');
             if (!target) return;
 
             if (target.hasAttribute('data-view')) { navigate(target.getAttribute('data-view')); return; }
@@ -2636,6 +2708,13 @@
             if (target.hasAttribute('data-verify-designer')) { openVerificationDialog(target.getAttribute('data-verify-designer')); return; }
             if (target.hasAttribute('data-assign-order')) { runAssignment(target.getAttribute('data-assign-order')); return; }
             if (target.hasAttribute('data-partner-state')) { openPartnerStateDialog(target.getAttribute('data-partner-state')); return; }
+            if (target.hasAttribute('data-partner-capacity')) {
+                var capId = target.getAttribute('data-partner-capacity');
+                var capPartner = lastPartners.filter(function (x) { return String(x.id) === String(capId); })[0];
+                if (capPartner) openPartnerCapacityDialog(capPartner);
+                else toast('That workshop is not in the list', 'err');
+                return;
+            }
             if (target.hasAttribute('data-order')) { openOrderDrawer(target.getAttribute('data-order')); return; }
             if (target.hasAttribute('data-monitor-order')) { openOrderDrawer(target.getAttribute('data-monitor-order')); return; }
             if (target.hasAttribute('data-fit-history')) { openFitHistory(target.getAttribute('data-fit-history')); return; }
