@@ -40,15 +40,16 @@ function isEstimated(source) {
 function provenanceLine(mark) {
     const data = mark || {};
     const source = String(data.source || 'unknown');
-    const parts = [SOURCE_LABELS[source] || SOURCE_LABELS.unknown];
+    let first = SOURCE_LABELS[source] || SOURCE_LABELS.unknown;
     if (data.confirmed_at) {
         const when = new Date(data.confirmed_at);
-        if (!Number.isNaN(when.getTime())) parts.push('on ' + when.toISOString().slice(0, 10));
+        if (!Number.isNaN(when.getTime())) first += ' on ' + when.toISOString().slice(0, 10);
     }
-    if (isEstimated(source)) parts.push('Do not treat it as a measurement.');
+    first += '.';
+    if (isEstimated(source)) first += ' Do not treat it as a measurement.';
     const review = REVIEW_LABELS[String(data.review_status || 'unreviewed')];
-    if (review) parts.push(review + '.');
-    return parts.join(' ').replace(/ \./g, '.').replace(/\s+/g, ' ').trim();
+    const second = review ? ' ' + review + '.' : '';
+    return (first + second).replace(/\s+/g, ' ').trim();
 }
 
 // The marks for a set of fields, in the order the garment lists them. A field with no mark
