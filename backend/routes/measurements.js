@@ -1204,6 +1204,9 @@ router.post('/measurements/:id/submit', requireAuth, async (req, res) => {
         }
         const nextVersion = Number(sheet.version || 0) + 1;
         const source = versionSource(sheet);
+        // A number that came in as a photo estimate keeps that label through the submit.
+        const marksBefore = await readMarks(connection, [sheet.id]);
+        const estimatedKeys = provenance.keptEstimateKeys(marksBefore[sheet.id] || [], checked.values);
         await connection.execute(
             "UPDATE measurement_profiles SET status = 'submitted', values_json = ?, version = ?, source = ?, confirmed_at = NOW(), updated_at = NOW() WHERE id = ?",
             [JSON.stringify(checked.values), nextVersion, source, sheet.id]
@@ -1214,7 +1217,10 @@ router.post('/measurements/:id/submit', requireAuth, async (req, res) => {
         // The moment the customer says these are the numbers is the confirmation date every
         // field carries from here on.
         await recordFieldMarks(connection, sheet.id, checked.values, provenance.sourceFromVersionSource(source), new Date(), req.user.email, 'unreviewed');
-        res.json({ id: sheet.id, status: 'submitted', version: nextVersion, source: source });
+        for (const key of estimatedKeys) {
+            await recordFieldMarks(connection, sheet.id, { [key]: checked.values[key] }, 'ai_estimated', new Date(), req.user.email, 'unreviewed');
+        }
+        res.json({ id: sheet.id, status: 'submitted', version: nextVersion, source: source, estimated_fields: estimatedKeys });
     } catch (err) {
         console.error('Submit sheet error:', err.message);
         res.status(500).json({ error: 'Could not submit the sheet' });

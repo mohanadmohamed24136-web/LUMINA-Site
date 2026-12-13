@@ -72,3 +72,18 @@ test('no estimate recorded means nothing is accepted, not a zero', () => {
     assert.deepEqual(taken.keys, []);
     assert.deepEqual(taken.values, {});
 });
+
+test('an estimate keeps its label when the sheet is submitted', () => {
+    const marks = [
+        { field_key: 'shoulder', source: 'ai_estimated' },
+        { field_key: 'chest', source: 'customer_entered' },
+        { field_key: 'sleeve', source: 'ai_estimated' }
+    ];
+    const kept = prov.keptEstimateKeys(marks, { shoulder: 46, chest: 100 });
+    assert.deepEqual(kept, ['shoulder']);
+});
+
+test('no estimate marks means nothing is re-marked on submit', () => {
+    assert.deepEqual(prov.keptEstimateKeys([], { chest: 100 }), []);
+    assert.deepEqual(prov.keptEstimateKeys(null, { chest: 100 }), []);
+});

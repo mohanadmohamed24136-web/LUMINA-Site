@@ -124,7 +124,10 @@
         var wanted = match ? match[1].toLowerCase() : '';
         return GARMENT_CHOICES.indexOf(wanted) === -1 ? 'tshirt' : wanted;
     }
-    var state = { garment: garmentFromUrl(), method: 'tape', fit: 'regular', height: '', values: {}, fields: [], sheetId: null, index: 0, garments: [] };
+    var state = { garment: garmentFromUrl(), method: 'tape', fit: 'regular', height: '', values: {}, fields: [], sheetId: null, index: 0, garments: [],
+        // Estimates the customer took from a photo, by field. They are sent as
+        // accepted estimates so the sheet records them as estimates, never as tape.
+        estimates: {}, serverEstimates: {} };
     // measure.html?photo=1 opens straight on the photo check.
     var wantsPhoto = /[?&]photo=1(&|$)/.test(window.location.search);
 
@@ -208,6 +211,8 @@
             return false;
         }
         state.values[field.key] = Math.round(value * 10) / 10;
+        // A number the customer typed is their own measurement again, not the photo's.
+        if (state.estimates[field.key] !== undefined) delete state.estimates[field.key];
         return true;
     }
 
@@ -239,6 +244,9 @@
             var shown = effective(field);
             var sub = (state.method === 'garment' && field.kind === 'circumference' && shown !== undefined)
                 ? '<span class="block text-[10px] text-gray-500">' + state.values[field.key] + ' cm across</span>' : '';
+            if (state.estimates[field.key] !== undefined) {
+                sub += '<span class="block text-[10px] text-amber-400">Photo estimate, marked as estimated, not measured</span>';
+            }
             row.innerHTML = '<span class="text-sm text-gray-300">' + field.label_en + '</span>'
                 + '<span class="text-sm font-black text-white text-right">' + (shown === undefined ? '—' : shown + ' cm') + sub + '</span>';
             row.addEventListener('click', function () { state.index = i; renderField(); show('numbers'); });
@@ -250,6 +258,69 @@
         });
     }
 
+    // The estimates the sheet already holds, from a photo read earlier. Only fields
+    // that have one are offered, and the offer names the number it would write.
+    function estimatesFromSheet(sheet) {
+        var out = {};
+        var ai = sheet && sheet.estimates;
+        var dims = ai && ai.dimensions ? ai.dimensions : {};
+        Object.keys(dims).forEach(function (key) {
+            var value = dims[key] && dims[key].estimate;
+            if (value === undefined || value === null) return;
+            if (!isFinite(Number(value))) return;
+            out[key] = Number(value);
+        });
+        return out;
+    }
+
+    function renderEstimateOffers() {
+        var summary = $('msr-summary');
+        if (!summary || !summary.parentNode) return;
+        var host = $('msr-estimate-offers');
+        if (!host) {
+            host = document.createElement('div');
+            host.id = 'msr-estimate-offers';
+            host.className = 'msr-card p-5 mb-6';
+            host.hidden = true;
+            summary.parentNode.insertBefore(host, summary);
+        }
+        var rows = Object.keys(state.serverEstimates).map(function (key) {
+            var field = state.fields.filter(function (f) { return f.key === key; })[0];
+            if (!field) return null;
+            var estimate = state.serverEstimates[key];
+            var mine = effective(field);
+            if (state.estimates[key] !== undefined && Math.abs(Number(state.estimates[key]) - estimate) < 0.15) return null;
+            return { field: field, estimate: estimate, mine: mine };
+        }).filter(Boolean);
+        if (!rows.length) { host.hidden = true; host.innerHTML = ''; return; }
+        host.hidden = false;
+        host.innerHTML = '<div class="text-[10px] font-black uppercase tracking-[0.25em] text-gray-500 mb-3">Photo estimates on this sheet</div>';
+        rows.forEach(function (row) {
+            var line = document.createElement('div');
+            line.className = 'flex items-center justify-between gap-3 py-2';
+            var mineText = row.mine === undefined ? 'nothing yet' : row.mine + ' cm now';
+            line.innerHTML = '<div><div class="text-sm text-white">' + row.field.label_en + '</div>'
+                + '<div class="text-[10px] text-gray-500">Photo suggests ' + row.estimate + ' cm · you have ' + mineText + '</div></div>';
+            var use = document.createElement('button');
+            use.type = 'button';
+            use.className = 'px-3 py-2 rounded-lg bg-white/10 text-white border border-white/15 text-[10px] font-black uppercase tracking-widest';
+            use.textContent = 'Use ' + row.estimate + ' cm';
+            use.addEventListener('click', function () {
+                state.values[row.field.key] = row.estimate;
+                state.estimates[row.field.key] = row.estimate;
+                renderSummary();
+                renderEstimateOffers();
+                note(row.field.label_en + ' set from the photo. It will be saved as an estimate, not a measurement.');
+            });
+            line.appendChild(use);
+            host.appendChild(line);
+        });
+        var foot = document.createElement('p');
+        foot.className = 'text-[10px] text-gray-500 mt-2';
+        foot.textContent = 'Taking an estimate keeps it labelled as an estimate on your sheet. Nothing here is called measured.';
+        host.appendChild(foot);
+    }
+
     function submit() {
         var missing = state.fields.filter(function (f) { return effective(f) === undefined; });
         if (missing.length > 0) {
@@ -257,7 +328,13 @@
             return;
         }
         state.height = $('msr-height').value;
-        var payload = { values: effectiveValues(), fit_preference: state.fit };
+        var values = effectiveValues();
+        // Only the fields whose number is still the photo's are sent as accepted estimates.
+        var accepted = Object.keys(state.estimates).filter(function (key) {
+            return values[key] !== undefined && Math.abs(Number(values[key]) - Number(state.estimates[key])) < 0.15;
+        });
+        var payload = { values: values, fit_preference: state.fit };
+        if (accepted.length) payload.accepted_estimates = accepted;
         var create = state.sheetId
             ? Promise.resolve()
             : api('/measurements', { method: 'POST', body: JSON.stringify({ garment_type: state.garment, method: state.method, fit_preference: state.fit, height_cm: state.height || null }) })
@@ -533,8 +610,10 @@
                 state.values[shoulderField.key] = (state.method === 'garment' && shoulderField.kind === 'circumference')
                     ? Math.round(estimate * 5) / 10 : estimate;
             }
+            if (shoulderField) state.estimates[shoulderField.key] = estimate;
             renderSummary();
-            photoNote('Shoulder changed to ' + estimate + ' cm. Everything else is as you entered it.');
+            renderEstimateOffers();
+            photoNote('Shoulder set to ' + estimate + ' cm from the photo. It will be saved as an estimate, not a measurement.');
         });
         host.appendChild(use);
     }
@@ -594,10 +673,13 @@
                     state.fit = sheet.fit_preference || 'regular';
                     state.values = sheet.values || {};
                     state.height = sheet.height_cm || '';
+                    state.serverEstimates = estimatesFromSheet(sheet);
                     note('Sheet #' + sheet.id + ' is ' + sheet.status + '.');
                 } else {
+                    state.serverEstimates = {};
                     note('New sheet.');
                 }
+                renderEstimateOffers();
                 show('method');
             })
             .catch(function (err) { note(err.message, true); });
@@ -767,6 +849,7 @@
                     state.fit = sheet.fit_preference || 'regular';
                     state.values = sheet.values || {};
                     state.height = sheet.height_cm || '';
+                    state.serverEstimates = estimatesFromSheet(sheet);
                 }
                 // A slow boot must not throw away a form the customer already
                 // started: only show the first step if nothing has been entered.
@@ -793,7 +876,7 @@
         if (event.target.closest('#msr-next')) {
             if (!commitField()) return;
             if (state.index < state.fields.length - 1) { state.index += 1; renderField(); }
-            else { renderSummary(); show('review'); }
+            else { renderSummary(); renderEstimateOffers(); show('review'); }
             return;
         }
         if (event.target.closest('#msr-back')) {

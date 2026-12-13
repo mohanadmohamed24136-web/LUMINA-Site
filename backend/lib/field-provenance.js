@@ -105,8 +105,20 @@ function acceptedEstimateValues(garment, aiJson, acceptedKeys) {
     return { values, keys };
 }
 
+// Submitting a sheet re-marks every field with the save that produced it. A field that
+// arrived as a photo estimate must not pick up a measured label on the way through, so the
+// estimate marks are carried across the submit and written again after the rest.
+function keptEstimateKeys(marks, values) {
+    const clean = values || {};
+    return (marks || [])
+        .filter((mark) => isEstimated(mark && mark.source))
+        .map((mark) => String(mark.field_key))
+        .filter((key, index, all) => all.indexOf(key) === index && clean[key] !== undefined);
+}
+
 module.exports = {
     acceptedEstimateValues,
+    keptEstimateKeys,
     SOURCE_LABELS,
     REVIEW_LABELS,
     sourceFromVersionSource,
