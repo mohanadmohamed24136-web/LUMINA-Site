@@ -86,6 +86,17 @@ router.get('/admin/fit-intel/sheet/:id', requireAuth, requireAdmin, async (req, 
         const versions = await loadVersions(connection, profile.id);
         const feedback = await loadFeedback(connection, profile.id);
         const result = build(profile, versions, feedback);
+        // Each number with its source and its confirmation date, for the same reason the
+        // customer sees them: nobody should have to guess whether a number was measured.
+        let marks = [];
+        try {
+            const [rows] = await connection.execute(
+                'SELECT profile_id, field_key, source, confirmed_at, review_status, note FROM measurement_field_marks WHERE profile_id = ?',
+                [profile.id]
+            );
+            marks = rows;
+        } catch (err) { marks = []; }
+        result.fields = provenance.fieldView(intel.garmentOrNull(profile.garment_type), profile.values_json, marks);
         result.caveat = 'The re-measure above is a suggestion with its reasons attached. It is not sent from here: the review action is the admin call.';
         res.json(result);
     } catch (err) {
