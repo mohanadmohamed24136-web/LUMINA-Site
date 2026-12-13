@@ -418,6 +418,130 @@ router.post('/design-specs/product/:id/approve', requireAuth, async (req, res) =
     }
 });
 
+// The checklist a designer reads before a version goes out. Suggestions, with the
+// reasons, and whatever the designer has already confirmed or dismissed on this version.
+router.get('/design-specs/:id/feasibility', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const specId = Number(req.params.id);
+        const [specs] = await connection.execute('SELECT * FROM design_specs WHERE id = ?', [specId]);
+        const spec = specs[0];
+        if (!spec) return res.status(404).json({ error: 'Specification not found' });
+        const isOwner = String(spec.designer_email || '').toLowerCase() === String(req.user.email || '').toLowerCase();
+        if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Specification not found' });
+
+        const [versions] = await connection.execute(
+            'SELECT * FROM design_spec_versions WHERE spec_id = ? ORDER BY version DESC LIMIT 1',
+            [specId]
+        );
+        const version = versions[0] || null;
+        const values = version ? (typeof version.fields_json === 'string' ? JSON.parse(version.fields_json) : version.fields_json) : {};
+        const suggestions = rules.feasibilitySuggestions(values, spec.garment_type);
+
+        let states = [];
+        if (version) {
+            const [rows] = await connection.execute(
+                'SELECT item_key, state, note, acted_at FROM design_spec_feasibility WHERE spec_id = ? AND spec_version = ?',
+                [specId, version.version]
+            );
+            states = rows;
+        }
+        const byKey = {};
+        for (const row of states) byKey[row.item_key] = row;
+        res.json({
+            spec_id: specId,
+            spec_version: version ? version.version : null,
+            reference_views: rules.referenceViews(spec),
+            items: suggestions.map((item) => Object.assign({}, item, {
+                state: byKey[item.key] ? byKey[item.key].state : 'suggested',
+                decided_note: byKey[item.key] ? byKey[item.key].note : null,
+                decided_at: byKey[item.key] ? byKey[item.key].acted_at : null
+            })),
+            note: 'Each line is a suggestion with a reason. Confirm or dismiss it: nothing here blocks the version, and none of it is a verdict on the garment.'
+        });
+    } catch (err) {
+        console.error('Feasibility read error:', err.message);
+        res.status(500).json({ error: 'Could not read the checklist' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+router.post('/design-specs/:id/feasibility', requireDesigner, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const specId = Number(req.params.id);
+        const [specs] = await connection.execute('SELECT * FROM design_specs WHERE id = ?', [specId]);
+        const spec = specs[0];
+        if (!spec) return res.status(404).json({ error: 'Specification not found' });
+        const isOwner = String(spec.designer_email || '').toLowerCase() === String(req.user.email || '').toLowerCase();
+        if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Specification not found' });
+
+        const body = req.body || {};
+        const itemKey = String(body.item_key || '').trim();
+        const state = String(body.state || '').trim();
+        if (!itemKey) return res.status(400).json({ error: 'Which item?' });
+        if (!['confirmed', 'dismissed'].includes(state)) return res.status(400).json({ error: 'An item is either confirmed or dismissed' });
+
+        const [versions] = await connection.execute(
+            'SELECT version, fields_json FROM design_spec_versions WHERE spec_id = ? ORDER BY version DESC LIMIT 1',
+            [specId]
+        );
+        if (!versions[0]) return res.status(409).json({ error: 'There is no version to check yet' });
+        const version = versions[0].version;
+        const values = typeof versions[0].fields_json === 'string' ? JSON.parse(versions[0].fields_json) : versions[0].fields_json;
+        const known = rules.feasibilitySuggestions(values, spec.garment_type).some((item) => item.key === itemKey);
+        if (!known) return res.status(400).json({ error: 'That is not one of the suggestions for this version' });
+
+        await connection.execute(
+            `INSERT INTO design_spec_feasibility (spec_id, spec_version, item_key, state, note, acted_by)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE state = VALUES(state), note = VALUES(note), acted_by = VALUES(acted_by), acted_at = NOW()`,
+            [specId, version, itemKey, state, String(body.note || '').slice(0, 500) || null, req.user.email]
+        );
+        res.json({ spec_id: specId, spec_version: version, item_key: itemKey, state: state });
+    } catch (err) {
+        console.error('Feasibility decision error:', err.message);
+        res.status(500).json({ error: 'Could not save the decision' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// Front and back reference views. Pictures the designer worked from, stored on the
+// specification and labelled as reference rather than as a photograph of the piece.
+router.post('/design-specs/:id/reference-views', requireDesigner, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const specId = Number(req.params.id);
+        const [specs] = await connection.execute('SELECT * FROM design_specs WHERE id = ?', [specId]);
+        const spec = specs[0];
+        if (!spec) return res.status(404).json({ error: 'Specification not found' });
+        const isOwner = String(spec.designer_email || '').toLowerCase() === String(req.user.email || '').toLowerCase();
+        if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Specification not found' });
+        const front = req.body && req.body.front_url ? String(req.body.front_url).slice(0, 900) : null;
+        const back = req.body && req.body.back_url ? String(req.body.back_url).slice(0, 900) : null;
+        if (!front && !back) return res.status(400).json({ error: 'Send a front view, a back view, or both' });
+        await connection.execute(
+            'UPDATE design_specs SET reference_front_url = COALESCE(?, reference_front_url), reference_back_url = COALESCE(?, reference_back_url) WHERE id = ?',
+            [front, back, specId]
+        );
+        const [fresh] = await connection.execute('SELECT * FROM design_specs WHERE id = ?', [specId]);
+        res.json({ reference_views: rules.referenceViews(fresh[0]) });
+    } catch (err) {
+        console.error('Reference views error:', err.message);
+        res.status(500).json({ error: 'Could not save the reference views' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 module.exports = {
     router,
     ensureSchemaOnce,
