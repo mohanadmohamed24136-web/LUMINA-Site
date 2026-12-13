@@ -98,7 +98,8 @@ function allocateWithMargin(lines, margin) {
         if (base <= 0 || !MARGIN_BEARING.includes(line.key)) return { ...line };
         return { ...line, amount: round2(line.amount + margin * (line.amount / base)) };
     });
-    const target = round2(base + margin);
+    // Every line counts towards the total, margin-bearing or not.
+    const target = round2(lines.reduce((sum, line) => sum + line.amount, 0) + margin);
     const current = round2(allocated.reduce((sum, line) => sum + line.amount, 0));
     const drift = round2(target - current);
     if (drift !== 0) {
