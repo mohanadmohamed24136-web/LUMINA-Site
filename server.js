@@ -11,6 +11,8 @@ const orderPassportRoutes = require('./backend/routes/order-passport');
 const materialRoutes = require('./backend/routes/materials');
 const pricingRoutes = require('./backend/routes/pricing');
 const designerWorkspaceRoutes = require('./backend/routes/designer-workspace');
+// Admin-only data repairs that must not wait for a database session.
+const maintenanceRoutes = require('./backend/routes/maintenance');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -150,6 +152,7 @@ app.use('/api', materialRoutes.router);
 app.use('/api', pricingRoutes.router);
 // The designer workspace: real order counts, deadlines, earnings, and capacity.
 app.use('/api', designerWorkspaceRoutes.router);
+app.use('/api', maintenanceRoutes.router);
 app.use('/api', apiRoutes);
 
 // An API path that no route matched answers in JSON for every method. Only GET

@@ -14,6 +14,7 @@ const pricingRoutes = require('./pricing');
 // The designer's capacity: how many pieces a studio will make at once, enforced
 // where the order is taken.
 const designerWorkspace = require('./designer-workspace');
+const { pieceName } = require('../lib/piece-name');
 const nodemailer = require('nodemailer');
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = (stripeKey && stripeKey.trim() !== '') ? require('stripe')(stripeKey) : null;
@@ -3133,6 +3134,9 @@ router.get('/orders/designer', requireAuth, async (req, res) => {
                 'SELECT * FROM order_items WHERE order_id = ? AND designerEmail = ?',
                 [order.id, req.user.email]
             );
+            // A designer reads the piece, not the customer's address: some early
+            // rows were written with the address inside the name.
+            for (const item of items) item.product_name = pieceName(item.product_name);
             fullOrders.push({
                 ...order,
                 items,

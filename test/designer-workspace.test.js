@@ -104,3 +104,13 @@ test('the refusal names the studio and says it is not the customer\'s fault', ()
     assert.match(full, /at capacity/);
     assert.equal(workspace.capacityMessage(null, { paused: 0 }), 'This designer is at capacity and is not taking new orders right now. Try again in a few days, or choose another piece.');
 });
+
+const { pieceName } = require('../backend/lib/piece-name');
+
+test('a piece name never carries the customer address that old rows put in it', () => {
+    assert.equal(pieceName('T-shirt @ Khalf Mahata Al Sarf Al Sehi Street, Al Aqraa, Gharbia, 31641, Egypt'), 'T-shirt');
+    assert.equal(pieceName('T-Shirt'), 'T-Shirt');
+    assert.equal(pieceName('  Linen   Shirt  '), 'Linen Shirt');
+    assert.equal(pieceName(null), '');
+    assert.equal(pieceName(''), '');
+});

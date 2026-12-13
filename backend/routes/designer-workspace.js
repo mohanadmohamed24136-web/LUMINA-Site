@@ -11,6 +11,7 @@ const router = express.Router();
 const pool = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const rules = require('../lib/designer-workspace');
+const { pieceName } = require('../lib/piece-name');
 
 let schemaPromise = null;
 let lastReport = { state: 'pending', applied: [], present: [], failed: [] };
@@ -98,7 +99,8 @@ async function piecesFor(connection, designerEmail) {
          LIMIT 500`,
         [designerEmail]
     );
-    return rows;
+    // The name only: an old row may carry the customer's address after it.
+    return rows.map((row) => Object.assign({}, row, { product_name: pieceName(row.product_name) }));
 }
 
 async function capacityFor(connection, designerEmail) {
