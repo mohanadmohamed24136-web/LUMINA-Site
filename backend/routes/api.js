@@ -2729,6 +2729,20 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
             );
         }
 
+        // The first entry in the passport: the order opening, placed by the customer.
+        try {
+            await orderPassport.recordStageEvent(connection, {
+                orderId: internalOrderId,
+                from: null,
+                to: orderStatus,
+                actorEmail: user_email,
+                actorRole: 'customer',
+                note: 'Order placed'
+            });
+        } catch (openingErr) {
+            console.error('Could not record the opening stage for order ' + internalOrderId + ':', openingErr.message);
+        }
+
         // 3. Log Financial Transaction. An unpaid order is not revenue, so it is
         // not written here and does not show up in the finance totals.
         if (paid || simulated) {
