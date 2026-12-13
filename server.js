@@ -33,6 +33,8 @@ const occasionRoutes = require('./backend/routes/occasions');
 const businessRoutes = require('./backend/routes/business');
 // A designer's own calendar and numbers, from the rows that exist.
 const designerCalendarRoutes = require('./backend/routes/designer-calendar');
+// Circular: alterations, repairs and redesigns on a piece the customer received.
+const circularRoutes = require('./backend/routes/circular');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -118,6 +120,7 @@ app.get(['/health', '/api/health'], (req, res) => {
     const supplierReport = supplierRoutes.schemaReport();
     const occasionReport = occasionRoutes.schemaReport();
     const businessReport = businessRoutes.schemaReport();
+    const circularReport = circularRoutes.schemaReport();
     res.json({
         ok: true,
         path: req.url,
@@ -167,6 +170,11 @@ app.get(['/health', '/api/health'], (req, res) => {
             state: businessReport.state,
             applied: (businessReport.applied || []).length,
             failed: (businessReport.failed || []).length
+        },
+        circular: {
+            state: circularReport.state,
+            applied: (circularReport.applied || []).length,
+            failed: (circularReport.failed || []).length
         },
         substitutions: {
             state: substitutionReport.state,
@@ -233,6 +241,7 @@ app.use('/api', analyticsRoutes.router);
 app.use('/api', occasionRoutes.router);
 app.use('/api', businessRoutes.router);
 app.use('/api', designerCalendarRoutes.router);
+app.use('/api', circularRoutes.router);
 app.use('/api', apiRoutes);
 
 // An API path that no route matched answers in JSON for every method. Only GET
