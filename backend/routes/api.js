@@ -386,6 +386,18 @@ async function initializeDatabase() {
                 console.log('Adding payment_simulated column to transactions...');
                 await connection.execute('ALTER TABLE transactions ADD COLUMN payment_simulated TINYINT(1) DEFAULT 0');
             }
+            // A payment row that names its order can be reconciled; one that does not
+            // cannot. Additive only: rows written before this column existed stay NULL and
+            // are reported as unattributable rather than guessed at.
+            if (!txColumns.map(c => c.Field).includes('order_id')) {
+                console.log('Adding order_id column to transactions...');
+                await connection.execute('ALTER TABLE transactions ADD COLUMN order_id INT DEFAULT NULL');
+                try {
+                    await connection.execute('ALTER TABLE transactions ADD INDEX idx_order (order_id)');
+                } catch (indexErr) {
+                    console.error('transactions order_id index: ' + indexErr.message);
+                }
+            }
 
             // Measurement sheets. Kicked off here, but not awaited: on a serverless
             // host an instance is frozen as soon as it answers, so a migration that
@@ -2845,8 +2857,8 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
         // not written here and does not show up in the finance totals.
         if (paid || simulated) {
             await connection.execute(
-                'INSERT INTO transactions (user_email, amount, payment_method, transaction_type, payment_simulated) VALUES (?, ?, ?, ?, ?)',
-                [user_email, total_amount, paymentMethod, 'order', simulated ? 1 : 0]
+                'INSERT INTO transactions (user_email, amount, payment_method, transaction_type, payment_simulated, order_id) VALUES (?, ?, ?, ?, ?, ?)',
+                [user_email, total_amount, paymentMethod, 'order', simulated ? 1 : 0, internalOrderId]
             );
         }
 

@@ -40,7 +40,11 @@ function moneyLines(input) {
         ledger: {
             rows: Number(data.ledgerRows) || 0,
             value: round2(data.ledgerValue),
-            note: 'Order payments written to the payment ledger. That ledger has no order id, so these rows cannot be matched to the order they paid for and are not counted as collected.'
+            tied_rows: Number(data.ledgerTiedRows) || 0,
+            tied_value: round2(data.ledgerTiedValue),
+            note: (Number(data.ledgerRows) || 0) === 0
+                ? 'Every order payment in the ledger names its order, so nothing is left unattributable.'
+                : 'Payments written before the ledger carried an order id. They cannot be matched to the order they paid for, so they are shown here and not counted as collected.'
         },
         gap: {
             value: gap,

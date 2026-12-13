@@ -66,12 +66,17 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
         );
 
         const ledgerRows = await safe(connection,
-            "SELECT COUNT(*) AS rows_n, IFNULL(SUM(amount), 0) AS value FROM transactions WHERE transaction_type = 'order' AND IFNULL(payment_simulated, 0) = 0", [], [], unread, 'ledger payments');
+            `SELECT COUNT(*) AS rows_n,
+                    IFNULL(SUM(order_id IS NULL), 0) AS untied_rows,
+                    IFNULL(SUM(CASE WHEN order_id IS NULL THEN amount ELSE 0 END), 0) AS untied_value,
+                    IFNULL(SUM(order_id IS NOT NULL), 0) AS tied_rows,
+                    IFNULL(SUM(CASE WHEN order_id IS NOT NULL THEN amount ELSE 0 END), 0) AS tied_value
+             FROM transactions WHERE transaction_type = 'order' AND IFNULL(payment_simulated, 0) = 0`, [], [], unread, 'ledger payments');
         const manualRows = await safe(connection,
             `SELECT COUNT(*) AS n, IFNULL(SUM(o.total_amount), 0) AS value FROM orders o WHERE ${REAL_ORDER} AND IFNULL(o.payment_manual, 0) = 1`, [], [], unread, 'manual payments');
         const depositRows = await safe(connection,
             `SELECT COUNT(*) AS n, IFNULL(SUM(o.deposit_amount), 0) AS value FROM orders o WHERE ${REAL_ORDER} AND IFNULL(o.deposit_paid, 0) = 1`, [], [], unread, 'deposits');
-        const ledger = firstRow(ledgerRows, { rows_n: 0, value: 0 });
+        const ledger = firstRow(ledgerRows, { rows_n: 0, untied_rows: 0, untied_value: 0, tied_rows: 0, tied_value: 0 });
         const manual = firstRow(manualRows, { n: 0, value: 0 });
         const deposits = firstRow(depositRows, { n: 0, value: 0 });
 
@@ -82,9 +87,11 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
             booked: orderTotals[0].booked,
             orderCount: orderTotals[0].live,
             cancelledValue: orderTotals[0].cancelled_value,
-            collected: Number(manual.value) || 0,
-            ledgerRows: ledger.rows_n,
-            ledgerValue: Number(ledger.value) || 0,
+            collected: (Number(manual.value) || 0) + (Number(ledger.tied_value) || 0),
+            ledgerRows: ledger.untied_rows,
+            ledgerValue: ledger.untied_value,
+            ledgerTiedRows: ledger.tied_rows,
+            ledgerTiedValue: ledger.tied_value,
             manualCount: manual.n,
             depositCount: deposits.n,
             depositValue: deposits.value
@@ -215,7 +222,7 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
                 orders: Number(orderTotals[0].live) || 0
             }),
             notes: [
-                'Money taken at checkout is written to a payment ledger row that carries no order id, so it cannot be matched to the order it paid for. The ledger total is shown on its own line and is not counted as collected.',
+                'Payment rows now carry the order they paid for, written at checkout. The rows that predate that column keep a null order id and are shown as unattributable, with their reason, rather than guessed into an order.',
                 rules.excludedNote(Number(excluded.simulated) || 0, Number(excluded.marked) || 0),
                 'A rate is only shown as a result once there are at least ' + rules.MIN_SAMPLE + ' records behind it.',
                 'Every figure on this page comes from a table named in its note. Nothing is modelled, projected or estimated.'

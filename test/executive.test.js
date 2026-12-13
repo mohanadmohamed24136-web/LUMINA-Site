@@ -63,3 +63,14 @@ test('the figures that cannot be computed are named with the reason', () => {
     const retention = list.find((item) => item.label === 'Retention and repeat rate');
     assert.match(retention.why, /3 customer\(s\) and 4 order\(s\)/);
 });
+
+test('a ledger row that names its order is counted; one that does not is shown apart', () => {
+    const tied = exec.moneyLines({ booked: 5000, collected: 5000, orderCount: 5, ledgerRows: 0, ledgerValue: 0, ledgerTiedRows: 2, ledgerTiedValue: 5000 });
+    assert.equal(tied.ledger.tied_value, 5000);
+    assert.equal(tied.ledger.rows, 0);
+    assert.match(tied.ledger.note, /Every order payment in the ledger names its order/);
+    const untied = exec.moneyLines({ booked: 0, collected: 0, orderCount: 0, ledgerRows: 7, ledgerValue: 14650 });
+    assert.equal(untied.ledger.rows, 7);
+    assert.equal(untied.ledger.value, 14650);
+    assert.match(untied.ledger.note, /before the ledger carried an order id/);
+});
