@@ -80,7 +80,33 @@ function fieldView(garment, values, marks) {
     });
 }
 
+// A customer with no tape can take the photo estimate for a field as their own number. Only
+// fields they name are taken, only when an estimate exists for that field, and only inside
+// the garment's own limits. The caller marks every returned key as an estimate.
+function acceptedEstimateValues(garment, aiJson, acceptedKeys) {
+    let estimates = aiJson;
+    if (typeof estimates === 'string') {
+        try { estimates = JSON.parse(estimates); } catch (err) { estimates = null; }
+    }
+    const dimensions = estimates && estimates.dimensions ? estimates.dimensions : {};
+    const fields = (garment && garment.fields) || [];
+    const values = {};
+    const keys = [];
+    for (const rawKey of acceptedKeys || []) {
+        const key = String(rawKey);
+        const field = fields.filter((item) => item.key === key)[0];
+        if (!field) continue;
+        const estimate = dimensions[key] ? Number(dimensions[key].estimate) : NaN;
+        if (!Number.isFinite(estimate)) continue;
+        if (estimate < field.min || estimate > field.max) continue;
+        values[key] = Math.round(estimate * 10) / 10;
+        keys.push(key);
+    }
+    return { values, keys };
+}
+
 module.exports = {
+    acceptedEstimateValues,
     SOURCE_LABELS,
     REVIEW_LABELS,
     sourceFromVersionSource,

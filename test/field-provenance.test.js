@@ -46,3 +46,29 @@ test('the version source maps onto the vocabulary without inventing one', () => 
     assert.equal(prov.sourceFromVersionSource('recheck'), 'recheck');
     assert.equal(prov.sourceFromVersionSource('something_else'), 'unknown');
 });
+
+test('accepting a photo estimate takes only the fields named, inside the garment limits', () => {
+    const garment = { fields: [
+        { key: 'chest', label_en: 'Chest', min: 60, max: 180 },
+        { key: 'waist', label_en: 'Waist', min: 50, max: 170 }
+    ] };
+    const ai = { dimensions: { chest: { estimate: 102.44 }, waist: { estimate: 88 }, sleeve: { estimate: 60 } } };
+    const taken = prov.acceptedEstimateValues(garment, ai, ['chest', 'sleeve', 'neck']);
+    assert.deepEqual(taken.keys, ['chest']);
+    assert.equal(taken.values.chest, 102.4);
+    assert.equal(taken.values.waist, undefined);
+});
+
+test('an estimate outside the garment limits is not accepted as a number', () => {
+    const garment = { fields: [{ key: 'chest', label_en: 'Chest', min: 60, max: 180 }] };
+    const taken = prov.acceptedEstimateValues(garment, { dimensions: { chest: { estimate: 340 } } }, ['chest']);
+    assert.deepEqual(taken.keys, []);
+    assert.deepEqual(taken.values, {});
+});
+
+test('no estimate recorded means nothing is accepted, not a zero', () => {
+    const garment = { fields: [{ key: 'chest', label_en: 'Chest', min: 60, max: 180 }] };
+    const taken = prov.acceptedEstimateValues(garment, null, ['chest']);
+    assert.deepEqual(taken.keys, []);
+    assert.deepEqual(taken.values, {});
+});

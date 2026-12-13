@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <script src="assets/js/auth-return.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LUMINA | Your fit passport</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <script>
+        function getCookie(name) {
+            const nameEQ = name + "=";
+            const ca = document.cookie.split(';');
+            for (let i = 0; i < ca.length; i += 1) {
+                let c = ca[i];
+                while (c.charAt(0) === ' ') c = c.substring(1, c.length);
+                if (c.indexOf(nameEQ) === 0) return c.substring(nameEQ.length, c.length);
+            }
+            return null;
+        }
+        if (!getCookie('lumina_session_hint')) {
+            alert('You must be registered first to see your fit passport');
+            LuminaReturn.signIn();
+        }
+    </script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { extend: { colors: { primary: { cyan: "#8A6A52", magenta: "#5B4636", gold: "#C9B79C" }, dark: { bg: "#14110E", card: "rgba(20, 20, 20, 0.7)", border: "rgba(255, 255, 255, 0.1)" } } } }
+        };
+    </script>
+    <meta name="description" content="Your measurements, where each number came from, what changed, and what the delivered pieces said.">
+    <meta name="robots" content="noindex, nofollow">
+</head>
+<body class="dark overflow-x-hidden bg-dark-bg">
+    <div class="bg-mesh"></div>
+    <main class="relative z-10 max-w-4xl mx-auto px-6 py-16 space-y-10">
+        <header class="space-y-3">
+            <a href="customer-dashboard.html" class="text-[9px] font-black uppercase tracking-[0.3em] text-primary-cyan">Back to your space</a>
+            <h1 class="text-4xl md:text-5xl font-black tracking-tighter uppercase text-white">Your fit <span class="text-primary-magenta">passport</span></h1>
+            <p class="text-gray-400 text-sm leading-relaxed max-w-2xl">Every number you have given us, where it came from, when it was confirmed, what changed between versions, and what the pieces we made said when you wore them. There is no score here: a number is either measured or it is not, and the page says which.</p>
+        </header>
+        <section id="passport-body" class="space-y-6">
+            <div class="glass p-8 rounded-[2rem] border border-white/5 text-[10px] font-black uppercase tracking-widest text-gray-500">Reading your sheets...</div>
+        </section>
+        <p class="text-[9px] font-black uppercase tracking-[0.2em] text-gray-500">A number with no source recorded stays unmarked. We do not fill that in.</p>
+    </main>
+    <script>
+        const API_BASE = window.location.origin + '/api';
+        function escapeHtml(value) {
+            return String(value === null || value === undefined ? '' : value)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+        async function loadPassport() {
+            const host = document.getElementById('passport-body');
+            let data = null;
+            try {
+                const res = await fetch(`${API_BASE}/fit-passport`, { credentials: 'include' });
+                if (res.status === 401 || res.status === 403) { host.innerHTML = '<p class="text-sm text-gray-400">Sign in to see your fit passport.</p>'; return; }
+                data = await res.json();
+            } catch (err) {
+                host.innerHTML = '<p class="text-sm text-red-400">The passport could not be read just now.</p>';
+                return;
+            }
+            const sheets = (data && data.sheets) || [];
+            if (!sheets.length) {
+                host.innerHTML = '<div class="glass p-8 rounded-[2rem] border border-white/5"><p class="text-sm text-gray-400">' + escapeHtml((data && data.note) || 'No measurement sheet on this account yet.') + '</p></div>';
+                return;
+            }
+            host.innerHTML = sheets.map(function (entry) {
+                const sheet = entry.sheet || {};
+                const fields = (entry.fields || []).map(function (field) {
+                    const tone = field.estimated ? 'text-amber-400' : 'text-gray-200';
+                    return '<div class="py-2 border-b border-white/5">' +
+                        '<div class="flex justify-between text-[11px] font-black ' + tone + '">' +
+                        '<span>' + escapeHtml(field.label) + '</span>' +
+                        '<span>' + (field.value === null || field.value === undefined ? '—' : escapeHtml(String(field.value)) + ' cm') + '</span></div>' +
+                        '<p class="text-[9px] font-bold ' + (field.estimated ? 'text-amber-500' : 'text-gray-500') + '">' + escapeHtml(field.provenance) + '</p></div>';
+                }).join('');
+                const changes = ((entry.history && entry.history.fields) || []).filter(function (field) { return (field.changes || []).length; });
+                const changeLines = changes.length
+                    ? changes.map(function (field) {
+                        return '<p class="text-[10px] font-bold text-gray-400">' + escapeHtml(field.label) + ': ' +
+                            field.changes.map(function (c) {
+                                return c.delta === 0 ? 'no change at v' + c.to_version : (c.delta > 0 ? '+' : '') + c.delta + ' cm at v' + c.to_version;
+                            }).join(', ') + '</p>';
+                    }).join('')
+                    : '<p class="text-[10px] font-bold text-gray-500">' + escapeHtml((entry.history && entry.history.note) || 'No change recorded.') + '</p>';
+                const feedback = entry.feedback || {};
+                const feedbackLines = (feedback.rows || []).length
+                    ? feedback.rows.map(function (row) {
+                        return '<p class="text-[10px] font-bold text-gray-400">' + escapeHtml((row.sentences || []).join(' ')) + '</p>';
+                    }).join('')
+                    : '<p class="text-[10px] font-bold text-gray-500">' + escapeHtml(feedback.summary || 'No delivered piece cut from this sheet has feedback yet.') + '</p>';
+                return '<article class="glass p-8 rounded-[2rem] border border-white/5 space-y-4">' +
+                    '<header class="flex justify-between items-start">' +
+                        '<div><h2 class="text-xl font-black uppercase tracking-tighter text-white">' + escapeHtml(sheet.garment_label || sheet.garment_type || 'Sheet') + '</h2>' +
+                        '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">Version ' + escapeHtml(String(sheet.version || 0)) + ' · ' + escapeHtml(String(sheet.status || '')) + (sheet.fit_preference ? ' · ' + escapeHtml(String(sheet.fit_preference)) : '') + '</p></div>' +
+                        (sheet.height_cm ? '<span class="text-[9px] font-black uppercase tracking-widest text-gray-500">Height ' + escapeHtml(String(sheet.height_cm)) + ' cm</span>' : '') +
+                    '</header>' +
+                    '<div>' + fields + '</div>' +
+                    '<div class="space-y-1"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-primary-cyan">What changed</h3>' + changeLines + '</div>' +
+                    '<div class="space-y-1"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-primary-cyan">What the pieces said</h3>' + feedbackLines + '</div>' +
+                    '</article>';
+            }).join('') + '<p class="text-[9px] font-black uppercase tracking-[0.2em] text-gray-500">' + escapeHtml((data && data.note) || '') + '</p>';
+        }
+        loadPassport();
+    </script>
+</body>
+</html>

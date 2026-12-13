@@ -25,6 +25,61 @@ const {
 const garmentOrNull = fitRules.garmentOrNull;
 
 // Public: the measure page has to render before anyone signs in is decided.
+// The fit passport: one page per customer, pulling the numbers, where each came from,
+// what they have done over time, and what the delivered pieces said. Nothing is summarised
+// into a score, and a number with no mark says it has none.
+router.get('/fit-passport', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const [sheets] = await connection.execute(
+            'SELECT * FROM measurement_profiles WHERE LOWER(user_email) = ? ORDER BY created_at ASC',
+            [String(req.user.email).toLowerCase()]
+        );
+        const marksBySheet = await readMarks(connection, sheets.map((row) => row.id));
+        const passport = [];
+        for (const sheet of sheets) {
+            const versions = await safeVersions(connection, sheet.id);
+            const feedback = await safeFeedback(connection, sheet.id);
+            const garment = garmentOrNull(sheet.garment_type);
+            const history = fitIntel.historyByField(garment, versions);
+            passport.push({
+                sheet: {
+                    id: sheet.id,
+                    garment_type: sheet.garment_type,
+                    garment_label: garment ? garment.label_en : null,
+                    version: Number(sheet.version || 0),
+                    status: sheet.status,
+                    height_cm: sheet.height_cm === null || sheet.height_cm === undefined ? null : Number(sheet.height_cm),
+                    fit_preference: sheet.fit_preference || null,
+                    updated_at: sheet.updated_at || null
+                },
+                fields: provenance.fieldView(garment, parseValues(sheet.values_json), marksBySheet[sheet.id] || []),
+                history: {
+                    versions: history.version_count,
+                    note: history.version_count > 1
+                        ? 'Every version on this sheet, oldest first.'
+                        : 'One version only, so there is nothing to compare yet.',
+                    fields: history.fields.map((field) => ({ key: field.key, label: field.label, latest: field.latest, changes: field.changes }))
+                },
+                feedback: fitIntel.compareWithFeedback(garment, versions, feedback)
+            });
+        }
+        res.json({
+            sheets: passport,
+            note: passport.length
+                ? 'Each number carries its own source. Where a number has no source recorded, this page says so rather than calling it measured.'
+                : 'No measurement sheet on this account yet.'
+        });
+    } catch (err) {
+        console.error('Fit passport error:', err.message);
+        res.status(500).json({ error: 'Could not read the fit passport' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 router.get('/measurements/fields', (req, res) => {
     const garment = garmentOrNull(req.query.garment);
     if (!garment) return res.status(404).json({ error: 'Unknown garment type' });
@@ -760,6 +815,26 @@ async function setReviewStatus(connection, profileId, fieldKeys, status) {
     }
 }
 
+async function safeVersions(connection, profileId) {
+    try {
+        const [rows] = await connection.execute(
+            'SELECT version, values_json, source, changed_by, confirmed_at, created_at FROM measurement_versions WHERE profile_id = ? ORDER BY version ASC',
+            [profileId]
+        );
+        return rows;
+    } catch (err) { return []; }
+}
+
+async function safeFeedback(connection, profileId) {
+    try {
+        const [rows] = await connection.execute(
+            'SELECT order_item_id, profile_version, fit_result, areas_json, length_ok, would_repeat, note, created_at FROM measurement_feedback WHERE profile_id = ? ORDER BY created_at DESC',
+            [profileId]
+        );
+        return rows;
+    } catch (err) { return []; }
+}
+
 async function fieldsFor(connection, sheet) {
     const marks = await readMarks(connection, [sheet.id]);
     return provenance.fieldView(garmentOrNull(sheet.garment_type), parseValues(sheet.values_json), marks[sheet.id] || []);
@@ -825,17 +900,31 @@ router.put('/measurements/:id', requireAuth, async (req, res) => {
             }
         }
 
+        // A customer with no tape can take the photo estimate as their number. It is written
+        // only when they name the fields, and it is marked as an estimate so no later view
+        // can read it as a measurement.
+        const accepted = Array.isArray(req.body.accepted_estimates) ? req.body.accepted_estimates : [];
+        const takenEstimates = accepted.length
+            ? provenance.acceptedEstimateValues(garment, sheet.ai_json, accepted)
+            : { values: {}, keys: [] };
+        const acceptedKeys = takenEstimates.keys;
+        Object.assign(checked.values, takenEstimates.values);
+
         const nextVersion = Number(sheet.version || 0) + 1;
         await connection.execute(
             'UPDATE measurement_profiles SET values_json = ?, fit_preference = ?, height_cm = ?, version = ?, source = ?, updated_at = NOW() WHERE id = ?',
-            [JSON.stringify(checked.values), fit, height, nextVersion, versionSource(sheet), sheet.id]
+            [JSON.stringify(checked.values), fit, height, nextVersion, acceptedKeys.length ? 'mixed_estimate' : versionSource(sheet), sheet.id]
         );
         // The numbers that were just replaced stay readable: an order that was cut
         // from them can still be explained.
-        await recordVersion(connection, Object.assign({}, sheet, { fit_preference: fit, height_cm: height }), nextVersion, checked.values, versionSource(sheet), sheet.confirmed_at, req.user.email);
+        await recordVersion(connection, Object.assign({}, sheet, { fit_preference: fit, height_cm: height }), nextVersion, checked.values, acceptedKeys.length ? 'mixed_estimate' : versionSource(sheet), sheet.confirmed_at, req.user.email);
         // A number that has just been edited cannot keep an earlier review: it goes back to
         // unreviewed so nobody reads a cleared sheet that no longer matches.
         await recordFieldMarks(connection, sheet.id, checked.values, provenance.sourceFromVersionSource(versionSource(sheet)), sheet.confirmed_at, req.user.email, 'unreviewed');
+        // The accepted estimates are marked last so they win for their own fields.
+        for (const key of acceptedKeys) {
+            await recordFieldMarks(connection, sheet.id, { [key]: checked.values[key] }, 'ai_estimated', sheet.confirmed_at, req.user.email, 'unreviewed');
+        }
         res.json({
             id: sheet.id,
             status: sheet.status,
