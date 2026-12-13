@@ -1966,7 +1966,7 @@
             var feedback = data.feedback || {};
             var margin = data.margin || {};
             var html = '<div class="adm-stats" style="grid-template-columns:repeat(3,minmax(0,1fr))">';
-            html += metricCard('Orders', num(orders.total), 'Worth ' + money(orders.value) + ' · ' + num(orders.delivered) + ' delivered', null);
+            html += metricCard('Orders', num(orders.total), 'Worth ' + money(orders.value) + ' · ' + num(orders.delivered) + ' delivered', (data.excluded_test_orders || 0) + ' test-payment orders left out');
             html += metricCard('Cancellations', cancels.enough ? cancels.value + '%' : (cancels.denominator ? 'not enough data' : 'nothing recorded'),
                 cancels.note, num(cancels.numerator) + ' of ' + num(cancels.denominator) + ' orders');
             html += metricCard('On time', onTime.enough ? onTime.value + '%' : (onTime.denominator ? 'not enough data' : 'nothing recorded'),

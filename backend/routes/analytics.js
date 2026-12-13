@@ -13,17 +13,27 @@ router.get('/admin/analytics', requireAuth, requireAdmin, async (req, res) => {
     try {
         connection = await pool.getConnection();
 
+        // A test payment is a real row but not a real sale, so it is counted apart and
+        // left out of the rates. Saying how many were left out is the honest part: a
+        // rate that quietly ignores twenty rows would read as a clean business.
         const [[orders]] = await connection.execute(
             `SELECT COUNT(*) AS total,
                     SUM(status = 'cancelled') AS cancelled,
                     SUM(status = 'delivered') AS delivered,
                     IFNULL(SUM(total_amount), 0) AS value
-             FROM orders`
+             FROM orders WHERE IFNULL(payment_simulated, 0) = 0`
+        );
+        const [[simulated]] = await connection.execute(
+            `SELECT COUNT(*) AS n FROM orders WHERE IFNULL(payment_simulated, 0) = 1`
         );
 
         let cancellations = [];
         try {
-            const [rows] = await connection.execute('SELECT reason FROM order_cancellations');
+            const [rows] = await connection.execute(
+                `SELECT c.reason FROM order_cancellations c
+                 JOIN orders o ON o.id = c.order_id
+                 WHERE IFNULL(o.payment_simulated, 0) = 0`
+            );
             cancellations = rows;
         } catch (err) { cancellations = []; }
 
@@ -35,7 +45,7 @@ router.get('/admin/analytics', requireAuth, requireAdmin, async (req, res) => {
                  FROM order_items i
                  JOIN orders o ON o.id = i.order_id
                  LEFT JOIN products p ON p.id = i.product_id
-                 WHERE i.production_stage = 'delivery'`
+                 WHERE i.production_stage = 'delivery' AND IFNULL(o.payment_simulated, 0) = 0`
             );
             items = rows;
         } catch (err) { items = []; }
@@ -51,7 +61,11 @@ router.get('/admin/analytics', requireAuth, requireAdmin, async (req, res) => {
         // recomputed, so the margin compares what was quoted with what was charged.
         let estimates = [];
         try {
-            const [rows] = await connection.execute('SELECT order_item_id, total, cost_json, state FROM order_estimates');
+                const [rows] = await connection.execute(
+                `SELECT e.order_item_id, e.total, e.cost_json, e.state FROM order_estimates e
+                 JOIN orders o ON o.id = e.order_id
+                 WHERE IFNULL(o.payment_simulated, 0) = 0`
+            );
             estimates = rows.map((row) => {
                 let costTotal = null;
                 try {
@@ -71,12 +85,15 @@ router.get('/admin/analytics', requireAuth, requireAdmin, async (req, res) => {
             const [rows] = await connection.execute(
                 `SELECT i.designerEmail AS email, COUNT(*) AS pieces,
                         SUM(i.production_stage = 'delivery') AS delivered
-                 FROM order_items i GROUP BY i.designerEmail`
+                 FROM order_items i JOIN orders o ON o.id = i.order_id
+                 WHERE IFNULL(o.payment_simulated, 0) = 0
+                 GROUP BY i.designerEmail`
             );
             designerRows.push(...rows);
         } catch (err) { /* nothing to say about designers yet */ }
 
         res.json({
+            excluded_test_orders: Number(simulated.n) || 0,
             orders: {
                 total: Number(orders.total) || 0,
                 cancelled: Number(orders.cancelled) || 0,
@@ -96,6 +113,7 @@ router.get('/admin/analytics', requireAuth, requireAdmin, async (req, res) => {
                 delivered: Number(row.delivered) || 0
             })),
             notes: [
+                (Number(simulated.n) || 0) + ' test-payment order(s) are left out of every figure above: they are real rows but not real sales.',
                 'Fit feedback is not recorded separately yet: the ratings counted here are the product reviews customers leave, not a fit-specific answer.',
                 'A rate is only shown as a result once there are at least ' + rules.MIN_SAMPLE + ' records behind it.'
             ]
