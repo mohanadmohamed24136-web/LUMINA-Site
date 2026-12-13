@@ -38,10 +38,7 @@ const TABLES = [
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         INDEX idx_category (category, availability)
-    )`,
-    // Two cold starts can seed at the same moment; the name is what makes that
-    // harmless. Added separately so an existing table gains it too.
-    'ALTER TABLE materials ADD UNIQUE KEY uniq_material_name (name)'
+    )`
 ];
 
 async function ensureSchema(connection) {
@@ -52,14 +49,34 @@ async function ensureSchema(connection) {
             await connection.execute(ddl);
             report.present.push(name);
         } catch (err) {
-            // A unique key that already exists is the normal second-boot answer, not a
-            // failure. Anything else is reported.
-            if (/Duplicate key name|already exists/i.test(err.message)) {
-                report.present.push('materials.uniq_material_name');
-                continue;
-            }
             report.failed.push({ target: name, error: err.message });
             console.error('materials: could not create ' + name + ': ' + err.message);
+        }
+    }
+
+    // One row per material name, so two cold starts cannot both seed the same fabric.
+    // The index is added after the table and is never a reason to call the module
+    // broken: if duplicate names already exist, the admin has to settle them first and
+    // the probe says so in its own words.
+    if (report.failed.length === 0) {
+        try {
+            const [index] = await connection.execute("SHOW INDEX FROM materials WHERE Key_name = 'uniq_material_name'");
+            if (index.length > 0) {
+                report.present.push('materials.uniq_material_name');
+            } else {
+                try {
+                    await connection.execute('ALTER TABLE materials ADD UNIQUE KEY uniq_material_name (name)');
+                    report.applied.push('materials.uniq_material_name');
+                } catch (err) {
+                    if (/Duplicate entry/i.test(err.message)) {
+                        console.warn('materials: two rows share a name, so the unique key waits: ' + err.message);
+                    } else {
+                        report.failed.push({ target: 'materials.uniq_material_name', error: err.message });
+                    }
+                }
+            }
+        } catch (err) {
+            report.failed.push({ target: 'materials.uniq_material_name', error: err.message });
         }
     }
     // The researched prices, written once per material by name. A first boot that was
