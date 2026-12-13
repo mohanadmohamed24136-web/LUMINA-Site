@@ -21,10 +21,10 @@ router.get('/admin/analytics', requireAuth, requireAdmin, async (req, res) => {
                     SUM(status = 'cancelled') AS cancelled,
                     SUM(status = 'delivered') AS delivered,
                     IFNULL(SUM(total_amount), 0) AS value
-             FROM orders WHERE IFNULL(payment_simulated, 0) = 0`
+             FROM orders WHERE IFNULL(payment_simulated, 0) = 0 AND IFNULL(is_test_order, 0) = 0`
         );
         const [[simulated]] = await connection.execute(
-            `SELECT COUNT(*) AS n FROM orders WHERE IFNULL(payment_simulated, 0) = 1`
+            `SELECT SUM(IFNULL(payment_simulated,0) = 1) AS n, SUM(IFNULL(is_test_order,0) = 1 AND IFNULL(payment_simulated,0) = 0) AS marked FROM orders`
         );
 
         let cancellations = [];
@@ -32,7 +32,7 @@ router.get('/admin/analytics', requireAuth, requireAdmin, async (req, res) => {
             const [rows] = await connection.execute(
                 `SELECT c.reason FROM order_cancellations c
                  JOIN orders o ON o.id = c.order_id
-                 WHERE IFNULL(o.payment_simulated, 0) = 0`
+                 WHERE IFNULL(o.payment_simulated, 0) = 0 AND IFNULL(o.is_test_order, 0) = 0`
             );
             cancellations = rows;
         } catch (err) { cancellations = []; }
@@ -45,7 +45,7 @@ router.get('/admin/analytics', requireAuth, requireAdmin, async (req, res) => {
                  FROM order_items i
                  JOIN orders o ON o.id = i.order_id
                  LEFT JOIN products p ON p.id = i.product_id
-                 WHERE i.production_stage = 'delivery' AND IFNULL(o.payment_simulated, 0) = 0`
+                 WHERE i.production_stage = 'delivery' AND IFNULL(o.payment_simulated, 0) = 0 AND IFNULL(o.is_test_order, 0) = 0`
             );
             items = rows;
         } catch (err) { items = []; }
@@ -64,7 +64,7 @@ router.get('/admin/analytics', requireAuth, requireAdmin, async (req, res) => {
                 const [rows] = await connection.execute(
                 `SELECT e.order_item_id, e.total, e.cost_json, e.state FROM order_estimates e
                  JOIN orders o ON o.id = e.order_id
-                 WHERE IFNULL(o.payment_simulated, 0) = 0`
+                 WHERE IFNULL(o.payment_simulated, 0) = 0 AND IFNULL(o.is_test_order, 0) = 0`
             );
             estimates = rows.map((row) => {
                 let costTotal = null;
@@ -93,7 +93,7 @@ router.get('/admin/analytics', requireAuth, requireAdmin, async (req, res) => {
         } catch (err) { /* nothing to say about designers yet */ }
 
         res.json({
-            excluded_test_orders: Number(simulated.n) || 0,
+            excluded_test_orders: (Number(simulated.n) || 0) + (Number(simulated.marked) || 0),
             orders: {
                 total: Number(orders.total) || 0,
                 cancelled: Number(orders.cancelled) || 0,

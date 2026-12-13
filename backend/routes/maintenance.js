@@ -9,6 +9,7 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../config/db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
+const testOrders = require('../lib/test-orders');
 
 // Some early order items were written as "<piece> @ <customer address>". A designer
 // reads the piece name, so the address is removed from the stored row rather than
@@ -46,6 +47,62 @@ router.post('/admin/maintenance/scrub-order-item-names', requireAuth, requireAdm
     } catch (err) {
         console.error('Scrub order item names error:', err.message);
         res.status(500).json({ error: 'Could not clean the order item names' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// Marking the orders that came from our own verification work. Nothing is deleted: the
+// row keeps its place in history and gains the rule that caught it. A dry run says what
+// would change without changing anything, which is how the list was reviewed first.
+router.post('/admin/maintenance/mark-test-orders', requireAuth, requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        connection = await pool.getConnection();
+        // The columns arrive with this route, so a deployment that has not run it still
+        // serves every other page.
+        const [columns] = await connection.execute('SHOW COLUMNS FROM `orders`');
+        const present = columns.map((row) => row.Field);
+        const wanted = [
+            ['is_test_order', 'TINYINT(1) NOT NULL DEFAULT 0'],
+            ['test_order_reason', 'VARCHAR(300) DEFAULT NULL'],
+            ['test_marked_by', 'VARCHAR(255) DEFAULT NULL'],
+            ['test_marked_at', 'DATETIME DEFAULT NULL']
+        ];
+        for (const [name, definition] of wanted) {
+            if (!present.includes(name)) {
+                await connection.execute('ALTER TABLE `orders` ADD COLUMN `' + name + '` ' + definition);
+            }
+        }
+
+        const [rows] = await connection.execute(
+            `SELECT id, order_id, user_email, status, payment_method, payment_simulated, created_at, is_test_order
+             FROM orders WHERE IFNULL(is_test_order, 0) = 0 AND IFNULL(payment_simulated, 0) = 0`
+        );
+        const candidates = [];
+        for (const order of rows) {
+            const reason = testOrders.testReason(order);
+            if (reason) candidates.push({ id: order.id, order_id: order.order_id, user_email: order.user_email, status: order.status, created_at: order.created_at, reason: reason });
+        }
+
+        const dryRun = !(req.body && req.body.apply === true);
+        if (!dryRun) {
+            for (const candidate of candidates) {
+                await connection.execute(
+                    'UPDATE orders SET is_test_order = 1, test_order_reason = ?, test_marked_by = ?, test_marked_at = NOW() WHERE id = ?',
+                    [candidate.reason, req.user.email, candidate.id]
+                );
+            }
+        }
+        res.json({
+            dry_run: dryRun,
+            marked: dryRun ? 0 : candidates.length,
+            candidates: candidates.length,
+            orders: candidates
+        });
+    } catch (err) {
+        console.error('Mark test orders error:', err.message);
+        res.status(500).json({ error: 'Could not mark the test orders' });
     } finally {
         if (connection) connection.release();
     }
