@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LUMINA for Business | Bulk orders, samples, delivery in batches</title>
+    <meta name="description" content="A company profile, a bulk request, one quotation, a sample approval before anything is cut, and delivery in batches where every unit traces back to its run.">
+    <link rel="icon" type="image/x-icon" href="assets/images/favicon.ico">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background: #0d0d0f; color: #efeae1; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+        .card { background: #15151a; border: 1px solid #26262e; }
+        .chip { background: #1e1e26; border: 1px solid #2e2e39; }
+        .field { background: #101015; border: 1px solid #2e2e39; color: #efeae1; }
+        .field:focus { outline: none; border-color: #c8b58a; }
+        .btn { background: #c8b58a; color: #14140f; font-weight: 600; }
+        .btn:hover { background: #d8c79c; }
+        .btn-ghost { border: 1px solid #3a3a46; color: #efeae1; }
+        .muted { color: #9a968d; }
+        .ok { color: #9fd6a5; }
+        .warn { color: #e0b072; }
+        .bad { color: #e08b8b; }
+        .label { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #8b877f; }
+    </style>
+</head>
+<body class="min-h-screen">
+<header class="border-b border-[#26262e]">
+    <div class="max-w-5xl mx-auto px-5 py-4 flex items-center justify-between">
+        <a href="index.html" class="text-lg tracking-[0.3em]">LUMINA</a>
+        <nav class="text-xs tracking-[0.2em] muted flex gap-5">
+            <a href="index.html" class="hover:text-[#c8b58a]">SHOP</a>
+            <a href="occasion-studio.html" class="hover:text-[#c8b58a]">OCCASION STUDIO</a>
+            <a href="customer-dashboard.html" class="hover:text-[#c8b58a]">MY ACCOUNT</a>
+        </nav>
+    </div>
+</header>
+
+<main class="max-w-5xl mx-auto px-5 py-10">
+    <h1 class="text-3xl md:text-4xl tracking-tight">LUMINA for Business</h1>
+    <p class="muted mt-2 max-w-3xl">A bulk request with a deadline and a size distribution, one quotation, a sample the business approves before anything is cut, and delivery in batches where every unit carries a code back to its run. Sizes are counts. This page never asks for anyone's measurements.</p>
+
+    <div id="notice" class="mt-5 text-sm hidden"></div>
+
+    <div id="signed-out" class="card rounded-lg p-6 mt-8 hidden">
+        <p class="text-lg">Sign in to place a bulk request.</p>
+        <a href="login.html" class="btn inline-block rounded mt-4 px-5 py-2 text-sm">SIGN IN</a>
+    </div>
+
+    <div id="signed-in" class="hidden">
+        <section class="mt-8 grid gap-4 md:grid-cols-2">
+            <form id="profile-form" class="card rounded-lg p-5">
+                <h2 class="label">COMPANY PROFILE</h2>
+                <div class="mt-3 grid gap-3">
+                    <input id="b-company" class="field rounded px-3 py-2 text-sm" placeholder="Company name" required>
+                    <input id="b-contact" class="field rounded px-3 py-2 text-sm" placeholder="Contact person">
+                    <input id="b-phone" class="field rounded px-3 py-2 text-sm" placeholder="Phone">
+                    <input id="b-tax" class="field rounded px-3 py-2 text-sm" placeholder="Tax reference, if you have one">
+                    <textarea id="b-address" class="field rounded px-3 py-2 text-sm" rows="2" placeholder="Billing address"></textarea>
+                    <div>
+                        <label class="label">LOGO (JPEG, PNG OR WEBP)
+                            <input id="b-logo" type="file" accept="image/jpeg,image/png,image/webp" class="field rounded px-3 py-2 text-sm w-full mt-1">
+                        </label>
+                        <div id="b-logo-state" class="muted text-xs mt-1"></div>
+                    </div>
+                    <button type="submit" class="btn rounded px-4 py-2 text-sm">SAVE THE PROFILE</button>
+                </div>
+                <p id="profile-msg" class="text-sm mt-3"></p>
+            </form>
+
+            <form id="request-form" class="card rounded-lg p-5">
+                <h2 class="label">NEW BULK REQUEST</h2>
+                <div class="mt-3 grid gap-3">
+                    <input id="r-garment" class="field rounded px-3 py-2 text-sm" placeholder="What are we making? (shirt, apron, blazer)" required>
+                    <div class="grid grid-cols-2 gap-3">
+                        <input id="r-quantity" type="number" min="1" step="1" class="field rounded px-3 py-2 text-sm" placeholder="Units">
+                        <label class="label">DEADLINE
+                            <input id="r-deadline" type="date" class="field rounded px-3 py-2 text-sm w-full mt-1">
+                        </label>
+                    </div>
+                    <textarea id="r-branding" class="field rounded px-3 py-2 text-sm" rows="2" placeholder="Branding: embroidery, print, labels, colours"></textarea>
+                    <div>
+                        <div class="label">SIZE DISTRIBUTION (COUNTS, NOT PEOPLE)</div>
+                        <div id="r-sizes" class="grid grid-cols-4 gap-2 mt-1"></div>
+                        <div id="r-size-total" class="muted text-xs mt-1">0 units across sizes</div>
+                    </div>
+                    <div>
+                        <div class="label">PRICE TIERS (QUANTITY, UNIT PRICE)</div>
+                        <div class="grid gap-2 mt-1">
+                            <div class="grid grid-cols-2 gap-2">
+                                <input data-tier-min class="field rounded px-3 py-2 text-sm" placeholder="From 10 units" inputmode="numeric">
+                                <input data-tier-price class="field rounded px-3 py-2 text-sm" placeholder="Unit price, EGP" inputmode="decimal">
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <input data-tier-min class="field rounded px-3 py-2 text-sm" placeholder="From 50 units" inputmode="numeric">
+                                <input data-tier-price class="field rounded px-3 py-2 text-sm" placeholder="Unit price, EGP" inputmode="decimal">
+                            </div>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn rounded px-4 py-2 text-sm">SEND THE REQUEST</button>
+                </div>
+                <p id="request-msg" class="text-sm mt-3"></p>
+            </form>
+        </section>
+
+        <section class="mt-10">
+            <div class="flex items-baseline justify-between">
+                <h2 class="label">YOUR REQUESTS</h2>
+                <button id="refresh" class="text-xs muted hover:text-[#c8b58a]">REFRESH</button>
+            </div>
+            <div id="requests" class="mt-3 grid gap-3"></div>
+        </section>
+
+        <section id="detail" class="mt-8 hidden"></section>
+    </div>
+</main>
+
+<script>
+(function () {
+    'use strict';
+    var SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
+    var state = { me: null, business: null, requests: [], current: null };
+
+    function $(id) { return document.getElementById(id); }
+    function esc(v) { return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function money(v, c) { return (c || 'EGP') + ' ' + Number(v || 0).toLocaleString('en-GB'); }
+    function notice(text, kind) {
+        var el = $('notice');
+        el.className = 'mt-5 text-sm ' + (kind === 'bad' ? 'bad' : kind === 'warn' ? 'warn' : 'ok');
+        el.textContent = text || '';
+        if (!text) el.className = 'mt-5 text-sm hidden';
+    }
+    function api(method, url, body) {
+        return fetch(url, { method: method, credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+            .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || ('Request failed (' + r.status + ')')); return d; }); });
+    }
+
+    SIZES.forEach(function (size) {
+        var wrap = document.createElement('label');
+        wrap.className = 'text-xs muted';
+        wrap.textContent = size;
+        var input = document.createElement('input');
+        input.className = 'field rounded px-2 py-1 w-full mt-1';
+        input.setAttribute('data-size', size);
+        input.setAttribute('inputmode', 'numeric');
+        wrap.appendChild(input);
+        $('r-sizes').appendChild(wrap);
+    });
+
+    function sizeTotal() {
+        var total = 0;
+        Array.prototype.forEach.call(document.querySelectorAll('[data-size]'), function (input) {
+            var n = Number(input.value);
+            if (Number.isFinite(n) && n > 0) total += n;
+        });
+        return total;
+    }
+    $('r-sizes').addEventListener('input', function () { $('r-size-total').textContent = sizeTotal() + ' units across sizes'; });
+
+    function fillProfile() {
+        var b = state.business || {};
+        $('b-company').value = b.company_name || '';
+        $('b-contact').value = b.contact_name || '';
+        $('b-phone').value = b.contact_phone || '';
+        $('b-tax').value = b.tax_reference || '';
+        $('b-address').value = b.address || '';
+        $('b-logo-state').textContent = b.logo_url ? 'Logo on file' : 'No logo uploaded yet';
+    }
+
+    function renderRequests() {
+        var host = $('requests');
+        if (!state.requests.length) {
+            host.innerHTML = '<div class="card rounded-lg p-5 text-sm muted">No bulk requests yet.</div>';
+            return;
+        }
+        host.innerHTML = state.requests.map(function (r) {
+            return '<button data-request="' + r.id + '" class="card rounded-lg p-5 text-left hover:border-[#c8b58a]">' +
+                '<div class="flex items-center justify-between"><span class="text-lg">' + esc(r.garment_type) + '</span><span class="chip rounded px-2 py-1 text-[11px]">' + esc(r.code) + '</span></div>' +
+                '<div class="muted text-sm mt-1">' + r.quantity + ' units · ' + esc(r.deadline || 'no deadline') + '</div>' +
+                '<div class="text-sm mt-2">' + esc(r.stage) + '</div>' +
+                '<div class="muted text-xs mt-1">' + r.batch_state.delivered + ' delivered · ' + r.batch_state.remaining + ' to go</div>' +
+                '</button>';
+        }).join('');
+        Array.prototype.forEach.call(host.querySelectorAll('[data-request]'), function (b) {
+            b.addEventListener('click', function () { openRequest(b.getAttribute('data-request')); });
+        });
+    }
+
+    function renderDetail() {
+        var r = state.current;
+        var host = $('detail');
+        if (!r) { host.classList.add('hidden'); host.innerHTML = ''; return; }
+        var html = '<div class="card rounded-lg p-6">';
+        html += '<div class="flex items-start justify-between gap-4"><div><h2 class="text-2xl">' + esc(r.garment_type) + ' · ' + r.quantity + ' units</h2>' +
+            '<div class="muted text-sm mt-1">' + esc(r.code) + ' · deadline ' + esc(r.deadline || 'not set') + '</div></div>' +
+            '<button id="close-detail" class="btn-ghost rounded px-3 py-1 text-xs">CLOSE</button></div>';
+        html += '<div class="mt-3 text-sm"><span class="chip rounded px-2 py-1">' + esc(r.stage) + '</span></div>';
+        html += '<div class="mt-5 grid gap-4 md:grid-cols-2">';
+        html += '<div><div class="label">SIZE DISTRIBUTION</div><div class="text-sm mt-1">' +
+            (Object.keys(r.size_distribution || {}).length ? Object.keys(r.size_distribution).map(function (k) { return k + ': ' + r.size_distribution[k]; }).join(' · ') : '<span class="muted">Not given</span>') + '</div></div>';
+        html += '<div><div class="label">PRICE TIERS</div><div class="text-sm mt-1">' +
+            ((r.tiers || []).length ? r.tiers.map(function (t) { return 'from ' + t.min_quantity + ': ' + money(t.unit_price); }).join(' · ') : '<span class="muted">None proposed</span>') + '</div></div>';
+        html += '</div>';
+        if (r.branding) html += '<div class="mt-4"><div class="label">BRANDING</div><div class="text-sm mt-1">' + esc(r.branding) + '</div></div>';
+
+        html += '<div class="mt-5"><div class="label">QUOTATION</div>';
+        if (r.quotation) {
+            html += '<div class="text-sm mt-1">' + money(r.quotation.total_amount, r.quotation.currency) +
+                (r.quotation.unit_price ? ' · ' + money(r.quotation.unit_price, r.quotation.currency) + ' per unit' : '') +
+                ' · <span class="' + (r.quotation.status === 'accepted' ? 'ok' : 'warn') + '">' + esc(r.quotation.status) + '</span></div>' +
+                (r.quotation.note ? '<div class="muted text-xs mt-1">' + esc(r.quotation.note) + '</div>' : '');
+            if (r.quotation.status !== 'accepted') {
+                html += '<button id="accept-quote" class="btn rounded px-4 py-2 text-sm mt-3">ACCEPT THIS QUOTATION</button>';
+            }
+        } else {
+            html += '<div class="muted text-sm mt-1">LUMINA has not sent one yet.</div>';
+        }
+        html += '</div>';
+
+        html += '<div class="mt-5"><div class="label">SAMPLE</div><div class="text-sm mt-1">' + esc(r.sample_state.label) + '</div>';
+        html += '<div class="flex gap-2 mt-3"><button id="sample-approve" class="btn rounded px-4 py-2 text-sm">APPROVE THE SAMPLE</button>' +
+            '<input id="sample-note" class="field rounded px-3 py-2 text-sm flex-1" placeholder="What needs to change, if anything">' +
+            '<button id="sample-changes" class="btn-ghost rounded px-4 py-2 text-sm">ASK FOR CHANGES</button></div>' +
+            '<p class="muted text-[11px] mt-2">Nothing goes into production until you approve the sample.</p></div>';
+
+        html += '<div class="mt-5"><div class="label">DELIVERY</div><div class="text-sm mt-1">' + r.batch_state.delivered + ' of ' + r.batch_state.ordered + ' units delivered · ' + r.batch_state.remaining + ' remaining</div>';
+        html += (r.batches || []).length ? '<div class="mt-2 text-sm">' + r.batches.map(function (b) {
+            return '<div class="border-b border-[#26262e] py-2 flex justify-between"><span>Batch ' + b.batch_number + '</span><span class="muted">' + b.units + ' units · ' + esc(String(b.delivered_at || '').slice(0, 10)) + '</span></div>';
+        }).join('') + '</div>' : '<div class="muted text-sm mt-1">No batch recorded yet.</div>';
+        html += '<div class="muted text-xs mt-2">' + r.units_recorded + ' unit code(s) recorded against this request.</div></div>';
+        html += '</div>';
+        host.innerHTML = html;
+        host.classList.remove('hidden');
+        $('close-detail').addEventListener('click', function () { state.current = null; renderDetail(); });
+        bindDetail(r);
+    }
+
+    function run(promise, okText) {
+        return promise.then(function (d) {
+            if (d.request) { state.current = d.request; refreshList(d.request); renderDetail(); }
+            notice(okText, 'ok');
+        }).catch(function (err) { notice(err.message, 'bad'); });
+    }
+
+    function bindDetail(r) {
+        if ($('accept-quote')) {
+            $('accept-quote').addEventListener('click', function () {
+                run(api('POST', '/api/business/requests/' + r.id + '/accept-quotation', {}), 'Quotation accepted.');
+            });
+        }
+        $('sample-approve').addEventListener('click', function () {
+            run(api('POST', '/api/business/requests/' + r.id + '/sample', { decision: 'approved', note: $('sample-note').value }), 'Sample approved.');
+        });
+        $('sample-changes').addEventListener('click', function () {
+            run(api('POST', '/api/business/requests/' + r.id + '/sample', { decision: 'changes_requested', note: $('sample-note').value }), 'Changes sent to LUMINA.');
+        });
+    }
+
+    function refreshList(request) {
+        var i = state.requests.findIndex(function (r) { return r.id === request.id; });
+        if (i === -1) state.requests.unshift(request); else state.requests[i] = request;
+        renderRequests();
+    }
+
+    function openRequest(id) {
+        api('GET', '/api/business/requests/' + id).then(function (d) {
+            state.current = d.request;
+            renderDetail();
+            $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }).catch(function (err) { notice(err.message, 'bad'); });
+    }
+
+    function load() {
+        return api('GET', '/api/business/requests').then(function (d) {
+            state.business = d.business;
+            state.requests = d.requests || [];
+            fillProfile();
+            renderRequests();
+        }).catch(function (err) { notice(err.message, 'bad'); });
+    }
+
+    $('profile-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        api('POST', '/api/business/profile', {
+            company_name: $('b-company').value,
+            contact_name: $('b-contact').value,
+            contact_phone: $('b-phone').value,
+            tax_reference: $('b-tax').value,
+            address: $('b-address').value
+        }).then(function (d) {
+            state.business = d.business;
+            $('profile-msg').className = 'text-sm ok mt-3';
+            $('profile-msg').textContent = 'Company profile saved.';
+            var file = $('b-logo').files[0];
+            if (!file) return null;
+            var form = new FormData();
+            form.append('logo', file);
+            return fetch('/api/business/logo', { method: 'POST', credentials: 'include', body: form }).then(function (r) {
+                return r.json().then(function (out) {
+                    if (!r.ok) throw new Error(out.error || 'The logo could not be uploaded');
+                    state.business = out.business;
+                    $('b-logo-state').textContent = 'Logo on file';
+                    $('profile-msg').textContent = 'Company profile saved, logo uploaded.';
+                });
+            });
+        }).catch(function (err) {
+            $('profile-msg').className = 'text-sm bad mt-3';
+            $('profile-msg').textContent = err.message;
+        });
+    });
+
+    $('request-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var sizes = {};
+        Array.prototype.forEach.call(document.querySelectorAll('[data-size]'), function (input) {
+            if (input.value !== '') sizes[input.getAttribute('data-size')] = input.value;
+        });
+        var tiers = [];
+        var mins = document.querySelectorAll('[data-tier-min]');
+        var prices = document.querySelectorAll('[data-tier-price]');
+        for (var i = 0; i < mins.length; i++) {
+            if (mins[i].value && prices[i].value) tiers.push({ min_quantity: mins[i].value, unit_price: prices[i].value });
+        }
+        api('POST', '/api/business/requests', {
+            garment_type: $('r-garment').value,
+            quantity: Number($('r-quantity').value),
+            deadline: $('r-deadline').value || null,
+            branding: $('r-branding').value,
+            size_distribution: sizes,
+            tiers: tiers
+        }).then(function (d) {
+            $('request-msg').className = 'text-sm ok mt-3';
+            $('request-msg').textContent = 'Request ' + d.request.code + ' sent.' + (d.suggested_unit_price ? ' Your tiers give ' + money(d.suggested_unit_price) + ' per unit.' : '');
+            state.current = d.request;
+            refreshList(d.request);
+            renderDetail();
+        }).catch(function (err) {
+            $('request-msg').className = 'text-sm bad mt-3';
+            $('request-msg').textContent = err.message;
+        });
+    });
+
+    $('refresh').addEventListener('click', function () { load(); });
+
+    api('GET', '/api/auth/profile').then(function (d) {
+        state.me = d;
+        $('signed-in').classList.remove('hidden');
+        return load();
+    }).catch(function () {
+        $('signed-out').classList.remove('hidden');
+    });
+})();
+</script>
+</body>
+</html>
