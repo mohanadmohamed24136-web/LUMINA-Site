@@ -12,7 +12,7 @@
         ? 'http://localhost:3000/api'
         : window.location.origin + '/api';
 
-    var VIEWS = ['overview', 'orders', 'products', 'measurements', 'moderation', 'gallery', 'designers', 'customers', 'conversations', 'feedback', 'money'];
+    var VIEWS = ['overview', 'orders', 'products', 'measurements', 'materials', 'moderation', 'gallery', 'designers', 'customers', 'conversations', 'feedback', 'money'];
     // The sidebar calls the last screen "Revenue", so that is the name people put
     // in the URL. The view is keyed "money" internally: accept either name, and
     // keep the address bar on the one people expect.
@@ -1406,6 +1406,154 @@
 
     /* ---------- feedback ---------- */
 
+    /* ---------- materials ---------- */
+
+    // The fabric library: what LUMINA can cut from, what it costs, and whether it can
+    // be had right now. The price and the availability are separate on purpose.
+    var materialCache = null;
+
+    function loadMaterials(force) {
+        if (materialCache && !force) return Promise.resolve(materialCache);
+        return request('/admin/materials').then(function (data) {
+            materialCache = data.materials || [];
+            return materialCache;
+        });
+    }
+
+    function renderMaterials() {
+        var host = $('#materials-body');
+        if (!host) return;
+        host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">Loading the library…</div></div>';
+        loadMaterials(true).then(function (rows) {
+            var html = '<div class="adm-card">';
+            if (!rows.length) {
+                html += '<div class="adm-empty">No materials yet. Add the first fabric and it becomes available to designers.</div>';
+            } else {
+                html += table('<th>Material</th><th>Category</th><th>Supplier</th><th>Price</th><th>Seen</th><th>Minimum</th><th>Suits</th><th>Availability</th><th class="adm-num">Actions</th>',
+                    rows.map(function (m) {
+                        var availability = AVAILABILITY.map(function (state) {
+                            return '<option value="' + state.value + '"' + (m.availability === state.value ? ' selected' : '') + '>' + state.label + '</option>';
+                        }).join('');
+                        var facts = [];
+                        if (m.composition) facts.push(esc(m.composition));
+                        if (m.gsm) facts.push(m.gsm + ' gsm');
+                        if (m.colours && m.colours.length) facts.push(m.colours.join(', '));
+                        return '<tr>' +
+                            '<td><div class="adm-cell-main">' + esc(m.name) + '</div>' +
+                            '<div class="adm-cell-sub">' + (facts.length ? facts.join(' · ') : 'Composition and weight not recorded') + '</div></td>' +
+                            '<td class="adm-hint">' + esc(m.category) + '</td>' +
+                            '<td class="adm-hint">' + esc(m.supplier || '—') + '</td>' +
+                            '<td>' + esc(m.price_label) + (m.quote_only ? '<div class="adm-cell-sub">no number published</div>' : '') + '</td>' +
+                            '<td class="adm-hint">' + esc(m.price_seen_on || '—') + '</td>' +
+                            '<td class="adm-hint">' + esc(m.minimum_order || '—') + '</td>' +
+                            '<td class="adm-hint">' + esc((m.suitable_garments || []).join(', ') || 'none set') + '</td>' +
+                            '<td><select class="adm-select" data-material-availability="' + m.id + '">' + availability + '</select>' +
+                            (m.availability_changed_by ? '<div class="adm-cell-sub">' + esc(m.availability_changed_by) + '</div>' : '') + '</td>' +
+                            '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm" data-material-edit="' + m.id + '">Edit</button></div></td>' +
+                            '</tr>';
+                    }).join(''));
+            }
+            html += '</div>';
+            host.innerHTML = html;
+            $$('[data-material-availability]').forEach(function (select) {
+                select.addEventListener('change', function () {
+                    var id = select.getAttribute('data-material-availability');
+                    request('/admin/materials/' + id + '/availability', { method: 'PUT', body: { availability: select.value } })
+                        .then(function () { toast('Availability updated'); materialCache = null; renderMaterials(); })
+                        .catch(function (err) { toast(err.message || 'Could not change the availability', 'error'); });
+                });
+            });
+            $$('[data-material-edit]').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    var id = button.getAttribute('data-material-edit');
+                    var found = rows.filter(function (m) { return String(m.id) === String(id); })[0];
+                    if (found) openMaterialDialog(found);
+                });
+            });
+        }).catch(function (err) {
+            host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">' + esc(err.message || 'The library could not be read') + '</div></div>';
+        });
+    }
+
+    function openMaterialDialog(material) {
+        var m = material || { category: 'knit', availability: 'available', price_currency: 'EGP', suitable_garments: [] };
+        var isNew = !material;
+        var garmentBoxes = GARMENT_CHOICES.map(function (g) {
+            var checked = (m.suitable_garments || []).indexOf(g.value) !== -1 ? ' checked' : '';
+            return '<label class="adm-check"><input type="checkbox" data-garment value="' + g.value + '"' + checked + '> ' + g.label + '</label>';
+        }).join('');
+        var body =
+            '<div class="adm-field"><label class="adm-label" for="mat-name">Name</label><input class="adm-input" id="mat-name" value="' + esc(m.name || '') + '" placeholder="Cotton lycra single"></div>' +
+            '<div class="adm-field"><label class="adm-label" for="mat-category">Category</label><select class="adm-select" id="mat-category">' +
+                MATERIAL_CATEGORIES.map(function (c) { return '<option value="' + c + '"' + (m.category === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div>' +
+            '<div class="adm-field"><label class="adm-label" for="mat-composition">Composition</label><input class="adm-input" id="mat-composition" value="' + esc(m.composition || '') + '" placeholder="95% cotton, 5% elastane"></div>' +
+            '<div class="adm-field"><label class="adm-label" for="mat-gsm">Weight in gsm</label><input class="adm-input" id="mat-gsm" type="number" min="1" max="2000" value="' + (m.gsm || '') + '" placeholder="180"></div>' +
+            '<div class="adm-field"><label class="adm-label" for="mat-colours">Colours <span class="adm-hint">comma separated</span></label><input class="adm-input" id="mat-colours" value="' + esc((m.colours || []).join(', ')) + '" placeholder="Black, White, Sand"></div>' +
+            '<div class="adm-field"><label class="adm-label" for="mat-supplier">Supplier</label><input class="adm-input" id="mat-supplier" value="' + esc(m.supplier || '') + '" placeholder="Texly"></div>' +
+            '<div class="adm-field"><label class="adm-check"><input type="checkbox" id="mat-quote-only"' + (m.quote_only ? ' checked' : '') + '> Quote only, no published price</label></div>' +
+            '<div class="adm-field"><label class="adm-label" for="mat-price">Price seen</label><input class="adm-input" id="mat-price" type="number" step="0.01" min="0" value="' + (m.price_amount === null || m.price_amount === undefined ? '' : m.price_amount) + '" placeholder="142.70"></div>' +
+            '<div class="adm-field"><label class="adm-label" for="mat-unit">Price is for</label><select class="adm-select" id="mat-unit">' +
+                MATERIAL_UNITS.map(function (u) { return '<option value="' + u.value + '"' + (m.price_unit === u.value ? ' selected' : '') + '>' + u.label + '</option>'; }).join('') + '</select></div>' +
+            '<div class="adm-field"><label class="adm-label" for="mat-seen">Date the price was seen</label><input class="adm-input" id="mat-seen" type="date" value="' + esc(m.price_seen_on || '') + '"></div>' +
+            '<div class="adm-field"><label class="adm-label" for="mat-source">Where it was seen</label><input class="adm-input" id="mat-source" value="' + esc(m.price_source || '') + '" placeholder="Supplier quote, 13 Dec 2026"></div>' +
+            '<div class="adm-field"><label class="adm-label" for="mat-minimum">Minimum order</label><input class="adm-input" id="mat-minimum" value="' + esc(m.minimum_order || '') + '" placeholder="25 kg roll"></div>' +
+            '<div class="adm-field"><label class="adm-label">Suits these garments</label><div class="adm-checks">' + garmentBoxes + '</div></div>' +
+            '<div class="adm-field"><label class="adm-label" for="mat-care">Care notes</label><input class="adm-input" id="mat-care" value="' + esc(m.care_notes || '') + '" placeholder="Machine wash 30, iron inside out"></div>' +
+            '<div class="adm-field"><label class="adm-label" for="mat-notes">Notes</label><textarea class="adm-input" id="mat-notes" rows="2">' + esc(m.notes || '') + '</textarea></div>' +
+            '<p class="adm-hint">A material is either priced with the day it was seen, or marked quote only. It is never both.</p>';
+
+        modal.show({
+            title: isNew ? 'Add a material' : 'Edit ' + (m.name || 'material'),
+            body: body,
+            actions: [
+                { label: 'Cancel', onClick: function () { modal.close(); } },
+                {
+                    label: isNew ? 'Add material' : 'Save',
+                    kind: 'primary',
+                    onClick: function (btn) {
+                        var payload = {
+                            name: $('#mat-name').value,
+                            category: $('#mat-category').value,
+                            composition: $('#mat-composition').value,
+                            gsm: $('#mat-gsm').value,
+                            colours: $('#mat-colours').value,
+                            supplier: $('#mat-supplier').value,
+                            quote_only: $('#mat-quote-only').checked,
+                            price_amount: $('#mat-price').value,
+                            price_unit: $('#mat-unit').value,
+                            price_seen_on: $('#mat-seen').value,
+                            price_source: $('#mat-source').value,
+                            minimum_order: $('#mat-minimum').value,
+                            availability: m.availability || 'available',
+                            suitable_garments: $$('[data-garment]').filter(function (box) { return box.checked; }).map(function (box) { return box.value; }),
+                            care_notes: $('#mat-care').value,
+                            notes: $('#mat-notes').value
+                        };
+                        btn.disabled = true;
+                        var call = isNew
+                            ? request('/admin/materials', { method: 'POST', body: payload })
+                            : request('/admin/materials/' + m.id, { method: 'PUT', body: payload });
+                        call.then(function () {
+                            toast(isNew ? 'Material added' : 'Material saved');
+                            materialCache = null;
+                            modal.onClose = null;
+                            modal.close();
+                            renderMaterials();
+                        }).catch(function (err) {
+                            btn.disabled = false;
+                            toast(err.message || 'Could not save the material', 'error');
+                        });
+                    }
+                }
+            ]
+        });
+    }
+
+    var MATERIAL_CATEGORIES = ['knit', 'woven', 'denim', 'lining', 'trim', 'other'];
+    var MATERIAL_UNITS = [{ value: 'per_metre', label: 'per metre' }, { value: 'per_kg', label: 'per kg' }];
+    var AVAILABILITY = [{ value: 'available', label: 'Available' }, { value: 'low', label: 'Low stock' }, { value: 'out', label: 'Out of stock' }, { value: 'sourcing', label: 'Sourcing' }];
+    var GARMENT_CHOICES = [{ value: 'tshirt', label: 'T-shirt' }, { value: 'shirt', label: 'Shirt' }, { value: 'trousers', label: 'Trousers' }, { value: 'dress', label: 'Dress' }];
+
     function renderFeedback() {
         var host = $('#feedback-body');
         if (!state.data.feedbacks) { host.innerHTML = loadingOrError(['feedbacks'], 3); return; }
@@ -1573,13 +1721,14 @@
         customers: renderCustomers,
         conversations: renderConversations,
         feedback: renderFeedback,
+        materials: renderMaterials,
         money: renderMoney
     };
 
     var TITLES = {
         overview: 'Overview', orders: 'Orders', products: 'Products', moderation: 'Moderation', gallery: 'Gallery',
         designers: 'Designers', customers: 'Customers', feedback: 'Feedback', money: 'Revenue',
-        conversations: 'Conversations' };
+        materials: 'Materials', conversations: 'Conversations' };
 
     // Every conversation in the store, with who is in it and what was last said.
     function renderConversations() {
@@ -1664,6 +1813,10 @@
         var renderer = RENDERERS[view];
         if (renderer) renderer();
     }
+
+    document.addEventListener('click', function (event) {
+        if (event.target && event.target.id === 'material-new') openMaterialDialog(null);
+    });
 
     function navigate(view, filterPatch) {
         view = resolveView(view) || 'overview';

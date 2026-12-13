@@ -118,6 +118,7 @@ function passportView(input) {
             measurement: row.measurement_version
                 ? { profile_id: row.measurement_profile_id, version: Number(row.measurement_version) }
                 : null,
+            material: row.material_name ? { id: row.material_id || null, name: row.material_name } : null,
             unit_price: Number(row.unit_price) || 0,
             quantity: Number(row.quantity) || 1,
             agreed_at: row.agreed_at

@@ -43,6 +43,19 @@ function validateSpec(body) {
         errors.push('Production complexity must be simple, moderate or complex');
     }
     if (values.complexity) values.complexity = values.complexity.toLowerCase();
+
+    // The material is chosen from the library rather than typed, so the order can say
+    // exactly which fabric was agreed. A free-text fabric stays allowed for anything
+    // the library does not hold yet.
+    const materialRaw = body && body.material_id !== undefined && body.material_id !== null ? String(body.material_id).trim() : '';
+    if (materialRaw !== '') {
+        const materialId = Number(materialRaw);
+        if (!Number.isInteger(materialId) || materialId <= 0) {
+            errors.push('Choose a material from the library, or leave it empty.');
+        } else {
+            values.material_id = materialId;
+        }
+    }
     return { errors: errors, values: values };
 }
 

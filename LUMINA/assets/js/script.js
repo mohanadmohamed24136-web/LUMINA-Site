@@ -1246,12 +1246,34 @@ async function toggleTechPack(productId) {
         }
         var spec = data.spec;
         var fields = (spec && spec.fields) || {};
+        // The fabric is picked from the library rather than typed, so the order can
+        // record which material was agreed. Only materials that suit this garment are
+        // offered, and out-of-stock ones say so instead of disappearing.
+        var garment = (data.product && data.product.garment_type) || 'tshirt';
+        var materials = [];
+        try {
+            var matRes = await fetch(API_BASE + '/materials?suitable_for=' + encodeURIComponent(garment), { credentials: 'include' });
+            if (matRes.ok) {
+                var matData = await matRes.json();
+                materials = (matData && matData.materials) || [];
+            }
+        } catch (matErr) {
+            materials = [];
+        }
+        var chosenMaterial = fields.material_id ? String(fields.material_id) : '';
+        var materialOptions = '<option value="">No material from the library</option>' + materials.map(function (m) {
+            var label = m.name + ' — ' + m.price_label + (m.availability === 'available' ? '' : ' (' + m.availability_label + ')');
+            return '<option value="' + m.id + '"' + (String(m.id) === chosenMaterial ? ' selected' : '') + '>' + label + '</option>';
+        }).join('');
         var status = spec ? spec.status : 'none';
         var version = spec ? spec.current_version : 0;
         var head = '<div class="flex flex-wrap items-center justify-between gap-3 mb-4">'
             + '<p class="text-[10px] font-black uppercase tracking-[0.25em] text-primary-cyan">Production specification</p>'
             + '<p class="text-[10px] font-black uppercase tracking-widest text-gray-500">'
             + (spec ? 'Version ' + version + ' · ' + status : 'Not written yet') + '</p></div>';
+        var materialField = '<div class="mb-3"><label class="block text-[9px] font-black uppercase tracking-[0.2em] text-gray-500 mb-1">Material from the library</label>' +
+            '<select data-material onchange="techPackMaterialChosen(\'' + productId + '\', this.value)" class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs font-bold text-white outline-none focus:border-primary-cyan/40">' + materialOptions + '</select>' +
+            (materials.length ? '' : '<p class="text-[10px] text-gray-500 mt-1">No library material suits this garment yet. Write the fabric below.</p>') + '</div>';
         var rows = TECH_PACK_FIELDS.map(function (f) {
             var value = fields[f.key] || '';
             var label = '<label class="block text-[9px] font-black uppercase tracking-[0.2em] text-gray-500 mb-1">' + f.label + (f.required ? ' *' : '') + '</label>';
@@ -1268,11 +1290,23 @@ async function toggleTechPack(productId) {
             + '<button onclick="saveTechPack(\'' + productId + '\')" class="px-6 py-3 bg-white/5 text-white border border-white/10 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-white/10">Save new version</button>'
             + (spec ? '<button onclick="publishTechPack(\'' + productId + '\')" class="px-6 py-3 bg-primary-cyan text-black rounded-xl text-[10px] font-black uppercase tracking-widest hover:scale-105">Publish for approval</button>' : '')
             + '</div>';
-        host.innerHTML = '<div class="rounded-2xl border border-white/10 bg-white/[0.02] p-5">' + head + rows + buttons
+        host.innerHTML = '<div class="rounded-2xl border border-white/10 bg-white/[0.02] p-5">' + head + materialField + rows + buttons
             + '<p id="tech-pack-status-' + productId + '" class="text-[10px] font-bold text-gray-500 mt-3"></p>' + approvals + '</div>';
     } catch (err) {
         host.innerHTML = '<p class="text-[11px] font-bold text-red-400">Could not load the tech pack</p>';
     }
+}
+
+function techPackMaterialChosen(productId, materialId) {
+    var host = document.getElementById('tech-pack-' + productId);
+    if (!host) return;
+    var fabric = host.querySelector('[data-tech="fabric"]');
+    var select = host.querySelector('[data-material]');
+    if (!fabric || !select) return;
+    var option = select.options[select.selectedIndex];
+    if (!materialId) return;
+    var name = option ? option.textContent.split(' — ')[0] : '';
+    if (name) fabric.value = name;
 }
 
 function techPackBody(productId) {
@@ -1280,6 +1314,8 @@ function techPackBody(productId) {
     document.querySelectorAll('#tech-pack-' + productId + ' [data-tech]').forEach(function (input) {
         body[input.getAttribute('data-tech')] = input.value;
     });
+    var materialSelect = document.querySelector('#tech-pack-' + productId + ' [data-material]');
+    if (materialSelect && materialSelect.value) body.material_id = materialSelect.value;
     return body;
 }
 

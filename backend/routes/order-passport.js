@@ -13,6 +13,11 @@ const rules = require('../lib/order-passport');
 let schemaPromise = null;
 let lastReport = { state: 'pending', applied: [], present: [], failed: [] };
 
+const COLUMNS = [
+    ['material_id', 'INT DEFAULT NULL'],
+    ['material_name', 'VARCHAR(160) DEFAULT NULL']
+];
+
 const TABLES = [
     `CREATE TABLE IF NOT EXISTS order_agreements (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -69,6 +74,26 @@ async function ensureSchema(connection) {
             console.error('order-passport: could not create ' + name + ': ' + err.message);
         }
     }
+    // Which fabric the order was agreed on. Added after the table exists, so a
+    // deployment that has not run this guard still records agreements.
+    if (report.failed.length === 0) {
+        try {
+            const [columns] = await connection.execute('SHOW COLUMNS FROM `order_agreements`');
+            const present = columns.map((row) => row.Field);
+            for (const [name, definition] of COLUMNS) {
+                if (present.includes(name)) continue;
+                try {
+                    await connection.execute('ALTER TABLE `order_agreements` ADD COLUMN `' + name + '` ' + definition);
+                    report.applied.push('order_agreements.' + name);
+                } catch (err) {
+                    report.failed.push({ target: 'order_agreements.' + name, error: err.message });
+                    console.error('order-passport: could not add ' + name + ': ' + err.message);
+                }
+            }
+        } catch (err) {
+            report.failed.push({ target: 'order_agreements', error: err.message });
+        }
+    }
     report.state = report.failed.length === 0 ? 'done' : 'partial';
     lastReport = report;
     return report;
@@ -121,12 +146,27 @@ router.get('/order-passport/ready', async (req, res) => {
 // Called once per item inside the order transaction, after the item row exists.
 async function recordAgreement(connection, input) {
     const row = rules.buildAgreement(input);
+    // The fabric by name, so the record still reads correctly if the library entry is
+    // renamed or retired later.
+    let materialId = input && input.materialId ? Number(input.materialId) : null;
+    let materialName = null;
+    if (materialId) {
+        try {
+            const [materials] = await connection.execute('SELECT name FROM materials WHERE id = ? LIMIT 1', [materialId]);
+            if (materials.length > 0) materialName = materials[0].name;
+            else materialId = null;
+        } catch (err) {
+            materialId = null;
+        }
+    }
     await connection.execute(
-        'INSERT INTO order_agreements (order_id, order_item_id, product_id, design_name, designer_email, product_type, design_spec_id, design_spec_version, measurement_profile_id, measurement_version, unit_price, quantity, agreed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE design_spec_version = VALUES(design_spec_version), measurement_version = VALUES(measurement_version)',
+        'INSERT INTO order_agreements (order_id, order_item_id, product_id, design_name, designer_email, product_type, design_spec_id, design_spec_version, measurement_profile_id, measurement_version, unit_price, quantity, agreed_at, material_id, material_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?) ON DUPLICATE KEY UPDATE design_spec_version = VALUES(design_spec_version), measurement_version = VALUES(measurement_version), material_id = VALUES(material_id), material_name = VALUES(material_name)',
         [row.order_id, row.order_item_id, row.product_id, row.design_name, row.designer_email, row.product_type,
             row.design_spec_id, row.design_spec_version, row.measurement_profile_id, row.measurement_version,
-            row.unit_price, row.quantity]
+            row.unit_price, row.quantity, materialId, materialName]
     );
+    row.material_id = materialId;
+    row.material_name = materialName;
     return row;
 }
 

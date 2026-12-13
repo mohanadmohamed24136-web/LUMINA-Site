@@ -208,7 +208,7 @@ router.get('/design-specs/product/:id', requireAuth, async (req, res) => {
         );
 
         const payload = {
-            product: { id: product.id, name: product.name, product_type: product.product_type },
+            product: { id: product.id, name: product.name, product_type: product.product_type, garment_type: product.garment_type || 'tshirt' },
             spec: specView(spec, current),
             versions: versions.map((row) => ({ version: row.version, created_at: row.created_at, created_by: row.created_by, note: row.note })),
             missing: rules.missingFields(parseJson(current ? current.fields_json : null) || {}),

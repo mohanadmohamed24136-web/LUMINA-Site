@@ -8,6 +8,7 @@ const measurementRoutes = require('./backend/routes/measurements');
 const galleryRoutes = require('./backend/routes/gallery');
 const designSpecRoutes = require('./backend/routes/design-specs');
 const orderPassportRoutes = require('./backend/routes/order-passport');
+const materialRoutes = require('./backend/routes/materials');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -15,6 +16,9 @@ const { attachSession, isSecretConfigured } = require('./backend/middleware/auth
 // ones that never touch a session, and the rewrites served the static index.html
 // for /api instead of JSON. It is reported loudly and the session routes fail
 // closed instead: no cookie can be verified, and sign-in answers 503.
+materialRoutes.ensureSchemaOnce().catch((err) => {
+    console.error('Materials schema check failed at boot:', err.message);
+});
 orderPassportRoutes.ensureSchemaOnce().catch((err) => {
     console.error('Order passport schema check failed at boot:', err.message);
 });
@@ -67,6 +71,7 @@ app.get(['/health', '/api/health'], (req, res) => {
     const report = measurementRoutes.schemaReport();
     const specReport = designSpecRoutes.schemaReport();
     const passportReport = orderPassportRoutes.schemaReport();
+    const materialReport = materialRoutes.schemaReport();
     res.json({
         ok: true,
         path: req.url,
@@ -85,6 +90,11 @@ app.get(['/health', '/api/health'], (req, res) => {
             state: passportReport.state,
             applied: passportReport.applied.length,
             failed: passportReport.failed.length
+        },
+        materials: {
+            state: materialReport.state,
+            applied: materialReport.applied.length,
+            failed: materialReport.failed.length
         }
     });
 });
@@ -110,6 +120,7 @@ app.use('/api', measurementRoutes.router);
 app.use('/api', galleryRoutes.router);
 app.use('/api', designSpecRoutes.router);
 app.use('/api', orderPassportRoutes.router);
+app.use('/api', materialRoutes.router);
 app.use('/api', apiRoutes);
 
 // An API path that no route matched answers in JSON for every method. Only GET
