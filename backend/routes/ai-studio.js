@@ -213,24 +213,35 @@ router.post('/ai/generations', requireAuth, async (req, res) => {
         const chosen = rules.providerName(process.env);
         const cost = rules.costPerImage(process.env);
         const seed = Math.floor(Date.now() / 1000);
+        const provider = rules.provider(process.env);
         const [created] = await connection.execute(
             `INSERT INTO ai_generations (user_email, request_key, prompt, provider, model, width, height, status, cost_egp, cost_note)
              VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
-            [req.user.email, input.requestKey, input.prompt, chosen, chosen === 'pollinations' ? 'flux' : null,
+            [req.user.email, input.requestKey, input.prompt, chosen, provider.model || null,
                 input.width, input.height, cost,
                 cost > 0 ? 'Billed per image by the provider' : 'The provider charges nothing per image']
         );
         const generationId = created.insertId;
 
-        const provider = rules.provider(process.env);
-        const url = provider.buildUrl({ prompt: input.prompt, width: input.width, height: input.height, seed: seed });
         try {
-            const response = await fetch(url, { headers: provider.headers(process.env) });
-            if (!response.ok) throw new Error('The provider answered ' + response.status);
+            const request = provider.buildRequest({ prompt: input.prompt, width: input.width, height: input.height, seed: seed }, process.env);
+            const response = await fetch(request.url, { method: request.method || 'GET', headers: request.headers || {}, body: request.body || undefined });
+            if (!response.ok) {
+                const body = await response.text().catch(function () { return ''; });
+                throw new Error('The provider answered ' + response.status + (body ? ': ' + body.slice(0, 200) : ''));
+            }
             const type = response.headers.get('content-type') || 'image/jpeg';
-            if (!/^image\//.test(type)) throw new Error('The provider did not return an image');
-            const buffer = Buffer.from(await response.arrayBuffer());
-            if (buffer.length < 1000) throw new Error('The provider returned an empty image');
+            let buffer;
+            if (/json/.test(type)) {
+                const payload = await response.json().catch(function () { return null; });
+                const parsed = provider.parse(payload);
+                buffer = Buffer.from(parsed.base64, 'base64');
+            } else if (/^image\//.test(type)) {
+                buffer = Buffer.from(await response.arrayBuffer());
+            } else {
+                throw new Error('The provider did not return an image');
+            }
+            if (!buffer || buffer.length < 1000) throw new Error('The provider returned an empty image');
             const uploaded = await new Promise((resolve, reject) => {
                 const stream = cloudinary.uploader.upload_stream({ folder: 'lumina_ai', resource_type: 'image' }, (err, result) => {
                     if (err) return reject(err);
@@ -279,6 +290,26 @@ router.post('/ai/generations/:id/save', requireAuth, async (req, res) => {
     } catch (err) {
         console.error('AI save error:', err.message);
         res.status(500).json({ error: 'Could not save the generation' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// Removing one of your own generations, so a failed attempt does not sit in the
+// history for ever.
+router.delete('/ai/generations/:id', requireAuth, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isInteger(id)) return res.status(400).json({ error: 'A generation id is required' });
+        connection = await pool.getConnection();
+        const [result] = await connection.execute('DELETE FROM ai_generations WHERE id = ? AND user_email = ?', [id, req.user.email]);
+        if (!result.affectedRows) return res.status(404).json({ error: 'Generation not found' });
+        res.json({ success: true, removed: result.affectedRows });
+    } catch (err) {
+        console.error('AI delete error:', err.message);
+        res.status(500).json({ error: 'Could not remove the generation' });
     } finally {
         if (connection) connection.release();
     }

@@ -40,3 +40,28 @@ test('the daily limit has a default and refuses nonsense', () => {
     assert.equal(provider.dailyLimit({ AI_DAILY_LIMIT: '0' }), provider.DEFAULT_DAILY_LIMIT);
     assert.match(provider.limitMessage(10), /10/);
 });
+
+test('Cloudflare is chosen when its credentials are in the deployment', () => {
+    const env = { CLOUDFLARE_ACCOUNT_ID: 'acc-1', CLOUDFLARE_API_TOKEN: 'tok-1' };
+    assert.equal(provider.providerName(env), 'cloudflare');
+    // An explicit choice that has no credentials is not honoured; the configured one is.
+    assert.equal(provider.providerName({ IMAGE_PROVIDER: 'cloudflare' }), 'pollinations');
+    assert.equal(provider.providerName(Object.assign({ IMAGE_PROVIDER: 'pollinations' }, env)), 'pollinations');
+});
+
+test('the Cloudflare request carries the key in a header, never in a URL', () => {
+    const env = { CLOUDFLARE_ACCOUNT_ID: 'acc-1', CLOUDFLARE_API_TOKEN: 'tok-1' };
+    const request = provider.provider(env).buildRequest({ prompt: 'a linen shirt', width: 768, height: 1024, seed: 1 }, env);
+    assert.equal(request.method, 'POST');
+    assert.equal(request.headers.Authorization, 'Bearer tok-1');
+    assert.ok(request.url.indexOf('acc-1') >= 0);
+    assert.ok(request.url.indexOf('tok-1') === -1);
+    assert.equal(JSON.parse(request.body).prompt, 'a linen shirt');
+});
+
+test('a Cloudflare answer without an image says why instead of looking successful', () => {
+    const env = { CLOUDFLARE_ACCOUNT_ID: 'acc-1', CLOUDFLARE_API_TOKEN: 'tok-1' };
+    const parsed = provider.provider(env).parse({ result: { image: 'AAAA' } });
+    assert.equal(parsed.base64, 'AAAA');
+    assert.throws(() => provider.provider(env).parse({ errors: [{ message: 'Authentication error' }] }), /Authentication error/);
+});

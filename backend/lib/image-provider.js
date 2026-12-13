@@ -5,10 +5,51 @@
 // changing configuration rather than a page. Keys live in the server's environment
 // and are never sent to the browser: a provider that needs one gets it here.
 
+const CLOUDFLARE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
+const CLOUDFLARE_URL = (accountId) => 'https://api.cloudflare.com/client/v4/accounts/' + accountId + '/ai/run/' + CLOUDFLARE_MODEL;
+
 const PROVIDERS = {
+    // Workers AI. The account id and token are the deployment's, read here and never
+    // sent to the browser. It answers base64 inside JSON, not an image body, which is
+    // why a provider owns its own request and its own parsing.
+    cloudflare: {
+        label: 'Cloudflare Workers AI',
+        needsKey: true,
+        configured(env) {
+            return !!(env && String(env.CLOUDFLARE_ACCOUNT_ID || '').trim() && String(env.CLOUDFLARE_API_TOKEN || '').trim());
+        },
+        buildRequest(input, env) {
+            return {
+                url: CLOUDFLARE_URL(String(env.CLOUDFLARE_ACCOUNT_ID).trim()),
+                method: 'POST',
+                headers: {
+                    Authorization: 'Bearer ' + String(env.CLOUDFLARE_API_TOKEN).trim(),
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ prompt: input.prompt, steps: 4 })
+            };
+        },
+        model: CLOUDFLARE_MODEL,
+        // What comes back: {result: {image: "<base64>"}} on success.
+        parse(payload) {
+            const encoded = payload && payload.result && payload.result.image;
+            if (!encoded) {
+                const detail = payload && payload.errors && payload.errors[0] ? (payload.errors[0].message || payload.errors[0].code) : 'no image in the answer';
+                throw new Error('Cloudflare did not return an image: ' + detail);
+            }
+            return { base64: encoded, mime: 'image/jpeg' };
+        }
+    },
     pollinations: {
         label: 'Pollinations',
         needsKey: false,
+        configured() { return true; },
+        model: 'flux',
+        buildRequest(input) {
+            return { url: this.buildUrl(input), method: 'GET', headers: {}, body: null };
+        },
+        // What comes back: the image bytes themselves.
+        parse() { return null; },
         buildUrl(input) {
             const params = new URLSearchParams({
                 width: String(input.width),
@@ -39,8 +80,13 @@ function cleanPrompt(value) {
 }
 
 function providerName(env) {
-    const wanted = String((env && env.IMAGE_PROVIDER) || DEFAULT_PROVIDER).trim().toLowerCase();
-    return PROVIDERS[wanted] ? wanted : DEFAULT_PROVIDER;
+    const wanted = String((env && env.IMAGE_PROVIDER) || '').trim().toLowerCase();
+    if (wanted && PROVIDERS[wanted] && PROVIDERS[wanted].configured(env)) return wanted;
+    // No choice stated, or the chosen one has no credentials: the deployment's own
+    // configured provider, then the last resort. Never a silent swap to a provider
+    // that will not serve us.
+    if (PROVIDERS.cloudflare.configured(env)) return 'cloudflare';
+    return DEFAULT_PROVIDER;
 }
 
 function provider(env) {
