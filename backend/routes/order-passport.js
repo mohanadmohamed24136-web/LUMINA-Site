@@ -434,6 +434,7 @@ router.get('/orders/:id/passport', requireAuth, async (req, res) => {
             // The customer's own reading of the same record: who moved it becomes
             // "you" or "LUMINA", and the open request is theirs to see.
             viewer: req.user.role === 'admin' ? 'admin' : 'customer',
+            ownerEmail: order.user_email,
             customer: {
                 stages: events.map((row) => ({
                     at: row.created_at,

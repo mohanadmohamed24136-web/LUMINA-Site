@@ -101,11 +101,20 @@ function buildStageEvent(input) {
 }
 
 // The one read the console and the customer both get.
+//
+// The same facts, told to two different readers. The console sees who moved the
+// order, by address. The customer sees the same moves in their own words, "you" or
+// "LUMINA", because a customer has no business reading a member of staff's email
+// address off their own order.
 function passportView(input) {
     const agreements = (input && input.agreements) || [];
     const events = (input && input.events) || [];
     const cancellation = (input && input.cancellation) || null;
-    return {
+    const viewer = input && input.viewer === 'customer' ? 'customer' : (input && input.viewer === 'admin' ? 'admin' : null);
+    const owner = input && input.customer ? input.customer : null;
+    const ownerEmail = input && input.ownerEmail ? String(input.ownerEmail).toLowerCase() : null;
+    const forCustomer = viewer === 'customer';
+    const view = {
         order: input && input.order ? input.order : null,
         agreements: agreements.map((row) => ({
             order_item_id: row.order_item_id,
@@ -131,13 +140,17 @@ function passportView(input) {
             to: row.to_stage,
             from_label: stageLabel(row.from_stage),
             to_label: stageLabel(row.to_stage),
-            actor: row.actor_email,
+            actor: forCustomer
+                ? (ownerEmail && String(row.actor_email || '').toLowerCase() === ownerEmail ? 'you' : 'LUMINA')
+                : row.actor_email,
             actor_role: row.actor_role,
             note: row.note
         })),
         cancellation: cancellation
             ? {
-                requested_by: cancellation.requested_by,
+                requested_by: forCustomer
+                    ? (ownerEmail && String(cancellation.requested_by || '').toLowerCase() === ownerEmail ? 'you' : 'LUMINA')
+                    : cancellation.requested_by,
                 requested_by_role: cancellation.requested_by_role,
                 reason: cancellation.reason,
                 stage_at_cancel: cancellation.stage_at_cancel,
@@ -146,6 +159,9 @@ function passportView(input) {
             }
             : null
     };
+    if (viewer) view.viewer = viewer;
+    if (owner) view.customer = owner;
+    return view;
 }
 
 module.exports = {

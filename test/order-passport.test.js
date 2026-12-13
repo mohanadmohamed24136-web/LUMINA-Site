@@ -98,3 +98,35 @@ test('an order with no moves and no cancellation reads as empty rather than brok
     assert.equal(view.cancellation, null);
     assert.equal(passport.stageLabel(null), 'Not started');
 });
+
+test('the customer reads the same moves in their own words, without a staff address', () => {
+    const view = passport.passportView({
+        order: { id: 3, order_id: 'LUM-1', status: 'in_production' },
+        agreements: [],
+        events: [
+            { scope: 'order', from_stage: null, to_stage: 'confirmed', actor_email: 'Customer@Example.com', created_at: '2026-12-13T01:00:00.000Z' },
+            { scope: 'order', from_stage: 'confirmed', to_stage: 'in_production', actor_email: 'staff@lumina', created_at: '2026-12-13T02:00:00.000Z' }
+        ],
+        cancellation: { requested_by: 'customer@example.com', requested_by_role: 'customer', reason: 'Changed their mind', stage_at_cancel: 'confirmed', created_at: '2026-12-13T03:00:00.000Z' },
+        viewer: 'customer',
+        ownerEmail: 'customer@example.com',
+        customer: { stages: [], cancel_request: null }
+    });
+    assert.equal(view.viewer, 'customer');
+    assert.equal(view.stages[0].actor, 'you');
+    assert.equal(view.stages[1].actor, 'LUMINA');
+    assert.equal(view.cancellation.requested_by, 'you');
+    assert.ok(view.customer);
+});
+
+test('the console still reads the same moves by address', () => {
+    const view = passport.passportView({
+        order: { id: 3 },
+        agreements: [],
+        events: [{ scope: 'order', from_stage: 'confirmed', to_stage: 'in_production', actor_email: 'staff@lumina', created_at: '2026-12-13T02:00:00.000Z' }],
+        viewer: 'admin',
+        ownerEmail: 'customer@example.com'
+    });
+    assert.equal(view.viewer, 'admin');
+    assert.equal(view.stages[0].actor, 'staff@lumina');
+});
