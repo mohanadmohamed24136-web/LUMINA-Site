@@ -85,21 +85,26 @@ function fabricCost(material, metres) {
     };
 }
 
-// Spread the margin over the customer's lines so they add to the total, and make the
-// rounding land on the last line that carries weight.
+// Spread the margin over the lines that carry cost, so they add to the total. Delivery
+// is a pass-through to the courier and takes none of the margin, which is what the
+// recorded assumption says.
+const MARGIN_BEARING = ['design', 'materials', 'making'];
+
 function allocateWithMargin(lines, margin) {
-    const base = lines.reduce((sum, line) => sum + line.amount, 0);
+    const base = lines
+        .filter((line) => MARGIN_BEARING.includes(line.key))
+        .reduce((sum, line) => sum + line.amount, 0);
     const allocated = lines.map((line) => {
-        if (base <= 0) return { ...line, amount: 0 };
+        if (base <= 0 || !MARGIN_BEARING.includes(line.key)) return { ...line };
         return { ...line, amount: round2(line.amount + margin * (line.amount / base)) };
     });
     const target = round2(base + margin);
     const current = round2(allocated.reduce((sum, line) => sum + line.amount, 0));
     const drift = round2(target - current);
     if (drift !== 0) {
-        // The last line that carries any weight takes the rounding, so the sum is exact.
+        // The last margin-bearing line takes the rounding, so the sum is exact.
         for (let i = allocated.length - 1; i >= 0; i -= 1) {
-            if (allocated[i].amount > 0) {
+            if (MARGIN_BEARING.includes(allocated[i].key) && allocated[i].amount > 0) {
                 allocated[i].amount = round2(allocated[i].amount + drift);
                 break;
             }

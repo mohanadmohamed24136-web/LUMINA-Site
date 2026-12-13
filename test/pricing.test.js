@@ -27,6 +27,9 @@ test('the customer lines add up to the customer total exactly', () => {
     const sum = estimate.customer.lines.reduce((total, line) => total + line.amount, 0);
     assert.equal(Math.round(sum * 100) / 100, estimate.customer.total);
     assert.deepEqual(estimate.customer.lines.map((l) => l.key), ['design', 'materials', 'making', 'delivery']);
+    // Delivery is passed through at cost: it takes none of the margin.
+    const delivery = estimate.customer.lines.filter((l) => l.key === 'delivery')[0];
+    assert.equal(delivery.amount, 50);
 });
 
 test('the customer view carries no supplier, no cost and no margin', () => {
