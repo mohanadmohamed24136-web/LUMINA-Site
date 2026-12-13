@@ -1330,6 +1330,7 @@
                     '<td class="adm-num">' + num(d.sold) + '</td>' +
                     '<td class="adm-num">' + money(d.revenue) + '</td>' +
                     '<td><div class="adm-actions"><button class="adm-btn adm-btn--sm" data-designer="' + esc(d.email) + '">' + icon('eye') + 'Open</button>' +
+                        '<button class="adm-btn adm-btn--sm" data-verify-designer="' + esc(d.email) + '">' + icon('badge') + 'Verification</button>' +
                         '<button class="adm-btn adm-btn--sm" data-message-designer="' + esc(d.id) + '" data-name="' + esc(d.username || '') + '">' + icon('chat') + 'Message</button></div></td>' +
                     '</tr>';
             }).join(''),
@@ -1877,6 +1878,70 @@
         designers: 'Designers', customers: 'Customers', feedback: 'Feedback', money: 'Revenue',
         materials: 'Materials', conversations: 'Conversations', production: 'Production' };
 
+    // Designer verification: read the application, set the state, leave a reason the
+    // designer can read. A badge and a review trail, never a gate.
+    function openVerificationDialog(email) {
+        Promise.all([request('/admin/designer-verifications'), request('/designer/verification?designer=' + encodeURIComponent(email))])
+            .then(function (results) {
+                var list = (results[0] && results[0].applications) || [];
+                var mine = list.filter(function (a) { return a.designer_email === email; })[0];
+                var record = results[1] || {};
+                if (!mine) {
+                    toast('That designer has not applied yet', 'err');
+                    return;
+                }
+                var pieces = (record.pieces || []).map(function (p) {
+                    return '<div class="adm-cell-sub">' + esc(p.title) + (p.note ? ' — ' + esc(p.note) : '') +
+                        (p.image_url ? ' · <a href="' + esc(p.image_url) + '" target="_blank" rel="noopener">photo</a>' : ' · no photo') + '</div>';
+                }).join('');
+                var options = (results[0].states || []).map(function (s) {
+                    return '<option value="' + s.value + '"' + (s.value === mine.state ? ' selected' : '') + '>' + esc(s.label) + '</option>';
+                }).join('');
+                modal.show({
+                    title: 'Verification: ' + (mine.name || email),
+                    body: '<div class="adm-cell-sub">Submitted ' + esc(mine.submitted_at ? dateTimeLabel(mine.submitted_at) : 'never') +
+                        ' · ' + esc(mine.label) + (mine.rereview_due_at ? ' · re-review ' + esc(dateTimeLabel(mine.rereview_due_at)) : '') + '</div>' +
+                        '<div class="adm-section-title" style="margin-top:10px">Their statement</div>' +
+                        '<div class="adm-cell-sub">' + esc(mine.statement || 'No statement.') + '</div>' +
+                        (mine.portfolio_link ? '<div class="adm-cell-sub"><a href="' + esc(mine.portfolio_link) + '" target="_blank" rel="noopener">' + esc(mine.portfolio_link) + '</a></div>' : '') +
+                        '<div class="adm-section-title" style="margin-top:10px">Pieces (' + (record.pieces || []).length + ')</div>' +
+                        (pieces || '<div class="adm-hint">No pieces attached.</div>') +
+                        '<div class="adm-field" style="margin-top:12px"><label class="adm-label" for="verif-admin-state">State</label>' +
+                        '<select class="adm-input" id="verif-admin-state">' + options + '</select></div>' +
+                        '<div class="adm-field"><label class="adm-label" for="verif-admin-note">Note <span class="adm-hint">the designer reads this; a rejection needs a reason</span></label>' +
+                        '<textarea class="adm-input" id="verif-admin-note" rows="3" placeholder="Reviewed the portfolio on this date. What you saw, and what would change the answer."></textarea></div>' +
+                        '<div class="adm-field"><label class="adm-label" for="verif-admin-days">Re-review in (days) <span class="adm-hint">applies when you verify</span></label>' +
+                        '<input class="adm-input" id="verif-admin-days" type="number" min="30" max="1095" value="365"></div>' +
+                        '<p class="adm-hint">Identity verification stays unavailable and is not part of this.</p>',
+                    actions: [
+                        { label: 'Cancel', onClick: function () { modal.close(); } },
+                        {
+                            label: 'Save decision',
+                            kind: 'primary',
+                            onClick: function (btn) {
+                                var stateEl = document.getElementById('verif-admin-state');
+                                var noteEl = document.getElementById('verif-admin-note');
+                                var daysEl = document.getElementById('verif-admin-days');
+                                btn.disabled = true;
+                                request('/admin/designer-verifications/' + encodeURIComponent(email), {
+                                    method: 'PUT',
+                                    body: { state: stateEl ? stateEl.value : '', note: noteEl ? noteEl.value.trim() : '', rereview_days: daysEl ? Number(daysEl.value) : 365 }
+                                }).then(function () {
+                                    modal.close();
+                                    toast('Decision saved');
+                                    renderDesigners();
+                                }).catch(function (err) {
+                                    btn.disabled = false;
+                                    toast(err.message || 'That did not work', 'err');
+                                });
+                            }
+                        }
+                    ]
+                });
+            })
+            .catch(function (err) { toast(err.message || 'Could not read the applications', 'err'); });
+    }
+
     // The production network: every workshop we have a record of, with the state
     // somebody set and the listing the details came from. Nothing here is a quote.
     function renderProduction() {
@@ -2123,6 +2188,7 @@
                 render(view);
                 return;
             }
+            if (target.hasAttribute('data-verify-designer')) { openVerificationDialog(target.getAttribute('data-verify-designer')); return; }
             if (target.hasAttribute('data-assign-order')) { runAssignment(target.getAttribute('data-assign-order')); return; }
             if (target.hasAttribute('data-partner-state')) { openPartnerStateDialog(target.getAttribute('data-partner-state')); return; }
             if (target.hasAttribute('data-order')) { openOrderDrawer(target.getAttribute('data-order')); return; }

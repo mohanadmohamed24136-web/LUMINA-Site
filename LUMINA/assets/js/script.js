@@ -1942,6 +1942,10 @@ function showTab(tabId) {
         loadDesignerWorkspace();
     }
 
+    if (tabId === 'verification' && typeof loadDesignerVerification === 'function') {
+        loadDesignerVerification();
+    }
+
     if (tabId === 'share' && typeof loadSharePieces === 'function') {
         loadSharePieces();
     }
@@ -4063,5 +4067,121 @@ async function saveDesignerCapacity() {
             saved.className = 'text-[9px] font-bold text-red-400';
             saved.textContent = err.message || 'Could not save the capacity setting';
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Module 15: designer verification, light.
+//
+// A portfolio, a person's review, a badge and a review date. Nothing here stops a
+// designer publishing a piece or being paid: it is a record, not a gate.
+// ---------------------------------------------------------------------------
+
+function verifPieceRow(piece) {
+    const row = document.createElement('div');
+    row.className = 'glass p-4 rounded-2xl border border-white/5 space-y-2 verif-piece';
+    const data = piece || {};
+    row.innerHTML =
+        '<input type="text" class="verif-title w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-xs text-white" placeholder="Title of the piece" value="' + escapeHtml(data.title || '') + '">' +
+        '<input type="text" class="verif-note w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-xs text-white" placeholder="What it is (optional)" value="' + escapeHtml(data.note || '') + '">' +
+        '<div class="flex items-center gap-3">' +
+        '<input type="file" accept="image/*" class="verif-file text-[9px] text-gray-400">' +
+        '<span class="verif-status text-[8px] font-bold uppercase tracking-widest text-gray-500">' + (data.image_url ? 'photo attached' : 'no photo yet') + '</span>' +
+        '<button type="button" class="ml-auto text-[9px] font-black uppercase tracking-widest text-red-400 verif-remove">Remove</button>' +
+        '</div>' +
+        '<input type="hidden" class="verif-image" value="' + escapeHtml(data.image_url || '') + '">';
+    row.querySelector('.verif-remove').addEventListener('click', function () { row.remove(); });
+    const file = row.querySelector('.verif-file');
+    const status = row.querySelector('.verif-status');
+    file.addEventListener('change', async function () {
+        const chosen = file.files && file.files[0];
+        if (!chosen) return;
+        status.textContent = 'uploading...';
+        try {
+            const body = new FormData();
+            body.append('image', chosen);
+            const res = await fetch(`${API_BASE}/ai/persist-image`, { method: 'POST', credentials: 'include', body: body });
+            const json = await res.json().catch(function () { return {}; });
+            if (!res.ok) throw new Error(json.error || 'Could not upload the photo');
+            row.querySelector('.verif-image').value = json.url;
+            status.textContent = 'photo attached';
+        } catch (err) {
+            status.textContent = err.message || 'upload failed';
+        }
+    });
+    return row;
+}
+
+function addVerificationPiece(piece) {
+    const host = document.getElementById('verif-pieces');
+    if (!host) return;
+    if (host.querySelectorAll('.verif-piece').length >= 6) return;
+    host.appendChild(verifPieceRow(piece));
+}
+
+function renderVerification(data) {
+    wsText('verif-state', data.label || 'Not verified');
+    const since = document.getElementById('verif-since');
+    if (since) {
+        const bits = [];
+        if (data.submitted_at) bits.push('submitted ' + new Date(data.submitted_at).toLocaleDateString());
+        if (data.verification_date) bits.push('verified ' + new Date(data.verification_date).toLocaleDateString());
+        if (data.rereview_due_at) bits.push('re-review ' + new Date(data.rereview_due_at).toLocaleDateString() + (data.rereview_overdue ? ' (overdue)' : ''));
+        since.textContent = bits.join(' · ');
+    }
+    const note = document.getElementById('verif-note');
+    if (note) note.textContent = data.decision_note || '';
+    const identity = document.getElementById('verif-identity');
+    if (identity && data.identity) identity.textContent = data.identity.label + '. ' + data.identity.detail;
+
+    const statement = document.getElementById('verif-statement');
+    if (statement && !statement.value) statement.value = data.statement || '';
+    const link = document.getElementById('verif-link');
+    if (link && !link.value) link.value = data.portfolio_link || '';
+    const host = document.getElementById('verif-pieces');
+    if (host && !host.querySelector('.verif-piece')) {
+        (data.pieces || []).forEach(function (piece) { addVerificationPiece(piece); });
+        if (!host.querySelector('.verif-piece')) addVerificationPiece();
+    }
+}
+
+async function loadDesignerVerification() {
+    const host = document.getElementById('tab-verification');
+    if (!host || !currentUser) return;
+    try {
+        const res = await fetch(`${API_BASE}/designer/verification`, { credentials: 'include' });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || 'Could not read your verification');
+        renderVerification(data);
+    } catch (err) {
+        wsText('verif-state', err.message || 'Could not read your verification');
+    }
+}
+
+async function submitVerificationApplication() {
+    const result = document.getElementById('verif-result');
+    const pieces = Array.from(document.querySelectorAll('.verif-piece')).map(function (row) {
+        return {
+            title: (row.querySelector('.verif-title') || {}).value || '',
+            note: (row.querySelector('.verif-note') || {}).value || '',
+            image_url: (row.querySelector('.verif-image') || {}).value || ''
+        };
+    }).filter(function (piece) { return (piece.title && piece.title.trim()) || piece.image_url; });
+    const payload = {
+        statement: (document.getElementById('verif-statement') || {}).value || '',
+        link: (document.getElementById('verif-link') || {}).value || '',
+        pieces: pieces
+    };
+    if (result) { result.className = 'text-[10px] font-bold text-gray-500'; result.textContent = 'Sending...'; }
+    try {
+        const res = await fetch(`${API_BASE}/designer/verification/apply`, {
+            method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(data.error || 'Could not send the application');
+        if (result) { result.className = 'text-[10px] font-bold text-green-400'; result.textContent = 'Sent. Your application is in the queue for review.'; }
+        await loadDesignerVerification();
+    } catch (err) {
+        if (result) { result.className = 'text-[10px] font-bold text-red-400'; result.textContent = err.message || 'Could not send the application'; }
     }
 }
