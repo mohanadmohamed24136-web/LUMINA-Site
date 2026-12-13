@@ -2224,6 +2224,7 @@
                 '<div class="adm-hint">Booked is what was ordered; collected is what has a payment recorded against it. They are different numbers, and neither is profit.</div></div></div><div class="adm-card-body">';
             html += execMoneyRow('Booked', money(moneyData.booked && moneyData.booked.value), moneyData.booked && moneyData.booked.note);
             html += execMoneyRow('Collected', money(moneyData.collected && moneyData.collected.value), moneyData.collected && moneyData.collected.note);
+            html += execMoneyRow('In the payment ledger, not tied to an order' + (moneyData.ledger && moneyData.ledger.rows ? ' (' + moneyData.ledger.rows + ' row(s))' : ''), money(moneyData.ledger && moneyData.ledger.value), moneyData.ledger && moneyData.ledger.note);
             html += execMoneyRow('Booked with no payment recorded', money(moneyData.gap && moneyData.gap.value), moneyData.gap && moneyData.gap.note);
             html += execMoneyRow('Deposits marked paid' + (moneyData.deposits && moneyData.deposits.count ? ' (' + moneyData.deposits.count + ')' : ''), money(moneyData.deposits && moneyData.deposits.value), moneyData.deposits && moneyData.deposits.note);
             html += execMoneyRow('Cancelled orders value', money(moneyData.cancelled && moneyData.cancelled.value), moneyData.cancelled && moneyData.cancelled.note);

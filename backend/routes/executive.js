@@ -75,12 +75,16 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
         const manual = firstRow(manualRows, { n: 0, value: 0 });
         const deposits = firstRow(depositRows, { n: 0, value: 0 });
 
+        // Collected counts only money that can be tied to an order. The payment ledger has
+        // no order id, so its rows cannot be matched to a sale and are shown on their own
+        // line rather than added in: an unattributable sum is not revenue, it is a sum.
         const money = exec.moneyLines({
             booked: orderTotals[0].booked,
             orderCount: orderTotals[0].live,
             cancelledValue: orderTotals[0].cancelled_value,
-            collected: (Number(ledger.value) || 0) + (Number(manual.value) || 0),
+            collected: Number(manual.value) || 0,
             ledgerRows: ledger.rows_n,
+            ledgerValue: Number(ledger.value) || 0,
             manualCount: manual.n,
             depositCount: deposits.n,
             depositValue: deposits.value
@@ -105,7 +109,7 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
              JOIN orders o ON o.id = i.order_id WHERE ${REAL_ORDER}`, [], [], unread, 'fit cases');
         const substitutionRows = await safe(connection,
             `SELECT s.price_delta FROM order_substitutions s JOIN orders o ON o.id = s.order_id WHERE ${REAL_ORDER}`, [], [], unread, 'fabric changes');
-        const circularRows = await safe(connection, 'SELECT status FROM circular_requests', [], [], unread, 'circular requests');
+        const circularRows = await safe(connection, 'SELECT state AS status FROM circular_requests', [], [], unread, 'circular requests');
         const modifications = exec.modificationLines({ cases: caseRows, substitutions: substitutionRows, circular: circularRows });
 
         // Designer performance: pieces, delivered, on time against the promise, revenue, ratings.
@@ -211,6 +215,7 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
                 orders: Number(orderTotals[0].live) || 0
             }),
             notes: [
+                'Money taken at checkout is written to a payment ledger row that carries no order id, so it cannot be matched to the order it paid for. The ledger total is shown on its own line and is not counted as collected.',
                 rules.excludedNote(Number(excluded.simulated) || 0, Number(excluded.marked) || 0),
                 'A rate is only shown as a result once there are at least ' + rules.MIN_SAMPLE + ' records behind it.',
                 'Every figure on this page comes from a table named in its note. Nothing is modelled, projected or estimated.'

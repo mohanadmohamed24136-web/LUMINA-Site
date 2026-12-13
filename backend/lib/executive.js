@@ -32,11 +32,15 @@ function moneyLines(input) {
         },
         collected: {
             value: collected,
-            ledger_rows: Number(data.ledgerRows) || 0,
             manual_orders: Number(data.manualCount) || 0,
             note: collected === 0 && booked > 0
                 ? 'Orders exist but no payment is recorded against them, so nothing is collected yet.'
-                : 'Money written to the ledger as an order payment, plus orders the admin recorded as paid by hand.'
+                : 'Money recorded against an order, which is the only payment that carries an order id.'
+        },
+        ledger: {
+            rows: Number(data.ledgerRows) || 0,
+            value: round2(data.ledgerValue),
+            note: 'Order payments written to the payment ledger. That ledger has no order id, so these rows cannot be matched to the order they paid for and are not counted as collected.'
         },
         gap: {
             value: gap,
