@@ -266,12 +266,15 @@ router.put('/admin/designer-verifications/:email', requireAuth, requireAdmin, as
         const [existing] = await connection.execute('SELECT * FROM designer_verifications WHERE designer_email = ?', [designerEmail]);
         if (existing.length === 0) return res.status(404).json({ error: 'No application from that designer' });
 
+        // The two dates belong to a verification that is standing. Moving the record
+        // off "verified designer" clears them, so a lapsed badge cannot keep an old
+        // date looking current.
         const verified = state === 'verified_designer';
         await connection.execute(
             `UPDATE designer_verifications
              SET state = ?, reviewed_by = ?, decided_at = NOW(), decision_note = ?,
-                 verification_date = ${verified ? 'NOW()' : 'verification_date'},
-                 rereview_due_at = ${verified ? '?' : 'rereview_due_at'}
+                 verification_date = ${verified ? 'NOW()' : 'NULL'},
+                 rereview_due_at = ${verified ? '?' : 'NULL'}
              WHERE designer_email = ?`,
             verified
                 ? [state, req.user.email, note, rules.rereviewDate(new Date(), days), designerEmail]
