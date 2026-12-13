@@ -38,6 +38,8 @@ const circularRoutes = require('./backend/routes/circular');
 // The quality passport, production monitoring and partner recommendations.
 const qualityRoutes = require('./backend/routes/quality');
 const productionIntelRoutes = require('./backend/routes/production-intel');
+// Fit history, unusual measurement changes, and what feedback says about the numbers.
+const fitIntelRoutes = require('./backend/routes/fit-intel');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
@@ -246,6 +248,7 @@ app.use('/api', businessRoutes.router);
 app.use('/api', designerCalendarRoutes.router);
 app.use('/api', circularRoutes.router);
 app.use('/api', qualityRoutes.router);
+app.use('/api', fitIntelRoutes.router);
 app.use('/api', productionIntelRoutes.router);
 app.use('/api', apiRoutes);
 

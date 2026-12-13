@@ -1506,6 +1506,95 @@
             .catch(function (err) { toast(err.message || 'Could not save the review', 'error'); });
     }
 
+    // What this customer's numbers have done over time, which moves are unusual and the
+    // rule each one broke, what is missing or impossible, and what a re-measure would ask
+    // about. Nothing is sent from here: the button fills the review, the admin presses it.
+    function openFitHistory(sheetId) {
+        modal.show({
+            title: 'Fit history',
+            body: '<div id="fit-history-body"><div class="adm-muted">Reading the versions…</div></div>',
+            actions: [{ label: 'Close', onClick: function () { modal.close(); } }]
+        });
+        request('/admin/fit-intel/sheet/' + sheetId).then(function (data) {
+            var host = document.getElementById('fit-history-body');
+            if (!host) return;
+            var sheet = data.sheet || {};
+            var history = data.history || {};
+            var html = '<div class="adm-cell-main">' + esc(sheet.garment_label || sheet.garment_type || 'garment') + ' · ' + esc(sheet.user_email || '') + '</div>' +
+                '<div class="adm-hint">Version ' + Number(sheet.version || 1) + ' · ' + Number(history.version_count || 0) +
+                ' version(s) on record · status ' + esc(sheet.status || 'unknown') + '</div>' +
+                '<div class="adm-hint">' + esc(history.note || '') + '</div>';
+
+            html += '<div class="adm-section-title" style="margin-top:12px">The numbers over time</div>' +
+                ((history.fields || []).map(function (field) {
+                    var moves = (field.changes || []).length
+                        ? field.changes.map(function (c) { return (c.delta > 0 ? '+' : '') + c.delta + ' cm at v' + c.to_version; }).join(', ')
+                        : 'no change recorded';
+                    return '<div class="adm-cell-sub">' + esc(field.label) + ': ' +
+                        (field.latest === null || field.latest === undefined ? 'not recorded' : field.latest + ' cm') +
+                        ' <span class="adm-hint">(' + esc(moves) + ')</span></div>';
+                }).join('') || '<div class="adm-cell-sub">No numbers on this sheet.</div>');
+            if ((history.extra_fields || []).length) {
+                html += '<div class="adm-hint">Also on the sheet, not defined for this garment: ' +
+                    esc(history.extra_fields.map(function (f) { return f.key; }).join(', ')) + '</div>';
+            }
+
+            html += '<div class="adm-section-title" style="margin-top:12px">Unusual changes</div>';
+            html += (data.flags || []).length
+                ? data.flags.map(function (flag) {
+                    return '<div class="adm-cell-sub">' + pill(flag.severity === 'high' ? 'pending' : 'neutral', flag.kind.replace(/_/g, ' ')) + ' ' + esc(flag.reason) + '</div>';
+                }).join('')
+                : '<div class="adm-cell-sub">Nothing is unusual by the rule this record uses: a circumference moving more than 4 cm or a length more than 3 cm between versions, or a number that goes up and comes back down.</div>';
+
+            html += '<div class="adm-section-title" style="margin-top:12px">Missing or impossible</div>';
+            html += (data.problems || []).length
+                ? data.problems.map(function (problem) {
+                    return '<div class="adm-cell-sub">' + pill(problem.kind === 'missing' ? 'neutral' : 'pending', problem.kind.replace(/_/g, ' ')) + ' ' + esc(problem.reason) + '</div>';
+                }).join('')
+                : '<div class="adm-cell-sub">Every number this garment needs is present, in range, and possible next to the others.</div>';
+
+            var feedback = data.feedback || {};
+            html += '<div class="adm-section-title" style="margin-top:12px">What the delivered pieces said</div>' +
+                '<div class="adm-cell-sub">' + esc(feedback.summary || '') + '</div>' +
+                ((feedback.rows || []).map(function (row) {
+                    return '<div class="adm-cell-sub" style="margin-top:4px">' +
+                        esc((row.sentences || []).join(' ')) + '</div>';
+                }).join(''));
+
+            var remeasure = data.remeasure || {};
+            html += '<div class="adm-section-title" style="margin-top:12px">Re-measure</div>' +
+                '<div class="adm-cell-sub">' + esc(remeasure.note || '') + '</div>';
+            if (remeasure.needed) {
+                html += '<div class="adm-actions" style="margin-top:8px">' +
+                    '<button class="adm-btn adm-btn--primary adm-btn--sm" data-fit-remeasure="' + Number(sheetId) + '">Ask for a re-measure of these</button>' +
+                    '</div>';
+            }
+            if (data.caveat) html += '<div class="adm-hint" style="margin-top:8px">' + esc(data.caveat) + '</div>';
+            host.innerHTML = html;
+            var btn = host.querySelector('[data-fit-remeasure]');
+            if (btn) {
+                btn.addEventListener('click', function () { askRemeasureFromHistory(Number(sheetId), remeasure); });
+            }
+        }).catch(function (err) {
+            var host = document.getElementById('fit-history-body');
+            if (host) host.innerHTML = '<div class="adm-muted">' + esc(err.message || 'The fit history could not be read') + '</div>';
+        });
+    }
+
+    // The suggestion fills the same review request the recheck loop already reads, and the
+    // customer is only shown the fields named here.
+    function askRemeasureFromHistory(sheetId, remeasure) {
+        request('/admin/measurements/' + sheetId + '/review', {
+            method: 'PUT',
+            body: { decision: 're_measure', note: remeasure.customer_note || remeasure.note || '', fields: remeasure.fields || [] }
+        }).then(function () {
+            toast('Re-measure requested for ' + (remeasure.fields || []).join(', '));
+            modal.close();
+            return load('measurements', true);
+        }).then(function () { render(state.view); })
+            .catch(function (err) { toast(err.message || 'Could not request the re-measure', 'err'); });
+    }
+
     function renderMeasurements() {
         var host = $('#measurements-body');
         if (!state.data.measurements) { host.innerHTML = loadingOrError(['measurements'], 3); return; }
@@ -1548,6 +1637,7 @@
                         '<button class="adm-btn adm-btn--primary" data-sheet-clear="' + sheet.id + '">Clear</button>' +
                         '<button class="adm-btn" data-sheet-flag="' + sheet.id + '">Flag</button>' +
                         '<button class="adm-btn" data-sheet-hold="' + sheet.id + '">Hold</button>' +
+                        '<button class="adm-btn" data-fit-history="' + sheet.id + '">History</button>' +
                         '<button class="adm-btn adm-btn--danger" data-sheet-delete="' + sheet.id + '">Delete</button>' +
                         '</div></td>' +
                         '</tr>';
@@ -2487,7 +2577,7 @@
             if (target) openDesignerThread(target.getAttribute('data-message-designer'), target.getAttribute('data-name'));
         });
         document.addEventListener('click', function (event) {
-            var target = event.target.closest('[data-view], [data-goto], [data-page], [data-order], [data-rename], [data-product-status], [data-delete-product], [data-designer], [data-delete-user], [data-verify-user], [data-delete-feedback], [data-action], [data-retry], [data-sheet-clear], [data-sheet-flag], [data-sheet-hold], [data-sheet-delete], [data-monitor-order]');
+            var target = event.target.closest('[data-view], [data-goto], [data-page], [data-order], [data-rename], [data-product-status], [data-delete-product], [data-designer], [data-delete-user], [data-verify-user], [data-delete-feedback], [data-action], [data-retry], [data-sheet-clear], [data-sheet-flag], [data-sheet-hold], [data-sheet-delete], [data-monitor-order], [data-fit-history]');
             if (!target) return;
 
             if (target.hasAttribute('data-view')) { navigate(target.getAttribute('data-view')); return; }
@@ -2524,6 +2614,7 @@
             if (target.hasAttribute('data-partner-state')) { openPartnerStateDialog(target.getAttribute('data-partner-state')); return; }
             if (target.hasAttribute('data-order')) { openOrderDrawer(target.getAttribute('data-order')); return; }
             if (target.hasAttribute('data-monitor-order')) { openOrderDrawer(target.getAttribute('data-monitor-order')); return; }
+            if (target.hasAttribute('data-fit-history')) { openFitHistory(target.getAttribute('data-fit-history')); return; }
             if (target.hasAttribute('data-rename')) { openRenameDialog(target.getAttribute('data-rename')); return; }
             if (target.hasAttribute('data-product-status')) {
                 setProductStatus(target.getAttribute('data-product-status'), target.getAttribute('data-status'));
