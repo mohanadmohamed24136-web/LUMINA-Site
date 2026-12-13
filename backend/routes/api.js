@@ -9,6 +9,7 @@ const path = require('path');
 const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
 const authReturn = require('../../LUMINA/assets/js/auth-return');
+const orderPassport = require('./order-passport');
 const nodemailer = require('nodemailer');
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = (stripeKey && stripeKey.trim() !== '') ? require('stripe')(stripeKey) : null;
@@ -665,6 +666,8 @@ router.put('/admin/orders/:id/status', async (req, res) => {
         if (!ORDER_STATUSES.includes(status)) {
             return res.status(400).json({ error: 'Unknown order status' });
         }
+        const cancelReason = String((req.body && req.body.reason) || '').trim();
+        const orderIdNumber = parseInt(id, 10);
         connection = await pool.getConnection();
         await connection.beginTransaction();
 
@@ -674,6 +677,20 @@ router.put('/admin/orders/:id/status', async (req, res) => {
             return res.status(404).json({ error: 'Order not found' });
         }
         const previousStatus = orders[0].status;
+
+        // A cancellation keeps the party, the reason and the stage it happened at,
+        // so a cancellation without a reason is refused rather than recorded empty.
+        if (status === 'cancelled' && previousStatus !== 'cancelled') {
+            const checked = require('../lib/order-passport').validateCancellation({
+                reason: cancelReason,
+                requestedBy: req.user ? req.user.email : '',
+                stage: previousStatus
+            });
+            if (!checked.ok) {
+                await connection.rollback();
+                return res.status(400).json({ error: checked.errors[0], errors: checked.errors });
+            }
+        }
 
         await connection.execute('UPDATE orders SET status = ? WHERE id = ?', [status, id]);
 
@@ -690,6 +707,35 @@ router.put('/admin/orders/:id/status', async (req, res) => {
                     [item.quantity || 1, item.product_id]
                 );
             }
+        }
+
+        // The detail underneath the five customer-visible stages: who moved the order,
+        // when, and, when it was cancelled, who asked and why.
+        try {
+            await orderPassport.recordStageEvent(connection, {
+                orderId: orderIdNumber,
+                from: previousStatus,
+                to: status,
+                actorEmail: req.user ? req.user.email : null,
+                actorRole: req.user ? req.user.role : null,
+                note: cancelReason || null
+            });
+            if (status === 'cancelled' && previousStatus !== 'cancelled') {
+                const stage = await orderPassport.stageAtCancel(connection, orderIdNumber, previousStatus);
+                // The party who asked: the customer's own account when the request came
+                // from them, otherwise the admin recording it.
+                const askedBy = String((req.body && req.body.requested_by) || '').trim();
+                const actor = req.user ? req.user.email : 'unknown';
+                await orderPassport.recordCancellation(connection, {
+                    orderId: orderIdNumber,
+                    requestedBy: askedBy || actor,
+                    requestedByRole: askedBy && askedBy.toLowerCase() !== String(actor).toLowerCase() ? 'customer' : 'admin',
+                    reason: cancelReason,
+                    stage: stage
+                });
+            }
+        } catch (passportErr) {
+            console.error('Could not record the passport entry for order ' + id + ':', passportErr.message);
         }
 
         await connection.commit();
@@ -796,12 +842,32 @@ router.put('/admin/order-items/:id/stage', async (req, res) => {
             const blocked = await cutBlockedReason(connection, itemId);
             if (blocked) return res.status(409).json({ error: blocked });
         }
+        const [before] = await connection.execute(
+            'SELECT order_id, production_stage FROM order_items WHERE id = ?',
+            [itemId]
+        );
+        if (before.length === 0) return res.status(404).json({ error: 'Order item not found' });
         const [result] = await connection.execute(
             'UPDATE order_items SET production_stage = ?, stage_updated_at = NOW() WHERE id = ?',
             [stage, itemId]
         );
         if (result.affectedRows === 0) {
             return res.status(404).json({ error: 'Order item not found' });
+        }
+        // Who moved this piece, and from where to where. The stage itself stays the
+        // five the customer already sees; this is the detail underneath.
+        try {
+            await orderPassport.recordStageEvent(connection, {
+                orderId: before[0].order_id,
+                orderItemId: itemId,
+                from: before[0].production_stage || null,
+                to: stage,
+                actorEmail: req.user ? req.user.email : null,
+                actorRole: req.user ? req.user.role : null,
+                note: req.body && req.body.note ? req.body.note : null
+            });
+        } catch (eventErr) {
+            console.error('Could not record the stage change on item ' + itemId + ':', eventErr.message);
         }
         res.json({ success: true, stage: stage });
     } catch (err) {
@@ -2616,6 +2682,22 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
                     'INSERT INTO measurement_snapshots (order_item_id, profile_id, user_email, garment_type, values_json, fit_preference, approved_at) VALUES (?, ?, ?, ?, ?, ?, NOW())',
                     [itemResult.insertId, sheet.id, user_email, sheet.garment_type, JSON.stringify(sheet.values_json), sheet.fit_preference || null]
                 );
+            }
+
+            // The agreement this order stands on: the design, the specification and
+            // sheet versions it was ordered against, the price, and the day. Written
+            // inside the order's own transaction so an order never exists without it.
+            // A passport failure must not take the order down with it.
+            try {
+                await orderPassport.recordAgreement(connection, {
+                    orderId: internalOrderId,
+                    orderItemId: itemResult.insertId,
+                    item: item,
+                    spec: specsByItem[item.id] || null,
+                    sheet: sheetsByItem[item.id] || null
+                });
+            } catch (passportErr) {
+                console.error('Could not record the agreement for item ' + itemResult.insertId + ':', passportErr.message);
             }
             
             itemsHtml += `

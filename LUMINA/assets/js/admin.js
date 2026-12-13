@@ -703,6 +703,7 @@
             (order.workshop_note ? '<div class="adm-hint">' + esc(order.workshop_note) + '</div>' : '') + '</dd>' +
             (order.customer_note ? '<dt>Customer note</dt><dd>' + esc(order.customer_note) + '</dd>' : '') +
             '</dl>';
+        body += '<div id="order-passport"><div class="adm-hint">Loading the passport…</div></div>';
         body += '<div class="adm-section-title">Items</div>';
         if (items.length) {
             body += '<div class="adm-items">' + items.map(function (item) {
@@ -730,6 +731,46 @@
                 { label: 'Cancel order', icon: 'x', kind: 'danger', onClick: function () { confirmCancelOrder(order); } }
             ]
         });
+        loadPassport(order.id);
+    }
+
+    // The agreement behind the order, the moves it has been through, and the
+    // cancellation if there is one. Read from the order's own passport route.
+    function loadPassport(orderId) {
+        var host = document.getElementById('order-passport');
+        if (!host) return;
+        request('/orders/' + orderId + '/passport').then(function (data) {
+            var target = document.getElementById('order-passport');
+            if (!target) return;
+            target.innerHTML = passportHtml(data);
+        }).catch(function (err) {
+            var target = document.getElementById('order-passport');
+            if (target) target.innerHTML = '<div class="adm-section-title">Agreement</div><div class="adm-hint">' + esc(err.message || 'The passport could not be read') + '</div>';
+        });
+    }
+
+    function passportHtml(data) {
+        var rows = (data.agreements || []).map(function (a) {
+            var bits = [];
+            if (a.specification) bits.push('spec v' + a.specification.version);
+            if (a.measurement) bits.push('sheet v' + a.measurement.version);
+            return '<div class="adm-item-row"><div><div class="adm-cell-main">' + esc(a.design_name) + '</div>' +
+                '<div class="adm-cell-sub">' + (bits.length ? esc(bits.join(' · ')) : 'Stock piece, no sheet') + '</div>' +
+                '<div class="adm-cell-sub">Agreed ' + esc(dateTimeLabel(a.agreed_at)) + '</div></div>' +
+                '<div class="adm-num">' + Number(a.quantity || 1) + ' × ' + money(a.unit_price) + '</div></div>';
+        }).join('');
+        var stages = (data.stages || []).map(function (s) {
+            return '<div class="adm-cell-sub">' + esc(dateTimeLabel(s.at)) + ' · ' + esc(s.from_label) + ' → ' + esc(s.to_label) +
+                (s.actor ? ' · ' + esc(s.actor) : '') + (s.note ? ' · ' + esc(s.note) : '') + '</div>';
+        }).join('');
+        var cancel = data.cancellation
+            ? '<div class="adm-cell-sub" style="margin-top:6px">Cancelled at <strong>' + esc(data.cancellation.stage_label) + '</strong> · asked by ' +
+              esc(data.cancellation.requested_by) + '<div class="adm-hint">' + esc(data.cancellation.reason) + '</div></div>'
+            : '';
+        return '<div class="adm-section-title">Agreement</div>' +
+            (rows || '<div class="adm-hint">No agreement recorded on this order.</div>') +
+            '<div class="adm-section-title">Stage history</div>' +
+            (stages || '<div class="adm-hint">No stage changes yet.</div>') + cancel;
     }
 
     function manualLabel(value) {
@@ -848,11 +889,21 @@
         confirmDialog({
             title: 'Cancel this order?',
             body: '<p>Order <strong>' + esc(order.order_id || order.id) + '</strong> for <strong>' + money(order.total_amount) + '</strong> will be marked cancelled, and its pieces go back on sale.</p>' +
-                '<p style="margin-top:8px">This cannot be undone from the console.</p>',
+                '<div class="adm-field"><label class="adm-label" for="cancel-reason">Why is it being cancelled? <span class="adm-hint">required, kept on the record</span></label>' +
+                '<textarea class="adm-input" id="cancel-reason" rows="2" placeholder="Customer changed their mind, fabric unavailable, duplicate order…"></textarea></div>' +
+                '<div class="adm-field"><label class="adm-label" for="cancel-asked-by">Who asked for it? <span class="adm-hint">leave empty if you are the one asking</span></label>' +
+                '<input class="adm-input" id="cancel-asked-by" type="text" placeholder="customer@email.com"></div>' +
+                '<p class="adm-hint" style="margin-top:8px">The stage the order had reached is recorded with it. The order stays in the record as cancelled.</p>',
             confirmLabel: 'Cancel order',
             busyLabel: 'Cancelling…',
             onConfirm: function () {
-                return request('/admin/orders/' + order.id + '/status', { method: 'PUT', body: { status: 'cancelled' } })
+                var reasonEl = document.getElementById('cancel-reason');
+                var askedEl = document.getElementById('cancel-asked-by');
+                var reason = reasonEl ? reasonEl.value.trim() : '';
+                if (reason.length < 3) {
+                    return Promise.reject(new Error('Write why the order is being cancelled.'));
+                }
+                return request('/admin/orders/' + order.id + '/status', { method: 'PUT', body: { status: 'cancelled', reason: reason, requested_by: askedEl ? askedEl.value.trim() : '' } })
                     .then(function () {
                         toast('Order ' + (order.order_id || order.id) + ' cancelled');
                         return refreshData(['orders', 'stats', 'finance']);
