@@ -17,7 +17,12 @@ const SPEC_FIELDS = [
     { key: 'fit_notes', label_en: 'Fit notes', label_ar: 'ملاحظات المقاس', required: false, max: 600, hint_en: 'Ease, length adjustments, anything beyond the measurement sheet.' },
     { key: 'complexity', label_en: 'Production complexity', label_ar: 'درجة التعقيد', required: true, max: 40, hint_en: 'Simple, moderate or complex.' },
     { key: 'care', label_en: 'Care instructions', label_ar: 'تعليمات العناية', required: false, max: 400, hint_en: 'Wash and iron, in the customer words.' },
-    { key: 'customer_notes', label_en: 'Customer instructions', label_ar: 'تعليمات العميل', required: false, max: 600, hint_en: 'What the customer asked for in their own words.' }
+    { key: 'customer_notes', label_en: 'Customer instructions', label_ar: 'تعليمات العميل', required: false, max: 600, hint_en: 'What the customer asked for in their own words.' },
+    // What the price is built from. The designer records them, because guessing how
+    // much fabric a piece takes is how a quote turns into a loss.
+    { key: 'fabric_metres', label_en: 'Fabric needed (metres)', label_ar: 'القماش المطلوب (متر)', required: false, max: 8, hint_en: 'For example 1.6' },
+    { key: 'printing', label_en: 'Printing', label_ar: 'الطباعة', required: false, max: 16, hint_en: 'none, screen or dtf' },
+    { key: 'design_fee', label_en: 'Design fee (EGP)', label_ar: 'أجر التصميم (جنيه)', required: false, max: 10, hint_en: 'What the design work is worth, 0 if included' }
 ];
 
 const COMPLEXITY = ['simple', 'moderate', 'complex'];
@@ -43,6 +48,22 @@ function validateSpec(body) {
         errors.push('Production complexity must be simple, moderate or complex');
     }
     if (values.complexity) values.complexity = values.complexity.toLowerCase();
+
+    if (values.fabric_metres !== undefined) {
+        const metres = Number(values.fabric_metres);
+        if (!Number.isFinite(metres) || metres <= 0 || metres > 50) errors.push('Fabric needed must be a number of metres between 0 and 50.');
+        else values.fabric_metres = String(metres);
+    }
+    if (values.printing !== undefined) {
+        const printing = values.printing.toLowerCase();
+        if (!['none', 'screen', 'dtf'].includes(printing)) errors.push('Printing must be none, screen or dtf.');
+        else values.printing = printing;
+    }
+    if (values.design_fee !== undefined) {
+        const fee = Number(values.design_fee);
+        if (!Number.isFinite(fee) || fee < 0 || fee > 100000) errors.push('Design fee must be a number of pounds.');
+        else values.design_fee = String(Math.round(fee * 100) / 100);
+    }
 
     // The material is chosen from the library rather than typed, so the order can say
     // exactly which fabric was agreed. A free-text fabric stays allowed for anything

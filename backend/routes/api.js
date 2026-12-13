@@ -10,6 +10,7 @@ const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
 const authReturn = require('../../LUMINA/assets/js/auth-return');
 const orderPassport = require('./order-passport');
+const pricingRoutes = require('./pricing');
 const nodemailer = require('nodemailer');
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = (stripeKey && stripeKey.trim() !== '') ? require('stripe')(stripeKey) : null;
@@ -819,6 +820,15 @@ async function approvedSpecFor(connection, productId, userEmail) {
         // The material the customer approved, so the order can record which fabric it
         // was agreed on rather than only that a specification existed.
         let materialId = null;
+        let fieldsOf = function (versions) {
+            if (!versions || versions.length === 0) return {};
+            const raw = versions[0].fields_json;
+            try {
+                return typeof raw === 'string' ? JSON.parse(raw) : (raw || {});
+            } catch (err) {
+                return {};
+            }
+        };
         try {
             const [versions] = await connection.execute(
                 'SELECT fields_json FROM design_spec_versions WHERE spec_id = ? AND version = ? LIMIT 1',
@@ -831,7 +841,7 @@ async function approvedSpecFor(connection, productId, userEmail) {
         } catch (materialErr) {
             console.error('Could not read the material on the specification:', materialErr.message);
         }
-        return { spec_id: spec.id, version: spec.current_version, material_id: materialId };
+        return { spec_id: spec.id, version: spec.current_version, material_id: materialId, fields: fieldsOf(versions) };
     } catch (err) {
         // Before the design-specs schema exists there is nothing to approve.
         console.error('Could not read the production specification, continuing without it:', err.message);
@@ -2678,6 +2688,32 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
             // Which specification version this piece was ordered against. Written
             // after the row exists, and only when the columns are there, so an order
             // never fails on a deployment that has not run the schema guard yet.
+            // The estimate this piece was ordered on, computed from the specification
+            // the customer approved and stored on the order so the actual cost can be
+            // compared with it later. A missing input stores "price on request" with
+            // the reason rather than a number nobody can defend.
+            if (item.product_type === 'made_to_measure') {
+                try {
+                    const spec = specsByItem[item.id] || {};
+                    const fields = spec.fields || {};
+                    const estimate = await pricingRoutes.estimateForItem(connection, {
+                        materialId: spec.material_id || null,
+                        metres: fields.fabric_metres,
+                        printing: fields.printing || 'none',
+                        quantity: item.quantity,
+                        designFee: fields.design_fee,
+                        delivery: item.quantity === 1 ? SHIPPING_FLAT : SHIPPING_FLAT * item.quantity
+                    });
+                    await pricingRoutes.recordEstimate(connection, {
+                        orderId: internalOrderId,
+                        orderItemId: itemResult.insertId,
+                        estimate: estimate
+                    });
+                } catch (pricingErr) {
+                    console.error('Could not record the estimate for item ' + itemResult.insertId + ':', pricingErr.message);
+                }
+            }
+
             if (specsByItem[item.id]) {
                 try {
                     await connection.execute(
