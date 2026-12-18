@@ -152,6 +152,17 @@
                             </div>
                         </div>
 
+                        <div class="space-y-3 md:space-y-4">
+                            <p class="luxury-subtitle">Image quality</p>
+                            <div class="flex flex-wrap gap-2" role="group" aria-label="Image quality">
+                                <button type="button" id="quality-standard" onclick="setStudioQuality('standard')" aria-pressed="true"
+                                    class="quality-chip px-3 md:px-4 py-2 rounded-full text-[8px] md:text-[9px] font-black uppercase tracking-widest border border-primary-cyan bg-primary-cyan/10 text-primary-cyan transition-all">Standard</button>
+                                <button type="button" id="quality-high" onclick="setStudioQuality('high')" aria-pressed="false"
+                                    class="quality-chip px-3 md:px-4 py-2 rounded-full text-[8px] md:text-[9px] font-black uppercase tracking-widest border border-white/5 text-gray-400 hover:border-white/20 transition-all">High detail</button>
+                            </div>
+                            <p id="quality-note" class="text-[11px] text-gray-500">The default model. About two seconds an image, and the allowance covers about 57 a day.</p>
+                        </div>
+
                         <p class="text-xs text-gray-500">Your prompt is sent as written. The studio queues four images one at a time; each can take about 45 seconds to start.</p>
 
                         <button onclick="simulateGenerate()" id="generate-btn" 
@@ -439,6 +450,28 @@
             loader.innerHTML = `<div class="text-center"><p class="text-xs font-bold text-red-300">${escapeHtml(message || 'Image generation failed. Please try again later.')}</p><button type="button" class="mt-3 underline text-xs text-white" onclick="retryGeneration(${index})">Retry</button></div>`;
         }
 
+        let studioQuality = 'standard';
+        const QUALITY_NOTES = {
+            standard: 'The default model. About two seconds an image, and the allowance covers about 57 a day.',
+            high: 'A more detailed model that builds garment parts properly. It uses about eight times the allowance, about 7 images a day, and falls back to Standard when that is gone.'
+        };
+
+        function setStudioQuality(value) {
+            studioQuality = value === 'high' ? 'high' : 'standard';
+            const standard = document.getElementById('quality-standard');
+            const high = document.getElementById('quality-high');
+            const note = document.getElementById('quality-note');
+            if (standard) {
+                standard.setAttribute('aria-pressed', studioQuality === 'standard' ? 'true' : 'false');
+                standard.className = 'quality-chip px-3 md:px-4 py-2 rounded-full text-[8px] md:text-[9px] font-black uppercase tracking-widest border transition-all ' + (studioQuality === 'standard' ? 'border-primary-cyan bg-primary-cyan/10 text-primary-cyan' : 'border-white/5 text-gray-400 hover:border-white/20');
+            }
+            if (high) {
+                high.setAttribute('aria-pressed', studioQuality === 'high' ? 'true' : 'false');
+                high.className = 'quality-chip px-3 md:px-4 py-2 rounded-full text-[8px] md:text-[9px] font-black uppercase tracking-widest border transition-all ' + (studioQuality === 'high' ? 'border-primary-cyan bg-primary-cyan/10 text-primary-cyan' : 'border-white/5 text-gray-400 hover:border-white/20');
+            }
+            if (note) note.textContent = QUALITY_NOTES[studioQuality];
+        }
+
         function simulateGenerate() {
             const input = document.getElementById('prompt-input');
             const prompt = input ? input.value.trim() : '';
@@ -524,11 +557,14 @@
                                     image.classList.remove('hidden');
                                 }
                                 if (loader) loader.style.display = 'none';
-                                const sourceLabel = result.source || 'Pollinations';
+                                const sourceLabel = result.fallback
+                                    ? 'Standard model (high detail unavailable)'
+                                    : (result.source || 'Pollinations');
                                 const sourceEl = document.getElementById('gen-source-' + i);
                                 if (sourceEl) sourceEl.textContent = sourceLabel;
                                 const design = { title: prompt.toUpperCase(), prompt, url: result.objectUrl, source: sourceLabel };
                                 if (result.source && result.source.includes('fallback')) showToast(result.source, 'info');
+                                if (result.fallback) showToast(result.fallback.note || 'High detail was unavailable, so this image is the standard model.', 'info');
                                 generatedDesigns[i] = design;
                                 if (!lastGeneration) lastGeneration = design;
                                 completed = true;
@@ -589,7 +625,7 @@
                 method: 'POST',
                 credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ prompt: prompt, width: 768, height: 1024, request_key: key }),
+                body: JSON.stringify({ prompt: prompt, width: 768, height: 1024, request_key: key, quality: studioQuality }),
                 signal
             });
             const data = await response.json().catch(() => ({}));
@@ -600,7 +636,7 @@
             if (generation.status !== 'ready' || !generation.image_url) {
                 return { ok: false, status: 502, code: 'provider_failed', error: generation.error || 'The image could not be generated.', data };
             }
-            return { ok: true, status: response.status, data: { image_url: generation.image_url, provider: generation.provider } };
+            return { ok: true, status: response.status, data: { image_url: generation.image_url, provider: generation.provider, fallback: generation.fallback || null, model: generation.model || null } };
         }
 
 

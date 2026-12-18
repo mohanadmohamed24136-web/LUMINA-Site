@@ -121,10 +121,11 @@
                         throw error;
                     }
                     const data = result.data || {};
+                    const fallback = data.fallback || null;
                     // The studio's own route stores the image and answers with its URL,
                     // so the page shows that instead of decoding bytes here.
                     if (!data.image && data.image_url) {
-                        return { url: data.image_url, objectUrl: data.image_url, blobSize: 0, contentType: 'image/jpeg', source: data.provider || 'LUMINA studio' };
+                        return { url: data.image_url, objectUrl: data.image_url, blobSize: 0, contentType: 'image/jpeg', source: data.provider || 'LUMINA studio', fallback: fallback, model: data.model || null };
                     }
                     const base64 = data.image;
                     if (!base64) throw new Error('The image server returned no image.');
@@ -134,7 +135,10 @@
                     const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
                     const blob = new Blob([bytes], { type: mime });
                     if (blob.size < NOTICE_IMAGE_MIN_BYTES) throw new Error('The server returned an incomplete image.');
-                    return decodeBlob(blob, mime, setObjectUrl);
+                    const decoded = await decodeBlob(blob, mime, setObjectUrl);
+                    decoded.fallback = fallback;
+                    decoded.model = data.model || null;
+                    return decoded;
                 });
                 response.source = 'Cloudflare Workers AI';
                 return response;

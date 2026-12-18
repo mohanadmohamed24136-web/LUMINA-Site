@@ -11,6 +11,9 @@ const pool = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const cloudinary = require('cloudinary').v2;
 const rules = require('../lib/image-provider');
+const quality = require('../lib/image-quality');
+
+const FALLBACK_PREFIX = 'High detail was unavailable';
 
 let schemaPromise = null;
 let lastReport = { state: 'pending', applied: [], present: [], failed: [] };
@@ -114,6 +117,9 @@ function recordView(row) {
         cost_egp: Number(row.cost_egp) || 0,
         cost_note: row.cost_note,
         saved: Number(row.saved) === 1,
+        fallback: String(row.cost_note || '').indexOf(FALLBACK_PREFIX) === 0
+            ? { from: quality.MODELS.high, to: quality.MODELS.standard, note: row.cost_note }
+            : null,
         created_at: row.created_at,
         finished_at: row.finished_at
     };
@@ -216,34 +222,66 @@ router.post('/ai/generations', requireAuth, async (req, res) => {
         const cost = rules.costPerImage(process.env);
         const seed = Math.floor(Date.now() / 1000);
         const provider = rules.provider(process.env);
+        const requestedQuality = quality.normaliseQuality(req.body && req.body.quality, process.env);
+        const requestedModel = quality.modelFor(requestedQuality);
         const [created] = await connection.execute(
             `INSERT INTO ai_generations (user_email, request_key, prompt, provider, model, width, height, status, cost_egp, cost_note)
              VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
-            [req.user.email, input.requestKey, input.prompt, chosen, provider.model || null,
+            [req.user.email, input.requestKey, input.prompt, chosen, requestedModel,
                 input.width, input.height, cost,
                 cost > 0 ? 'Billed per image by the provider' : 'The provider charges nothing per image']
         );
         const generationId = created.insertId;
 
-        try {
-            const request = provider.buildRequest({ prompt: input.prompt, width: input.width, height: input.height, seed: seed }, process.env);
+        // One attempt, whatever the model: same shape of answer, same parsing.
+        async function runOnce(request) {
             const response = await fetch(request.url, { method: request.method || 'GET', headers: request.headers || {}, body: request.body || undefined });
-            if (!response.ok) {
-                const body = await response.text().catch(function () { return ''; });
-                throw new Error('The provider answered ' + response.status + (body ? ': ' + body.slice(0, 200) : ''));
-            }
             const type = response.headers.get('content-type') || 'image/jpeg';
-            let buffer;
+            let payload = null;
+            let buffer = null;
             if (/json/.test(type)) {
-                const payload = await response.json().catch(function () { return null; });
-                const parsed = provider.parse(payload);
-                buffer = Buffer.from(parsed.base64, 'base64');
+                payload = await response.json().catch(function () { return null; });
+                if (response.ok && payload) {
+                    const parsed = provider.parse(payload);
+                    buffer = Buffer.from(parsed.base64, 'base64');
+                }
             } else if (/^image\//.test(type)) {
                 buffer = Buffer.from(await response.arrayBuffer());
             } else {
-                throw new Error('The provider did not return an image');
+                const body = await response.text().catch(function () { return ''; });
+                payload = body ? { raw: body.slice(0, 200) } : null;
             }
-            if (!buffer || buffer.length < 1000) throw new Error('The provider returned an empty image');
+            return { ok: response.ok && !!buffer && buffer.length >= 1000, status: response.status, payload: payload, buffer: buffer };
+        }
+
+        try {
+            let outcome = null;
+            let usedModel = requestedModel;
+            let fallbackNote = null;
+            if (chosen === 'cloudflare') {
+                const first = quality.buildRequest(requestedQuality, { prompt: input.prompt, width: input.width, height: input.height }, process.env);
+                outcome = await runOnce(first);
+                const plan = quality.planFallback(requestedQuality, outcome);
+                if (plan.fellBack) {
+                    // The better model ran out or broke. The customer gets the standard
+                    // image, and the answer says so instead of pretending.
+                    const second = quality.buildRequest('standard', { prompt: input.prompt, width: input.width, height: input.height }, process.env);
+                    const secondOutcome = await runOnce(second);
+                    if (!secondOutcome.ok) throw new Error('The image provider answered ' + secondOutcome.status + ' on the fallback model');
+                    outcome = secondOutcome;
+                    usedModel = second.model;
+                    fallbackNote = plan.note;
+                } else {
+                    usedModel = first.model;
+                }
+                if (!outcome.ok) throw new Error('The image provider answered ' + outcome.status);
+            } else {
+                const request = provider.buildRequest({ prompt: input.prompt, width: input.width, height: input.height, seed: seed }, process.env);
+                outcome = await runOnce(request);
+                if (!outcome.ok) throw new Error('The image provider answered ' + outcome.status);
+                usedModel = provider.model || null;
+            }
+            const buffer = outcome.buffer;
             const uploaded = await new Promise((resolve, reject) => {
                 const stream = cloudinary.uploader.upload_stream({ folder: 'lumina_ai', resource_type: 'image' }, (err, result) => {
                     if (err) return reject(err);
@@ -252,8 +290,10 @@ router.post('/ai/generations', requireAuth, async (req, res) => {
                 stream.end(buffer);
             });
             await connection.execute(
-                'UPDATE ai_generations SET status = ?, image_url = ?, finished_at = NOW() WHERE id = ?',
-                ['ready', uploaded.secure_url, generationId]
+                'UPDATE ai_generations SET status = ?, image_url = ?, model = ?, cost_note = ?, finished_at = NOW() WHERE id = ?',
+                ['ready', uploaded.secure_url, usedModel,
+                    fallbackNote || (cost > 0 ? 'Billed per image by the provider' : 'The provider charges nothing per image'),
+                    generationId]
             );
         } catch (err) {
             console.error('AI generation failed:', err.message);
