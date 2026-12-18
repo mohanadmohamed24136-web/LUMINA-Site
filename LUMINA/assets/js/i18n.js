@@ -1348,7 +1348,9 @@
 "No transaction records found.": "لا توجد سجلات معاملات.",
 "Send": "إرسال",
 "measurements": "المقاسات",
-"Messages": "الرسائل"
+"Messages": "الرسائل",
+"Nothing with a deadline yet. A deadline appears once an order has a lead time on its listing.": "لا شيء له موعد نهائي بعد. يظهر الموعد النهائي عندما يكون لطلب ما مدة تنفيذ في إعلانه.",
+"Nothing to share yet. A piece shows up here once its order is delivered.": "لا شيء للمشاركة بعد. تظهر القطعة هنا بعد تسليم طلبها."
 };
 
     var COOKIE = 'lang';

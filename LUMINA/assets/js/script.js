@@ -2009,7 +2009,7 @@ async function initFinance() {
                 </div>
             `;
         } else {
-            tierDisplay.textContent = 'Free Tier';
+            tierDisplay.textContent = window.LuminaI18n ? window.LuminaI18n.text('Free Tier', 'الخطة المجانية') : 'Free Tier';
             tierDisplay.classList.remove('text-primary-gold');
             upgradeBtn.classList.remove('hidden');
         }
@@ -3187,8 +3187,9 @@ async function refreshChatUnread() {
             try { localStorage.setItem('lumina_chat_last_alert', String(latest.id)); } catch (err) { /* private mode */ }
             if (!chatState.open) {
                 const who = latest.sender_name || 'Someone';
-                showToast('New message from ' + who, 'info');
-                showBrowserNotification('New message from ' + who, latest.body);
+                var newMsgLabel = (window.LuminaI18n ? window.LuminaI18n.text('New message from ', 'رسالة جديدة من ') : 'New message from ');
+                showToast(newMsgLabel + who, 'info');
+                showBrowserNotification(newMsgLabel + who, latest.body);
             }
         }
     } catch (err) { /* a quiet badge is not worth an error */ }
