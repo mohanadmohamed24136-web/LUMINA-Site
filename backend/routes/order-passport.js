@@ -9,6 +9,7 @@ const router = express.Router();
 const pool = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const rules = require('../lib/order-passport');
+const { codeOf } = require('../lib/http-errors');
 
 let schemaPromise = null;
 let lastReport = { state: 'pending', applied: [], present: [], failed: [] };
@@ -82,7 +83,8 @@ async function ensureSchema(connection) {
             await connection.execute(ddl);
             report.present.push(name);
         } catch (err) {
-            report.failed.push({ target: name, error: err.message });
+            report.failed.push({ target: name, error: codeOf(err) });
+
             console.error('order-passport: could not create ' + name + ': ' + err.message);
         }
     }
@@ -98,12 +100,14 @@ async function ensureSchema(connection) {
                     await connection.execute('ALTER TABLE `order_agreements` ADD COLUMN `' + name + '` ' + definition);
                     report.applied.push('order_agreements.' + name);
                 } catch (err) {
-                    report.failed.push({ target: 'order_agreements.' + name, error: err.message });
+                    report.failed.push({ target: 'order_agreements.' + name, error: codeOf(err) });
+
                     console.error('order-passport: could not add ' + name + ': ' + err.message);
                 }
             }
         } catch (err) {
-            report.failed.push({ target: 'order_agreements', error: err.message });
+            report.failed.push({ target: 'order_agreements', error: codeOf(err) });
+
         }
     }
     report.state = report.failed.length === 0 ? 'done' : 'partial';
@@ -122,7 +126,7 @@ function ensureSchemaOnce() {
             }
         })().catch((err) => {
             schemaPromise = null;
-            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }] };
+            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: codeOf(err) }] };
             throw err;
         });
     }
@@ -142,7 +146,7 @@ router.get('/order-passport/ready', async (req, res) => {
         try {
             report = await ensureSchemaOnce();
         } catch (err) {
-            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }] };
+            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: codeOf(err) }] };
         }
     }
     res.status(report.state === 'done' ? 200 : 503).json({

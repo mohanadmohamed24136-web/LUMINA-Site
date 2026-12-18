@@ -9,6 +9,16 @@ const router = express.Router();
 const pool = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const reading = require('../lib/tech-pack');
+const rateLimit = require('../lib/rate-limit');
+
+// Reading a document calls a model on a metered account, so it is limited per
+// account and per address. The count is in the database: a restart does not hand
+// the allowance back.
+const readLimit = rateLimit.limiter({
+    name: 'tech-pack-read', limit: 20, windowSeconds: 3600,
+    keys: (req) => ['user:' + (req.user && req.user.id ? req.user.id : 'anon'), 'ip:' + rateLimit.clientIp(req)],
+    message: 'Too many documents read in the last hour. Try again later.'
+});
 
 let schemaPromise = null;
 
@@ -52,7 +62,7 @@ router.get('/tech-pack/status', (req, res) => {
     });
 });
 
-router.post('/tech-pack/read', requireAuth, async (req, res) => {
+router.post('/tech-pack/read', requireAuth, readLimit, async (req, res) => {
     // Off means off: no credentials read, no table touched, no model called.
     if (!reading.readingEnabled(process.env)) {
         return res.status(503).json({ error: 'Reading design documents is not switched on.', code: 'reading_disabled' });

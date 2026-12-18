@@ -24,6 +24,72 @@ const { requireAuth, requireAdmin, requireDesigner, setSessionCookie, clearSessi
 // made-to-measure piece needs a sheet before it can be ordered.
 const { ensureSchemaOnce, measurementReady, noteSchemaFailure } = require('./measurements');
 const crypto = require('crypto');
+const { fail, failUpload } = require('../lib/http-errors');
+// Limits that survive a restart, counted in the database. Sign-in and password
+// reset are the two doors worth hammering, so they are keyed on the address AND on
+// the account the attempt is against: rotating an address does not buy a second
+// allowance on the same account.
+const rateLimit = require('../lib/rate-limit');
+const media = require('../lib/media-cleanup');
+const retention = require('../lib/retention');
+
+const ipKey = (req) => 'ip:' + rateLimit.clientIp(req);
+const userKey = (req) => (req.user && req.user.id ? 'user:' + req.user.id : 'ip:' + rateLimit.clientIp(req));
+const bodyEmail = (field) => (req) => rateLimit.emailKey(req.body && req.body[field]);
+
+// Five sign-ups an hour from one address, three for one email address: a person
+// fixing a typo in their email is not locked out, a script making accounts is.
+const signupLimit = rateLimit.limiter({
+    name: 'signup', limit: 10, windowSeconds: 3600,
+    keys: (req) => [ipKey(req)],
+    message: 'Too many accounts have been created from this connection. Try again later.'
+});
+const signupEmailLimit = rateLimit.limiter({
+    name: 'signup-email', limit: 3, windowSeconds: 3600,
+    keys: bodyEmail('email'),
+    message: 'That address has been used for several sign-up attempts. Try again later, or sign in.'
+});
+
+// Sign-in: ten tries per account per fifteen minutes, and a wider per-address
+// ceiling so a shared connection (a studio, a carrier's network) is not shut out
+// by one person's mistakes.
+const loginLimit = rateLimit.limiter({
+    name: 'login-ip', limit: 30, windowSeconds: 600,
+    keys: (req) => [ipKey(req)],
+    message: 'Too many sign-in attempts from this connection. Try again in a few minutes.'
+});
+const loginAccountLimit = rateLimit.limiter({
+    name: 'login-account', limit: 10, windowSeconds: 900,
+    keys: bodyEmail('email'),
+    message: 'Too many sign-in attempts for this account. Try again in a few minutes, or reset the password.'
+});
+
+// Password reset: the request that sends a mail, and the token that sets one.
+const forgotLimit = rateLimit.limiter({
+    name: 'forgot-ip', limit: 10, windowSeconds: 3600,
+    keys: (req) => [ipKey(req)],
+    message: 'Too many reset requests from this connection. Try again later.'
+});
+const forgotAccountLimit = rateLimit.limiter({
+    name: 'forgot-account', limit: 3, windowSeconds: 3600,
+    keys: bodyEmail('email'),
+    message: 'A reset link has already been sent for this account. Check the inbox, then try again in an hour.'
+});
+const resetLimit = rateLimit.limiter({
+    name: 'reset-ip', limit: 15, windowSeconds: 3600,
+    keys: (req) => [ipKey(req)],
+    message: 'Too many password resets from this connection. Try again later.'
+});
+const resendLimit = rateLimit.limiter({
+    name: 'resend-ip', limit: 10, windowSeconds: 3600,
+    keys: (req) => [ipKey(req)],
+    message: 'Too many verification emails requested from this connection. Try again later.'
+});
+const resendAccountLimit = rateLimit.limiter({
+    name: 'resend-account', limit: 3, windowSeconds: 3600,
+    keys: bodyEmail('email'),
+    message: 'A verification email has already been sent for this account. Check the inbox, then try again in an hour.'
+});
 
 // The owner of a user-scoped path is the session user. An administrator may act
 // on another address. The :email in each path is kept only so the existing
@@ -50,6 +116,38 @@ function stripPrivateProductFields(products) {
         delete product.phone;
     }
     return products;
+}
+
+// A closed account's studio history: the rows go, and their images go with them,
+// except any image a published listing still shows. Deleting an image out from
+// under a live product would leave a hole on the storefront, so an unreadable
+// listing table means nothing is destroyed this time.
+async function removeStudioHistory(connection, email) {
+    const outcome = { rows: 0, images: 0 };
+    if (!email) return outcome;
+    try {
+        const [generations] = await connection.execute(
+            'SELECT image_url FROM ai_generations WHERE user_email = ? LIMIT 500', [email]
+        );
+        const inUse = new Set();
+        try {
+            const [listings] = await connection.execute('SELECT img, images FROM products WHERE designerEmail = ?', [email]);
+            for (const row of listings) for (const url of media.productImageUrls(row)) inUse.add(url);
+        } catch (err) {
+            console.error('Studio cleanup could not read the listings, so no image was removed:', err && err.message);
+            return outcome;
+        }
+        const [removed] = await connection.execute('DELETE FROM ai_generations WHERE user_email = ?', [email]);
+        outcome.rows = Number(removed.affectedRows) || 0;
+        for (const row of generations) {
+            if (row.image_url && !inUse.has(row.image_url) && await media.destroyUrl(row.image_url)) {
+                outcome.images += 1;
+            }
+        }
+    } catch (err) {
+        console.error('Studio cleanup skipped:', err && err.message);
+    }
+    return outcome;
 }
 
 // The order fees live here and nowhere else. processOrder charges from these and
@@ -571,7 +669,7 @@ router.get('/admin/stats', async (req, res) => {
         res.json({ revenue, simulatedRevenue, manualRevenue, manualOrders, orders, simulatedOrders, designers, pending, charts: { monthlyRevenue: monthlyRev, userDistribution: userDist, orderDistribution: orderDist } });
     } catch (err) {
         console.error('Admin Stats Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -592,7 +690,7 @@ router.get('/admin/notifications', async (req, res) => {
         const [notifications] = await connection.execute('SELECT * FROM notifications ORDER BY id DESC LIMIT 50');
         res.json(notifications);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -605,7 +703,7 @@ router.get('/admin/logs', async (req, res) => {
         const [logs] = await connection.execute('SELECT * FROM notifications ORDER BY created_at DESC LIMIT 100');
         res.json(logs);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -618,7 +716,7 @@ router.post('/admin/notifications/read', async (req, res) => {
         await connection.execute("UPDATE notifications SET status = 'read' WHERE status = 'unread'");
         res.json({ success: true });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -631,7 +729,7 @@ router.get('/admin/products', async (req, res) => {
         const [products] = await connection.execute('SELECT * FROM products ORDER BY id DESC');
         res.json(products);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -646,7 +744,7 @@ router.put('/admin/products/:id/status', async (req, res) => {
         await connection.execute('UPDATE products SET status = ? WHERE id = ?', [status, id]);
         res.json({ success: true });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -668,7 +766,7 @@ router.get('/admin/orders', async (req, res) => {
         }
         res.json(orders);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -760,7 +858,7 @@ router.put('/admin/orders/:id/status', async (req, res) => {
         res.json({ success: true });
     } catch (err) {
         if (connection) await connection.rollback();
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -909,7 +1007,7 @@ router.put('/admin/order-items/:id/stage', async (req, res) => {
         res.json({ success: true, stage: stage });
     } catch (err) {
         console.error('Admin stage override error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -960,7 +1058,7 @@ router.put('/admin/orders/:id/manual-payment', async (req, res) => {
         res.json({ success: true, method: method, status: nextStatus });
     } catch (err) {
         console.error('Manual payment error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -992,7 +1090,7 @@ router.put('/admin/products/:id/type', async (req, res) => {
         res.json({ success: true, product_type: productType, lead_time_days: leadTimeDays, fit_options: fitOptions });
     } catch (err) {
         console.error('Admin product type error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1017,7 +1115,7 @@ router.put('/admin/orders/:id/workshop', async (req, res) => {
         res.json({ success: true, name: name || null, note: note || null });
     } catch (err) {
         console.error('Workshop error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1030,7 +1128,7 @@ router.get('/admin/designers', async (req, res) => {
         const [designers] = await connection.execute('SELECT id, username, email, phone, bio, photo, address, productsUploadedToday, subscription_tier FROM users WHERE role = "designer" ORDER BY id DESC');
         res.json(designers);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1043,7 +1141,7 @@ router.get('/admin/users', async (req, res) => {
         const [users] = await connection.execute('SELECT id, username, email, role, subscription_tier, isVerified FROM users WHERE role != "admin" ORDER BY id DESC');
         res.json(users);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1086,7 +1184,7 @@ router.put('/admin/users/:id/verify', async (req, res) => {
         res.json({ success: true, id: user.id, email: user.email, isVerified: true });
     } catch (err) {
         console.error('Verify User Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1098,13 +1196,25 @@ router.delete('/admin/users/:id', async (req, res) => {
         const { id } = req.params;
         connection = await pool.getConnection();
         if (id == 1) return res.status(403).json({ error: 'Root administrator cannot be deleted' });
-        const [targets] = await connection.execute('SELECT role FROM users WHERE id = ?', [id]);
+        const [targets] = await connection.execute('SELECT role, email, photo FROM users WHERE id = ?', [id]);
         if (targets.length === 0) return res.status(404).json({ error: 'User not found' });
         if (targets[0].role === 'admin') return res.status(403).json({ error: 'Administrator accounts cannot be deleted here' });
         await connection.execute('DELETE FROM users WHERE id = ?', [id]);
-        res.json({ success: true });
+
+        // The files the account pointed at go with it. The row is already gone, so a
+        // storage failure can never put the account back or keep it half deleted.
+        const target = targets[0];
+        const filesRemoved = await media.destroyAll(target.photo ? [target.photo] : []);
+        const studio = await removeStudioHistory(connection, target.email);
+        res.json({
+            success: true,
+            files_removed: filesRemoved,
+            studio_generations_removed: studio.rows,
+            studio_images_removed: studio.images,
+            measurement_sheets: 'deleted within ' + retention.RULES.orphanMeasurementDays + ' days by the retention run'
+        });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1117,7 +1227,7 @@ router.get('/admin/feedbacks', async (req, res) => {
         const [feedbacks] = await connection.execute(`SELECT f.*, u.username as user_name, p.name as product_name FROM feedbacks f LEFT JOIN users u ON f.user_email = u.email LEFT JOIN products p ON f.product_id = p.id ORDER BY f.id DESC`);
         res.json(feedbacks);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1131,7 +1241,7 @@ router.delete('/admin/feedbacks/:id', async (req, res) => {
         await connection.execute('DELETE FROM feedbacks WHERE id = ?', [id]);
         res.json({ success: true });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1153,7 +1263,7 @@ router.get('/admin/finance', async (req, res) => {
             FROM transactions`);
         res.json({ transactions, stats });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1176,7 +1286,7 @@ router.get('/finance/me', requireAuth, async (req, res) => {
         res.json({ transactions, stats });
     } catch (err) {
         console.error('Personal Finance Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1233,7 +1343,7 @@ function verificationMail(username, email, verificationLink) {
         };
 }
 
-router.post('/auth/signup', async (req, res) => {
+router.post('/auth/signup', signupLimit, signupEmailLimit, async (req, res) => {
     console.log('--- Signup Attempt ---');
     let connection;
     try {
@@ -1320,7 +1430,7 @@ router.post('/auth/signup', async (req, res) => {
         });
     } catch (err) {
         console.error('Signup Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1357,7 +1467,7 @@ function resetMail(username, resetLink) {
     };
 }
 
-router.post('/auth/forgot-password', async (req, res) => {
+router.post('/auth/forgot-password', forgotLimit, forgotAccountLimit, async (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase();
     if (!email) return res.status(400).json({ error: 'Email is required' });
 
@@ -1391,13 +1501,13 @@ router.post('/auth/forgot-password', async (req, res) => {
         res.json(answer);
     } catch (err) {
         console.error('Forgot Password Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
 });
 
-router.post('/auth/reset-password', async (req, res) => {
+router.post('/auth/reset-password', resetLimit, async (req, res) => {
     const token = String(req.body.token || '').trim();
     const password = String(req.body.password || '');
     if (!token) return res.status(400).json({ error: 'Reset token is required' });
@@ -1425,7 +1535,7 @@ router.post('/auth/reset-password', async (req, res) => {
         res.json({ success: true, message: 'Password updated. You can sign in now.' });
     } catch (err) {
         console.error('Reset Password Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1462,7 +1572,7 @@ router.get('/auth/verify', async (req, res) => {
 
 // A signup whose verification mail never arrived had no way forward: the account
 // existed, could not log in, and could not be verified again.
-router.post('/auth/resend-verification', async (req, res) => {
+router.post('/auth/resend-verification', resendLimit, resendAccountLimit, async (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase();
     if (!email) return res.status(400).json({ error: 'Email is required' });
 
@@ -1490,13 +1600,13 @@ router.post('/auth/resend-verification', async (req, res) => {
         res.json({ message: 'If that address is waiting for verification, a new link is on its way.' });
     } catch (err) {
         console.error('Resend Verification Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
 });
 
-router.post('/auth/login', async (req, res) => {
+router.post('/auth/login', loginLimit, loginAccountLimit, async (req, res) => {
     console.log('--- Login Attempt ---');
     let connection;
     try {
@@ -1543,7 +1653,7 @@ router.post('/auth/login', async (req, res) => {
         res.json(user);
     } catch (err) {
         console.error('Login Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1591,7 +1701,7 @@ router.get('/auth/profile', requireAuth, async (req, res) => {
         res.json(user);
     } catch (err) {
         console.error('Get Profile Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1681,7 +1791,7 @@ router.patch('/auth/profile', requireAuth, upload.single('photo'), async (req, r
         res.json(user);
     } catch (err) {
         console.error('Profile Update Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1748,7 +1858,7 @@ router.post('/stripe/create-checkout-session', requireAuth, async (req, res) => 
         res.json({ id: session.id, url: session.url });
     } catch (err) {
         console.error('Stripe Session Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     }
 });
 
@@ -1766,7 +1876,7 @@ router.post('/stripe/webhook', async (req, res) => {
         event = stripe.webhooks.constructEvent(req.rawBody, sig, process.env.STRIPE_WEBHOOK_SECRET);
     } catch (err) {
         console.error('Webhook Signature Error:', err.message);
-        return res.status(400).send(`Webhook Error: ${err.message}`);
+        return res.status(400).send('Webhook signature verification failed');
     }
 
     if (event.type === 'checkout.session.completed') {
@@ -1849,9 +1959,9 @@ router.post('/auth/update-tier', requireAdmin, async (req, res) => {
 router.post('/auth/profile/update', requireAuth, (req, res, next) => {
     upload.single('photo')(req, res, (err) => {
         if (err instanceof multer.MulterError) {
-            return res.status(400).json({ error: 'Multer error: ' + err.message });
+            return failUpload(res, req, err);
         } else if (err) {
-            return res.status(500).json({ error: 'Unknown error: ' + err.message });
+            return fail(res, req, err);
         }
         next();
     });
@@ -1912,7 +2022,7 @@ router.post('/auth/profile/update', requireAuth, (req, res, next) => {
         res.json({ success: true, user: updatedUser[0] });
     } catch (err) {
         console.error('Profile Update Error:', err);
-        res.status(500).json({ error: 'Database error: ' + err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -1937,7 +2047,7 @@ router.get('/products', async (req, res) => {
         res.json(products);
     } catch (err) {
         console.error('Get Products Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -2102,13 +2212,22 @@ router.post('/products', requireDesigner, uploadMiddleware, async (req, res) => 
 });
 
 // Server-side Workers AI image generation. Credentials are environment-only.
-// Per-instance IP cap is conservative; deployments with multiple instances
-// should use a shared limiter before increasing this allowance.
 const AI_IMAGE_ACCOUNT_ID = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
 const AI_IMAGE_API_TOKEN = (process.env.CLOUDFLARE_API_TOKEN || '').trim();
-const aiImageRequests = new Map();
-const AI_IMAGE_WINDOW_MS = 60 * 60 * 1000;
-const AI_IMAGE_MAX_PER_WINDOW = 5;
+
+// Five images an hour per account, fifteen per address. The count used to live in a
+// Map in this process: a cold start emptied it, every instance kept its own, and a
+// caller only had to wait for a new instance. It is counted in the database now.
+const aiImageUserLimit = rateLimit.limiter({
+    name: 'ai-image-user', limit: 5, windowSeconds: 3600,
+    keys: userKey,
+    message: 'Image limit reached. Try again in about an hour.'
+});
+const aiImageIpLimit = rateLimit.limiter({
+    name: 'ai-image-ip', limit: 15, windowSeconds: 3600,
+    keys: (req) => [ipKey(req)],
+    message: 'Image limit reached from this connection. Try again in about an hour.'
+});
 
 // Exposes only a boolean, never credential values; lets the studio diagnose
 // deployment environment configuration without weakening its generation auth.
@@ -2116,19 +2235,7 @@ router.get('/ai-image/status', (req, res) => {
     res.json({ configured: Boolean(AI_IMAGE_ACCOUNT_ID && AI_IMAGE_API_TOKEN) });
 });
 
-function allowAiImageRequest(key) {
-    const now = Date.now();
-    const entries = (aiImageRequests.get(key) || []).filter(ts => now - ts < AI_IMAGE_WINDOW_MS);
-    if (entries.length >= AI_IMAGE_MAX_PER_WINDOW) {
-        aiImageRequests.set(key, entries);
-        return false;
-    }
-    entries.push(now);
-    aiImageRequests.set(key, entries);
-    return true;
-}
-
-router.post('/ai-image', requireAuth, (req, res, next) => {
+router.post('/ai-image', requireAuth, aiImageUserLimit, aiImageIpLimit, (req, res, next) => {
     const rawPrompt = typeof req.body.prompt === 'string' ? req.body.prompt.trim() : '';
     const prompt = rawPrompt.replace(/(?:^|\s)--(?:ar|aspect|v|version|style|quality|q|stylize|s|chaos|seed|no|iw|image-weight|tile|niji|stop|weird|exp|p|repeat|r)(?:\s+[^\s]+)?/gi, ' ').replace(/\s+/g, ' ').trim();
     if (!prompt) return res.status(400).json({ error: 'A prompt is required.', code: 'empty_prompt' });
@@ -2139,12 +2246,6 @@ router.post('/ai-image', requireAuth, (req, res, next) => {
     const prompt = req.aiImagePrompt;
     if (!AI_IMAGE_ACCOUNT_ID || !AI_IMAGE_API_TOKEN) {
         return res.status(503).json({ error: 'Cloudflare image generation is not configured; Pollinations fallback will be used.', code: 'not_configured' });
-    }
-
-    const clientKey = String(req.user && req.user.id ? `user:${req.user.id}` : (req.ip || req.socket.remoteAddress || 'unknown')).slice(0, 100);
-    const rateKey = crypto.createHash('sha256').update(clientKey).digest('hex');
-    if (!allowAiImageRequest(rateKey)) {
-        return res.status(429).json({ error: 'Image limit reached. Try again in about an hour.', code: 'rate_limited' });
     }
 
     const controller = new AbortController();
@@ -2188,10 +2289,10 @@ router.post('/ai-image', requireAuth, (req, res, next) => {
 router.post('/ai/persist-image', requireDesigner, (req, res, next) => {
     upload.single('image')(req, res, (err) => {
         if (err instanceof multer.MulterError) {
-            return res.status(400).json({ error: 'Upload error: ' + err.message });
+            return failUpload(res, req, err);
         }
         if (err) {
-            return res.status(err.status || 500).json({ error: err.message });
+            return fail(res, req, err);
         }
         next();
     });
@@ -2247,7 +2348,7 @@ router.post('/ai/publish', requireDesigner, async (req, res) => {
         res.status(201).json({ id: result.insertId, ...newProduct });
     } catch (err) {
         console.error('AI Product Publish Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -2263,7 +2364,7 @@ router.get('/ai/products', async (req, res) => {
         res.json(products);
     } catch (err) {
         console.error('Get AI Products Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -2300,7 +2401,7 @@ router.get('/products/designer/:designerId', async (req, res) => {
         res.json(products);
     } catch (err) {
         console.error('Get Designer Products Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -2340,7 +2441,7 @@ router.patch('/products/:id/sell', requireAuth, async (req, res) => {
     } catch (err) {
         if (connection) await connection.rollback();
         console.error('Sell Product Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -2402,7 +2503,7 @@ router.put('/products/:id', requireAuth, async (req, res) => {
         res.json(updated);
     } catch (err) {
         console.error('Rename Product Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -2416,7 +2517,7 @@ router.delete('/products/:id', requireAuth, async (req, res) => {
         connection = await pool.getConnection();
         
         // Check if product exists and who owns it
-        const [products] = await connection.execute('SELECT designerEmail FROM products WHERE id = ?', [id]);
+        const [products] = await connection.execute('SELECT designerEmail, img, images FROM products WHERE id = ?', [id]);
         if (products.length === 0) return res.status(404).json({ error: 'Product not found' });
         
         const product = products[0];
@@ -2437,11 +2538,14 @@ router.delete('/products/:id', requireAuth, async (req, res) => {
             console.error('Could not remove the specification for product ' + id + ': ' + specErr.message);
         }
         await connection.execute('DELETE FROM products WHERE id = ?', [id]);
+        // The listing's images go with the listing. No order row points at them: an
+        // order keeps the piece name and the price it was placed at.
+        const imagesRemoved = await media.destroyAll(media.productImageUrls(product));
         console.log(`Product ${id} purged from grid by ${req.user.email}`);
-        res.json({ success: true, message: 'Asset purged successfully', specifications_removed: specsRemoved });
+        res.json({ success: true, message: 'Asset purged successfully', specifications_removed: specsRemoved, images_removed: imagesRemoved });
     } catch (err) {
         console.error('Delete Product Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -2496,7 +2600,7 @@ router.post('/notifications/ai-contact', requireAuth, async (req, res) => {
         res.json({ success: true });
     } catch (err) {
         console.error('AI Contact Notification Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -2537,7 +2641,7 @@ router.post('/auth/upgrade', requireAdmin, async (req, res) => {
     } catch (err) {
         if (connection) await connection.rollback();
         console.error('Upgrade Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3098,7 +3202,7 @@ router.post('/stripe/create-order-session', requireAuth, async (req, res) => {
         res.json({ id: session.id, url: session.url });
     } catch (err) {
         console.error('Stripe Order Session Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     }
 });
 
@@ -3129,7 +3233,7 @@ router.post('/orders', async (req, res) => {
         });
         res.status(201).json(result);
     } catch (err) {
-        res.status(err.status || 500).json({ error: err.message });
+        fail(res, req, err);
     }
 });
 
@@ -3152,7 +3256,7 @@ router.post('/orders/simulate-payment', async (req, res) => {
         }, null, { paid: true, simulated: true });
         res.status(201).json(result);
     } catch (err) {
-        res.status(err.status || 500).json({ error: err.message });
+        fail(res, req, err);
     }
 });
 
@@ -3197,7 +3301,7 @@ router.get('/orders/designer', requireAuth, async (req, res) => {
         res.json(fullOrders);
     } catch (err) {
         console.error('Designer Orders Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3269,7 +3373,7 @@ router.put('/designer/order-items/:id/stage', requireAuth, async (req, res) => {
     } catch (err) {
         if (connection) await connection.rollback();
         console.error('Production Stage Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3309,7 +3413,7 @@ router.get('/orders/:email', async (req, res) => {
         res.json(fullOrders);
     } catch (err) {
         console.error('Get Orders Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3384,7 +3488,7 @@ router.post('/auth/upgrade', requireAdmin, async (req, res) => {
     } catch (err) {
         if (connection) await connection.rollback();
         console.error('Upgrade Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3405,7 +3509,7 @@ router.get('/cart/:email', async (req, res) => {
         res.json(items);
     } catch (err) {
         console.error('Get Cart Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3458,7 +3562,7 @@ router.post('/cart', async (req, res) => {
         res.json(updatedCart);
     } catch (err) {
         console.error('Add to Cart Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3485,7 +3589,7 @@ router.delete('/cart/:email/:productId', async (req, res) => {
         res.json(updatedCart);
     } catch (err) {
         console.error('Delete Cart Item Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3500,7 +3604,7 @@ router.delete('/cart/:email', async (req, res) => {
         res.json({ message: 'Cart cleared' });
     } catch (err) {
         console.error('Clear Cart Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3516,7 +3620,7 @@ router.get('/favorites/:email', async (req, res) => {
         res.json(favs.map(f => String(f.product_id)));
     } catch (err) {
         console.error('Get Favorites Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3544,7 +3648,7 @@ router.post('/favorites/toggle', async (req, res) => {
         res.json(updatedFavs.map(f => String(f.product_id)));
     } catch (err) {
         console.error('Toggle Favorite Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3605,7 +3709,7 @@ router.post('/designers/:id/contact', requireAuth, async (req, res) => {
         });
     } catch (err) {
         console.error('Designer Contact Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3624,7 +3728,7 @@ router.get('/feedbacks/:productId', async (req, res) => {
         res.json(rows);
     } catch (err) {
         console.error('Get Feedbacks Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3689,7 +3793,7 @@ router.post('/feedbacks', requireAuth, async (req, res) => {
         res.status(201).json({ success: true, message: 'Feedback manifested successfully' });
     } catch (err) {
         console.error('Submit Feedback Critical Error:', err);
-        res.status(500).json({ error: 'Database protocol failure: ' + err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3851,7 +3955,7 @@ router.get('/chat/conversations', requireAuth, async (req, res) => {
         res.json(out);
     } catch (err) {
         console.error('Chat list error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3886,7 +3990,7 @@ router.get('/chat/unread', requireAuth, async (req, res) => {
         res.json({ unread: unread, latest: latest[0] || null });
     } catch (err) {
         console.error('Chat unread error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3936,7 +4040,7 @@ router.post('/chat/conversations', requireAuth, async (req, res) => {
         res.status(201).json(await conversationSummary(connection, conversation, req.user.email));
     } catch (err) {
         console.error('Chat open error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3955,7 +4059,7 @@ router.delete('/admin/chat/conversations/:id', async (req, res) => {
         res.json({ success: true });
     } catch (err) {
         console.error('Chat delete error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -3985,7 +4089,7 @@ router.get('/chat/conversations/:id/messages', requireAuth, async (req, res) => 
         res.json({ conversation: await conversationSummary(connection, conversation, req.user.email), messages: messages });
     } catch (err) {
         console.error('Chat messages error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -4014,7 +4118,7 @@ router.post('/chat/conversations/:id/messages', requireAuth, async (req, res) =>
         res.status(201).json(Object.assign({}, rows[0], { notified: notified.length }));
     } catch (err) {
         console.error('Chat send error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
@@ -4038,7 +4142,7 @@ router.get('/designers', async (req, res) => {
         res.json(designers);
     } catch (err) {
         console.error('Get Designers Error:', err);
-        res.status(500).json({ error: err.message });
+        fail(res, req, err);
     } finally {
         if (connection) connection.release();
     }
