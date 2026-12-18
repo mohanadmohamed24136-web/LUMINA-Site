@@ -1408,6 +1408,10 @@
             'html[dir="rtl"] ul.list-disc,html[dir="rtl"] ol.list-decimal{padding-left:0 !important;padding-right:1.35rem !important;}',
             'html[dir="rtl"] .luxury-title,html[dir="rtl"] h1,html[dir="rtl"] h2{line-height:1.2 !important;}',
             'html[dir="rtl"] input,html[dir="rtl"] textarea,html[dir="rtl"] select{text-align:right;}',
+            // The ticker under the header is set for tiny wide-tracked capitals; Arabic
+            // at that size is unreadable and its taller letters are clipped by the strip.
+            'html[dir="rtl"] .animate-marquee > div > span{font-size:11px !important;line-height:1.7 !important;}',
+            'html[dir="rtl"] .animate-marquee > div > span > span{font-size:inherit !important;}',
             'html[dir="rtl"] input[type="email"],html[dir="rtl"] input[type="url"]{direction:ltr;text-align:right;}'
         ].join('\n');
         document.head.appendChild(style);
@@ -1509,6 +1513,67 @@
         }
     }
 
+    // The description and the social tags are what a shared link shows, so they are
+    // part of reading Arabic rather than an afterthought.
+    var PAGE_DESCRIPTIONS = {
+        'index.html': 'LUMINA متجر للملابس المصنوعة على المقاس والقطع الفريدة من مصممين مستقلين. اختر قطعة، وخذ مقاساتك، ويصنعها المصمم لك.',
+        'product-detail.html': 'تفاصيل القطعة، ومقاساتها، ومصممها، وكيف تُصنع، وكيف تطلبها على مقاسك.',
+        'gallery.html': 'قطع صُنعت في LUMINA وسُلِّمت، ووافق عملاؤها على عرضها، مع ذكر مصمم كل قطعة.',
+        'how-it-works.html': 'كيف تعمل LUMINA: تختار قطعة أو تأتي بفكرة، وتأخذ مقاساتك، ويصنعها مصمم وورشة، ثم تُسلَّم.',
+        'measure.html': 'ستة أرقام في نحو خمس دقائق، تُراجع قبل قص أي شيء.',
+        'ai-studio.html': 'صمّم قطعة بالذكاء الاصطناعي من وصف تكتبه، ثم أرسلها إلى مصمم ليصنعها.',
+        'login.html': 'سجّل الدخول إلى حسابك في LUMINA.',
+        'signup.html': 'أنشئ حسابك في LUMINA.',
+        'privacy.html': 'ما تحتفظ به LUMINA عنك، ولماذا، ومن غيرك يراها، ومدة الاحتفاظ بها، وكيف تطلب حذفها.',
+        'terms.html': 'شروط استخدام LUMINA: الحساب، والقطع، والطلبات والدفع، والاستوديو، وما يحدث عند الخطأ.',
+        'returns.html': 'الإرجاع والمقاسات: ما يمكن إرجاعه، وما لا يمكن، وكيف يبدأ الإرجاع اليوم.',
+        'logistics.html': 'التوصيل: ما يعمل اليوم، وما لم يُفعَّل بعد.',
+        'contact.html': 'كيف تصل إلى شخص في LUMINA، وأين تنظر أولًا إن كان لديك طلب.',
+        'business.html': 'LUMINA للأعمال: طلبات بالجملة، وعرض سعر واحد، وعيّنة، وتسليم على دفعات.',
+        'occasion-studio.html': 'استوديو المناسبات: مجموعة واحدة، مناسبة واحدة، ولكل مشارك مقاساته الخاصة.',
+        'fit-passport.html': 'جواز مقاسك: كل رقم، ومصدره، ومن أكّده، وما تغيّر بين النسخ.',
+        'designer-portal.html': 'بوابة المصمم: قطعك، وأسعارك، وطلباتك، وأرباحك.',
+        'designer.html': 'مصممو LUMINA وقطعهم.',
+        'customer-dashboard.html': 'طلباتك، ومقاساتك، ومجموعتك في مكان واحد.',
+        'admin-portal.html': 'لوحة إدارة LUMINA.',
+        'cart.html': 'سلتك في LUMINA.',
+        '404.html': 'هذه الصفحة غير موجودة.'
+    };
+    var metaOriginals = [];
+
+    function pageFile() {
+        var parts = String(window.location.pathname || '/').split('/');
+        var last = parts[parts.length - 1] || 'index.html';
+        return last.indexOf('.') === -1 ? 'index.html' : last;
+    }
+
+    function applyMeta() {
+        if (lang !== 'ar') {
+            for (var i = 0; i < metaOriginals.length; i++) {
+                metaOriginals[i].el.setAttribute('content', metaOriginals[i].value);
+            }
+            metaOriginals = [];
+            return;
+        }
+        var description = PAGE_DESCRIPTIONS[pageFile()] || PAGE_DESCRIPTIONS['index.html'];
+        var titleArabic = DICT[norm(document.title)];
+        var targets = [
+            ['meta[name="description"]', description],
+            ['meta[property="og:description"]', description],
+            ['meta[name="twitter:description"]', description]
+        ];
+        if (titleArabic) {
+            targets.push(['meta[property="og:title"]', titleArabic]);
+            targets.push(['meta[name="twitter:title"]', titleArabic]);
+        }
+        for (var j = 0; j < targets.length; j++) {
+            var el = document.querySelector(targets[j][0]);
+            if (!el) continue;
+            metaOriginals.push({ el: el, value: el.getAttribute('content') || '' });
+            el.setAttribute('content', targets[j][1]);
+        }
+    }
+
     function applyTitle() {
         var arabic = DICT[norm(document.title)];
         if (!arabic) return;
@@ -1520,6 +1585,7 @@
         applyDirection();
         if (lang !== 'ar') { restoreAll(); updateSwitch(); return; }
         applyTitle();
+        applyMeta();
         walk(document.body);
         updateSwitch();
     }
