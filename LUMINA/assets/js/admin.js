@@ -153,7 +153,7 @@
                 var body = null;
                 try { body = text ? JSON.parse(text) : null; } catch (e) { body = null; }
                 if (!res.ok) {
-                    var message = (body && (body.error || body.message)) || ('Request failed (' + res.status + ')');
+                    var message = (body && (body.error || body.message)) || ((window.LuminaI18n ? window.LuminaI18n.text('Request failed', 'فشل الطلب') : 'Request failed') + ' (' + res.status + ')');
                     var err = new Error(message);
                     err.status = res.status;
                     // The body travels with the error: a refusal can carry the next

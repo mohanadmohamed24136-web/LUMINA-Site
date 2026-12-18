@@ -156,7 +156,7 @@
             .then(function (res) {
                 if (res.status === 401) { LuminaReturn.signIn(); throw new Error('Sign in first'); }
                 return res.json().catch(function () { return null; }).then(function (body) {
-                    if (!res.ok) throw new Error((body && body.error) || ('Request failed (' + res.status + ')'));
+                    if (!res.ok) throw new Error((body && body.error) || ((window.LuminaI18n ? window.LuminaI18n.text('Request failed', 'فشل الطلب') : 'Request failed') + ' (' + res.status + ')'));
                     return body;
                 });
             });
