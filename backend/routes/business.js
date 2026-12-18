@@ -103,7 +103,7 @@ const TABLES = [
         units INT NOT NULL,
         note VARCHAR(500) DEFAULT NULL,
         recorded_by VARCHAR(255) DEFAULT NULL,
-        delivered_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        delivered_at DATETIME DEFAULT NULL,
         INDEX idx_request (request_id)
     )`,
     `CREATE TABLE IF NOT EXISTS business_units (
@@ -118,6 +118,15 @@ const TABLES = [
     )`
 ];
 
+// Columns that already exist in a deployed database keep the default they were
+// created with, so the fix has to be applied to the table as well as to the create
+// statement. A batch is not delivered when it is recorded: the column used to
+// default to the current time, which made every new batch claim delivery the
+// moment it was written.
+const ALTERS = [
+    'ALTER TABLE `business_batches` MODIFY COLUMN `delivered_at` DATETIME NULL DEFAULT NULL'
+];
+
 async function ensureSchema(connection) {
     const report = { state: 'running', applied: [], present: [], failed: [] };
     for (const ddl of TABLES) {
@@ -128,6 +137,15 @@ async function ensureSchema(connection) {
         } catch (err) {
             report.failed.push({ target: name, error: err.message });
             console.error('business: could not create ' + name + ': ' + err.message);
+        }
+    }
+    for (const statement of ALTERS) {
+        try {
+            await connection.execute(statement);
+            report.applied.push(statement.replace(/^ALTER TABLE `?/, '').replace(/`? .*$/, '') + '.delivered_at');
+        } catch (err) {
+            report.failed.push({ target: 'alter', error: err.message });
+            console.error('business: could not apply ' + statement + ': ' + err.message);
         }
     }
     report.state = report.failed.length === 0 ? 'done' : 'partial';

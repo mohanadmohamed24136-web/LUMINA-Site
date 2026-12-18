@@ -71,3 +71,19 @@ test('a date that arrives as a Date reads as a date, not a weekday', () => {
     assert.equal(rules.dayText(null), '');
     assert.match(rules.sampleState({ status: 'approved', decided_at: new Date('2026-12-13T08:00:00Z') }).label, /2026-12-13/);
 });
+
+test('a batch is not delivered when it is recorded, and the schema cannot say otherwise', () => {
+    // The column used to default to CURRENT_TIMESTAMP, so every new batch carried a
+    // delivery time the moment it was written. The count of delivered units comes
+    // from the batches themselves, never from that column.
+    const request = { quantity: 100 };
+    const fresh = rules.batchState(request, [{ units: 40, delivered_at: null }]);
+    const stamped = rules.batchState(request, [{ units: 40, delivered_at: '2026-12-18T10:00:00Z' }]);
+    assert.equal(fresh.delivered, stamped.delivered);
+    assert.equal(fresh.remaining, stamped.remaining);
+
+    const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'backend', 'routes', 'business.js'), 'utf8');
+    assert.match(source, /delivered_at DATETIME DEFAULT NULL/);
+    assert.equal(/delivered_at DATETIME DEFAULT CURRENT_TIMESTAMP/.test(source), false);
+    assert.match(source, /MODIFY COLUMN `delivered_at` DATETIME NULL DEFAULT NULL/);
+});

@@ -444,6 +444,25 @@
         return Object.keys(map).map(function (k) { return map[k]; });
     }
 
+    // Orders keep the address they were placed with, so an order can outlive the
+    // account it came from. The customer table matches users to orders by address and
+    // used to skip an order whose address had no account, without saying so. Those
+    // orders are counted here and shown above the table instead of disappearing.
+    function orphanOrders() {
+        var known = {};
+        usersList().forEach(function (u) { known[String(u.email || '').toLowerCase()] = true; });
+        var byEmail = {};
+        ordersList().forEach(function (o) {
+            var key = String(o.user_email || '').toLowerCase();
+            if (!key || known[key]) return;
+            if (!byEmail[key]) byEmail[key] = { email: o.user_email, orders: 0, spend: 0 };
+            byEmail[key].orders++;
+            if (isPaid(o) && isReal(o)) byEmail[key].spend += Number(o.total_amount || 0);
+        });
+        return Object.keys(byEmail).map(function (k) { return byEmail[k]; })
+            .sort(function (a, b) { return b.orders - a.orders; });
+    }
+
     function customerStats() {
         var map = {};
         usersList().forEach(function (u) {
@@ -1698,7 +1717,20 @@
         });
         var page = slice(rows, f.page, f.size);
 
-        var html = '<div class="adm-card">';
+        var orphans = orphanOrders();
+        var orphanCount = orphans.reduce(function (sum, o) { return sum + o.orders; }, 0);
+        var orphanValue = orphans.reduce(function (sum, o) { return sum + o.spend; }, 0);
+        var html = '';
+        if (orphanCount > 0) {
+            html += '<div class="adm-card"><div class="adm-hint">' +
+                num(orphanCount) + ' order' + (orphanCount === 1 ? '' : 's') + ' from ' + orphans.length +
+                ' address' + (orphans.length === 1 ? '' : 'es') + ' with no account: ' + money(orphanValue) +
+                ' of paid value. They are not in the list below because there is no account to show them against, and they are not hidden either. ' +
+                orphans.slice(0, 5).map(function (o) { return esc(o.email) + ' (' + num(o.orders) + ')'; }).join(', ') +
+                (orphans.length > 5 ? ', and ' + (orphans.length - 5) + ' more' : '') +
+                '.</div></div>';
+        }
+        html += '<div class="adm-card">';
         html += toolbar('customers', {
             placeholder: 'Name or email',
             countLabel: rows.length + ' account' + (rows.length === 1 ? '' : 's'),

@@ -224,7 +224,7 @@
 
         html += '<div class="mt-5"><div class="label">DELIVERY</div><div class="text-sm mt-1">' + r.batch_state.delivered + ' of ' + r.batch_state.ordered + ' units delivered · ' + r.batch_state.remaining + ' remaining</div>';
         html += (r.batches || []).length ? '<div class="mt-2 text-sm">' + r.batches.map(function (b) {
-            return '<div class="border-b border-[#26262e] py-2 flex justify-between"><span>Batch ' + b.batch_number + '</span><span class="muted">' + b.units + ' units · ' + esc(String(b.delivered_at || '').slice(0, 10)) + '</span></div>';
+            return '<div class="border-b border-[#26262e] py-2 flex justify-between"><span>Batch ' + b.batch_number + '</span><span class="muted">' + b.units + ' units · ' + (b.delivered_at ? 'delivered ' + esc(String(b.delivered_at).slice(0, 10)) : 'not delivered yet') + '</span></div>';
         }).join('') + '</div>' : '<div class="muted text-sm mt-1">No batch recorded yet.</div>';
         html += '<div class="muted text-xs mt-2">' + r.units_recorded + ' unit code(s) recorded against this request.</div></div>';
         html += '</div>';
