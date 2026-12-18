@@ -13,6 +13,7 @@ const router = express.Router();
 const pool = require('../config/db');
 const { requireAuth, requireAdmin, requireDesigner } = require('../middleware/auth');
 const rules = require('../lib/occasions');
+const { codeOf } = require('../lib/http-errors');
 
 let schemaPromise = null;
 let lastReport = { state: 'pending', applied: [], present: [], failed: [] };
@@ -85,7 +86,8 @@ async function ensureSchema(connection) {
             await connection.execute(ddl);
             report.present.push(name);
         } catch (err) {
-            report.failed.push({ target: name, error: err.message });
+            report.failed.push({ target: name, error: codeOf(err) });
+
             console.error('occasions: could not create ' + name + ': ' + err.message);
         }
     }
@@ -97,7 +99,8 @@ async function ensureSchema(connection) {
                 report.applied.push(table + '.' + column);
             }
         } catch (err) {
-            report.failed.push({ target: table + '.' + column, error: err.message });
+            report.failed.push({ target: table + '.' + column, error: codeOf(err) });
+
         }
     }
     report.state = report.failed.length === 0 ? 'done' : 'partial';
@@ -116,7 +119,7 @@ function ensureSchemaOnce() {
             }
         })().catch((err) => {
             schemaPromise = null;
-            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }] };
+            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: codeOf(err) }] };
             throw err;
         });
     }
@@ -131,7 +134,7 @@ router.get('/occasions/ready', async (req, res) => {
     let report = schemaReport();
     if (report.state !== 'done') {
         try { report = await ensureSchemaOnce(); } catch (err) {
-            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }] };
+            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: codeOf(err) }] };
         }
     }
     res.status(report.state === 'done' ? 200 : 503).json({

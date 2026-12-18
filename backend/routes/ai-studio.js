@@ -12,6 +12,18 @@ const { requireAuth } = require('../middleware/auth');
 const cloudinary = require('cloudinary').v2;
 const rules = require('../lib/image-provider');
 const quality = require('../lib/image-quality');
+const { codeOf } = require('../lib/http-errors');
+const rateLimit = require('../lib/rate-limit');
+
+// A burst guard on top of the daily allowance the studio already keeps in the
+// database: thirty requests an hour for one account, and the same for one address,
+// so a loop cannot spend the day's allowance in a minute. Counted in the database,
+// so a restart does not reset it.
+const generateLimit = rateLimit.limiter({
+    name: 'ai-generate', limit: 30, windowSeconds: 3600,
+    keys: (req) => ['user:' + (req.user && req.user.id ? req.user.id : 'anon'), 'ip:' + rateLimit.clientIp(req)],
+    message: 'Too many image requests in the last hour. Try again later.'
+});
 
 const FALLBACK_PREFIX = 'High detail was unavailable';
 
@@ -49,7 +61,8 @@ async function ensureSchema(connection) {
             await connection.execute(ddl);
             report.present.push(name);
         } catch (err) {
-            report.failed.push({ target: name, error: err.message });
+            report.failed.push({ target: name, error: codeOf(err) });
+
             console.error('ai-studio: could not create ' + name + ': ' + err.message);
         }
     }
@@ -69,7 +82,7 @@ function ensureSchemaOnce() {
             }
         })().catch((err) => {
             schemaPromise = null;
-            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }] };
+            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: codeOf(err) }] };
             throw err;
         });
     }
@@ -86,7 +99,7 @@ router.get('/ai-studio/ready', async (req, res) => {
         try {
             report = await ensureSchemaOnce();
         } catch (err) {
-            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }] };
+            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: codeOf(err) }] };
         }
     }
     res.status(report.state === 'done' ? 200 : 503).json({
@@ -196,7 +209,7 @@ router.get('/ai/generations/:id', requireAuth, async (req, res) => {
 
 // Ask for an image. The row exists before the work starts, so the status is real:
 // pending while the provider works, ready with a stored image, failed with a reason.
-router.post('/ai/generations', requireAuth, async (req, res) => {
+router.post('/ai/generations', requireAuth, generateLimit, async (req, res) => {
     let connection;
     try {
         await ensureSchemaOnce();

@@ -16,6 +16,7 @@ const { requireAuth, requireAdmin } = require('../middleware/auth');
 const fitRules = require('../lib/measurement-fit');
 const fitIntel = require('../lib/fit-intel');
 const provenance = require('../lib/field-provenance');
+const { codeOf } = require('../lib/http-errors');
 const {
     UNIT, STEP, TOLERANCE_CM, METHODS, FIT_OPTIONS, FIT_LABELS,
     GARMENTS, garmentList, confidenceForSheet, versionSource,
@@ -311,7 +312,8 @@ async function ensureMeasurementSchema(connection) {
             const [rows] = await connection.execute('SHOW COLUMNS FROM `' + table + '`');
             present = rows.map((row) => row.Field);
         } catch (err) {
-            report.failed.push({ target: table, error: err.message });
+            report.failed.push({ target: table, error: codeOf(err) });
+
             console.error('measurements: cannot read ' + table + ': ' + err.message);
             continue;
         }
@@ -325,7 +327,8 @@ async function ensureMeasurementSchema(connection) {
                 report.applied.push(table + '.' + name);
                 console.log('measurements: added ' + table + '.' + name);
             } catch (err) {
-                report.failed.push({ target: table + '.' + name, error: err.message });
+                report.failed.push({ target: table + '.' + name, error: codeOf(err) });
+
                 console.error('measurements: could not add ' + table + '.' + name + ': ' + err.message);
             }
         }
@@ -336,7 +339,8 @@ async function ensureMeasurementSchema(connection) {
             await connection.execute(ddl);
             report.present.push(name);
         } catch (err) {
-            report.failed.push({ target: name, error: err.message });
+            report.failed.push({ target: name, error: codeOf(err) });
+
             console.error('measurements: could not create ' + name + ': ' + err.message);
         }
     }

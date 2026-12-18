@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="assets/js/i18n.js?v=20261219c"></script>
+    <script src="assets/js/date-format.js?v=20261219a"></script>
     <script src="assets/js/auth-return.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -155,7 +157,7 @@
             .then(function (res) {
                 if (res.status === 401) { LuminaReturn.signIn(); throw new Error('Sign in first'); }
                 return res.json().catch(function () { return null; }).then(function (body) {
-                    if (!res.ok) throw new Error((body && body.error) || ('Request failed (' + res.status + ')'));
+                    if (!res.ok) throw new Error((body && body.error) || ((window.LuminaI18n ? window.LuminaI18n.text('Request failed', 'فشل الطلب') : 'Request failed') + ' (' + res.status + ')'));
                     return body;
                 });
             });
@@ -837,7 +839,7 @@
                 if (!wantsPhoto && sheet && sheet.status !== 'draft' && sheet.status !== 're_measure') {
                     show('done');
                     $('msr-done-text').textContent = 'Your measurements were submitted on '
-                        + new Date(sheet.updated_at).toLocaleDateString() + '. We will come back to you within 24 hours if anything needs a second look.';
+                        + LuminaDate.date(sheet.updated_at) + '. We will come back to you within 24 hours if anything needs a second look.';
                     note('Sheet #' + sheet.id + ' is ' + sheet.status + '.');
                     renderConfidence(sheet);
                     loadFeedback(sheet.id);

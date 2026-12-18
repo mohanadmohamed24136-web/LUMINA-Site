@@ -44,6 +44,12 @@ const fitIntelRoutes = require('./backend/routes/fit-intel');
 // The executive dashboard: computable figures, and the ones that have no basis.
 const executiveRoutes = require('./backend/routes/executive');
 const { attachSession, isSecretConfigured } = require('./backend/middleware/auth');
+// One rule for what a failed request says to the client, and the log line that
+// keeps the real reason server-side under the same reference.
+const { expressErrorHandler } = require('./backend/lib/http-errors');
+// The retention the privacy policy states, run once a day by the first request
+// that finds the day has turned.
+const retention = require('./backend/lib/retention');
 
 // A missing or short SESSION_SECRET used to throw here. On a serverless host the
 // whole API is one function, so that throw took down every route, including the
@@ -105,6 +111,19 @@ app.use(express.urlencoded({ extended: true }));
 // Establishes req.user for every request from the signed session cookie. It does
 // not block anything by itself; each route decides who may call it.
 app.use(attachSession);
+
+// Once a day, before the request is answered: delete what the privacy policy says
+// is deleted. There is no cron on this host and a serverless instance is frozen
+// when the response ends, so a fire-and-forget job could be cut off half way. The
+// check costs one in-process comparison on every other request.
+app.use(async (req, res, next) => {
+    try {
+        await retention.maybeRun();
+    } catch (err) {
+        console.error('Retention check failed; the request continued:', err && err.message);
+    }
+    next();
+});
 
 // Reached only when the request actually arrived: reports the path the host gave
 // the app, which is how a rewrite that mangles the URL shows up. Registered on
@@ -271,11 +290,10 @@ app.get('*', (req, res) => {
     res.status(404).sendFile(path.join(__dirname, 'LUMINA', '404.html'));
 });
 
-// Error Handling Middleware
-app.use((err, req, res, next) => {
-    console.error(err.stack);
-    res.status(500).json({ error: 'Internal Server Error', details: err.message });
-});
+// Error Handling Middleware. A thrown error used to reach the client as
+// "Internal Server Error" with the raw message beside it; now the client gets a
+// sentence and a reference, and the message stays in the log.
+app.use(expressErrorHandler);
 
 if (process.env.NODE_ENV !== 'production') {
     app.listen(PORT, () => {

@@ -13,6 +13,7 @@ const { requireAuth, requireAdmin } = require('../middleware/auth');
 const multer = require('multer');
 const { CloudinaryStorage } = require('multer-storage-cloudinary');
 const cloudinary = require('cloudinary').v2;
+const media = require('../lib/media-cleanup');
 
 // A company logo is an image and nothing else. It goes to the same storage the rest of
 // the site's images use, and only an image type is accepted.
@@ -39,6 +40,7 @@ const logoUpload = multer({
     }
 }).single('logo');
 const rules = require('../lib/business');
+const { failUpload, codeOf } = require('../lib/http-errors');
 
 let schemaPromise = null;
 let lastReport = { state: 'pending', applied: [], present: [], failed: [] };
@@ -135,7 +137,8 @@ async function ensureSchema(connection) {
             await connection.execute(ddl);
             report.present.push(name);
         } catch (err) {
-            report.failed.push({ target: name, error: err.message });
+            report.failed.push({ target: name, error: codeOf(err) });
+
             console.error('business: could not create ' + name + ': ' + err.message);
         }
     }
@@ -144,7 +147,8 @@ async function ensureSchema(connection) {
             await connection.execute(statement);
             report.applied.push(statement.replace(/^ALTER TABLE `?/, '').replace(/`? .*$/, '') + '.delivered_at');
         } catch (err) {
-            report.failed.push({ target: 'alter', error: err.message });
+            report.failed.push({ target: 'alter', error: codeOf(err) });
+
             console.error('business: could not apply ' + statement + ': ' + err.message);
         }
     }
@@ -164,7 +168,7 @@ function ensureSchemaOnce() {
             }
         })().catch((err) => {
             schemaPromise = null;
-            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }] };
+            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: codeOf(err) }] };
             throw err;
         });
     }
@@ -179,7 +183,7 @@ router.get('/business/ready', async (req, res) => {
     let report = schemaReport();
     if (report.state !== 'done') {
         try { report = await ensureSchemaOnce(); } catch (err) {
-            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }] };
+            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: codeOf(err) }] };
         }
     }
     res.status(report.state === 'done' ? 200 : 503).json({ ready: report.state === 'done', state: report.state, present: report.present, failed: report.failed });
@@ -296,7 +300,7 @@ router.post('/business/profile', requireAuth, async (req, res) => {
 router.post('/business/logo', requireAuth, (req, res) => {
     logoUpload(req, res, async (err) => {
         if (err) {
-            return res.status(err.status || 400).json({ error: err.message || 'The logo could not be uploaded' });
+            return failUpload(res, req, err);
         }
         if (!req.file) return res.status(400).json({ error: 'No image arrived' });
         let connection;
@@ -307,7 +311,13 @@ router.post('/business/logo', requireAuth, (req, res) => {
             if (!business) return res.status(400).json({ error: 'Create the company profile first' });
             const url = req.file.path || req.file.secure_url || req.file.url;
             await connection.execute('UPDATE business_accounts SET logo_url = ? WHERE id = ?', [url, business.id]);
-            res.json({ business: businessView(Object.assign({}, business, { logo_url: url })) });
+            // A replaced logo is deleted, not left in storage: the privacy policy says
+            // the company image goes when it is replaced or the company is removed.
+            let replaced = false;
+            if (business.logo_url && business.logo_url !== url) {
+                replaced = await media.destroyUrl(business.logo_url);
+            }
+            res.json({ business: businessView(Object.assign({}, business, { logo_url: url })), previous_logo_removed: replaced });
         } catch (uploadErr) {
             console.error('Business logo error:', uploadErr.message);
             res.status(500).json({ error: 'Could not save the logo' });
@@ -664,7 +674,9 @@ router.delete('/admin/business/:id', requireAuth, requireAdmin, async (req, res)
             return res.status(409).json({ error: 'That company still has ' + requests[0].n + ' request(s). Remove the requests first.' });
         }
         await connection.execute('DELETE FROM business_accounts WHERE id = ?', [id]);
-        res.json({ removed: { company: business.company_name, owner_email: business.owner_email } });
+        // The company's logo goes with the company.
+        const logoRemoved = business.logo_url ? await media.destroyUrl(business.logo_url) : false;
+        res.json({ removed: { company: business.company_name, owner_email: business.owner_email }, logo_removed: logoRemoved });
     } catch (err) {
         console.error('Admin business delete error:', err.message);
         res.status(500).json({ error: 'Could not remove the company' });

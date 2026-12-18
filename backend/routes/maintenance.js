@@ -10,6 +10,7 @@ const router = express.Router();
 const pool = require('../config/db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const testOrders = require('../lib/test-orders');
+const retention = require('../lib/retention');
 
 // Some early order items were written as "<piece> @ <customer address>". A designer
 // reads the piece name, so the address is removed from the stored row rather than
@@ -105,6 +106,28 @@ router.post('/admin/maintenance/mark-test-orders', requireAuth, requireAdmin, as
         res.status(500).json({ error: 'Could not mark the test orders' });
     } finally {
         if (connection) connection.release();
+    }
+});
+
+// The retention the privacy policy states: the rules as numbers, and what the last
+// runs actually deleted. This is how the promise is checked rather than assumed.
+router.get('/admin/maintenance/retention', requireAuth, requireAdmin, async (req, res) => {
+    try {
+        res.json({ rules: retention.RULES, runs: await retention.status() });
+    } catch (err) {
+        console.error('Retention status error:', err.message);
+        res.status(500).json({ error: 'Could not read the retention runs' });
+    }
+});
+
+// Runs it now instead of waiting for the next day's first request.
+router.post('/admin/maintenance/retention/run', requireAuth, requireAdmin, async (req, res) => {
+    try {
+        const summary = await retention.runOnce({ force: true });
+        res.json({ ran: true, summary: summary, runs: await retention.status() });
+    } catch (err) {
+        console.error('Retention run error:', err.message);
+        res.status(500).json({ error: 'The retention run could not finish' });
     }
 });
 

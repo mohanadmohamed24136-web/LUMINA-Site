@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="assets/js/i18n.js?v=20261219c"></script>
+    <script src="assets/js/date-format.js?v=20261219a"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Privacy | LUMINA</title>
@@ -80,13 +82,13 @@
         <div class="max-w-3xl mx-auto">
             <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary-cyan/10 border border-primary-cyan/30 text-primary-cyan text-[9px] font-black uppercase tracking-[0.3em] mb-8">
                 <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
-                Current policy &middot; Updated 11 December 2026
+                Current policy &middot; Updated 19 December 2026
             </span>
             <h1 class="text-4xl md:text-6xl font-black text-white uppercase tracking-tighter mb-6">Privacy Policy</h1>
             <p class="text-sm md:text-base text-gray-400 leading-relaxed mb-10">What LUMINA holds about you, why, who else sees it, and how to have it removed.</p>
             <div class="glass border border-primary-cyan/20 rounded-3xl p-6 md:p-8 mb-12">
                 <p class="text-[10px] font-black uppercase tracking-[0.25em] text-primary-cyan mb-3">In short</p>
-                <p class="text-sm text-gray-400 leading-relaxed">We collect what an order needs: your name, your contact details, the delivery address and the pieces you choose. We do not sell your data, there is no advertising or analytics tracker on the site, and no card details are stored because the checkout does not take real payments yet.</p>
+                <p class="text-sm text-gray-400 leading-relaxed">We collect what an order needs: your name, your contact details, the delivery address and the pieces you choose. If you take your measurements, we store the numbers, and if you upload an image, we store the file. Both are named below, with how long each is kept. We do not sell your data, there is no advertising or analytics tracker on the site, and no card details are stored because the checkout does not take real payments yet.</p>
             </div>
             <section class="mb-10">
                 <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">What we collect</h2>
@@ -95,7 +97,10 @@
                         <li>If you add them: a phone number, a delivery address, and the location your browser shares when you allow it.</li>
                         <li>When you place an order: the pieces, the size and colour you chose, and the delivery name, phone number and address you enter at checkout.</li>
                         <li>Along the way: your cart, your favourites, any rating or comment you post on a piece, and any design you publish from the studio.</li>
-                    </ul><p>We do not ask for a date of birth, a national ID number or payment card details.</p></div>
+                        <li>When you take your measurements: the numbers you enter or accept (chest, waist, hips, shoulder, sleeve, length and the rest), your height, the fit you prefer, the garment the sheet is for, and for each number the source it came from and the date it was recorded. A number the studio confirms or corrects keeps who did it and when.</li>
+                        <li>After a piece is delivered: what you answer about the fit, and the sheet version the piece was cut from.</li>
+                        <li>Any image you upload: a profile photo, the pictures on a listing if you are a designer, a company logo if you use LUMINA for Business, and any image the studio generates for you.</li>
+                    </ul><p>The photo option on the measuring page is different: it is read inside your phone's browser and never uploaded. Only the shoulder width it suggests reaches us, and only as a suggestion you can accept or ignore.</p><p>We do not ask for a date of birth, a national ID number or payment card details.</p></div>
             </section>
             <section class="mb-10">
                 <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">What we use it for</h2>
@@ -122,6 +127,7 @@
                 <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Who else sees it</h2>
                 <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><ul class="list-disc pl-5 space-y-2">
                         <li>The designer of a piece you order sees the order as it is recorded, which includes your email address, the size and colour, and the delivery name, phone and address. They need it to make and send the piece.</li>
+                        <li>Your measurement sheet is visible to you and to the LUMINA administrator who reviews it. It is not shown to the designer of the piece.</li>
                         <li>Our hosting and database providers store the site and its data on our behalf.</li>
                         <li>Cloudinary hosts the product images.</li>
                         <li>Cloudflare Workers AI generates the images in the studio. The prompt you write is sent to it from our server.</li>
@@ -133,9 +139,15 @@
                 <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">How long we keep it</h2>
                 <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><ul class="list-disc pl-5 space-y-2">
                         <li>Account details while the account exists.</li>
+                        <li>Your measurement sheets, their version history and the fit feedback on them while the account exists. When an account is closed, all of it is deleted within 30 days.</li>
+                        <li>A delivered order keeps the numbers the piece was cut from, as part of the order record, without the sheet.</li>
+                        <li>Your profile photo is deleted when the account is closed.</li>
+                        <li>Images generated in the studio stay in your studio history while the account exists, and are deleted when it is closed, except an image a published listing still shows.</li>
+                        <li>A listing's pictures are deleted when the listing is deleted. A company logo is deleted when it is replaced or the company is removed.</li>
                         <li>Orders, and the delivery details on them, after that as a record of what was sold and made.</li>
                         <li>Your cart and favourites until you remove them.</li>
-                    </ul></div>
+                        <li>The counters behind a "too many attempts" message are deleted when their window ends, at most an hour later.</li>
+                    </ul><p>These periods are enforced by the site itself: a daily job deletes what has reached its date, and it reports what it removed.</p></div>
             </section>
             <section class="mb-10">
                 <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Your choices</h2>
@@ -243,7 +255,7 @@
         </div>
     </footer>
 
-    <script src="assets/js/script.js"></script>
+    <script src="assets/js/script.js?v=20261219a"></script>
     <script>
         if (window.lucide) { lucide.createIcons(); }
     </script>

@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
+    <script src="assets/js/i18n.js?v=20261219c"></script>
+    <script src="assets/js/date-format.js?v=20261219a"></script>
     <script src="assets/js/auth-return.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -447,7 +449,7 @@
         </div>
     </footer>
 
-    <script src="assets/js/script.js?v=20261213k"></script>
+    <script src="assets/js/script.js?v=20261219a"></script>
     <script>
         // Delivered pieces and the customer's answer on showing each one.
         // The default is not shown; only a clear yes here makes a piece eligible.
@@ -473,7 +475,7 @@
                         '<div class="aspect-[4/3] bg-white/5 overflow-hidden">' + (img ? '<img src="' + escapeHtml(img) + '" alt="' + escapeHtml(p.name || '') + '" onerror="this.onerror=null;this.src=\'assets/img/product-placeholder.svg\'" class="w-full h-full object-cover">' : '') + '</div>' +
                         '<div class="p-6 space-y-4">' +
                         '<div><h3 class="text-sm font-black uppercase tracking-widest text-white">' + escapeHtml(p.name || '') + '</h3>' +
-                        '<p class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 mt-2">By ' + escapeHtml(p.designer_name || 'the designer') + '</p></div>' +
+                        '<p class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 mt-2">' + (document.documentElement.lang === 'ar' ? 'بواسطة ' : 'By ') + escapeHtml(p.designer_name || (document.documentElement.lang === 'ar' ? 'المصمم' : 'the designer')) + '</p></div>' +
                         '<p class="text-xs text-gray-400" data-share-state="' + p.id + '">' + state + '</p>' +
                         (p.consent === 'unasked' ? '<p class="text-sm font-bold text-white">Show this piece on the finished pieces page?</p>' : '') +
                         '<div class="flex flex-wrap gap-3">' +

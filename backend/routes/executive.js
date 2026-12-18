@@ -10,6 +10,7 @@ const pool = require('../config/db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const rules = require('../lib/analytics');
 const exec = require('../lib/executive');
+const { fail } = require('../lib/http-errors');
 
 // A test order or a simulated payment is a row but not a sale.
 const REAL_ORDER = 'IFNULL(o.payment_simulated, 0) = 0 AND IFNULL(o.is_test_order, 0) = 0';
@@ -264,7 +265,7 @@ router.get('/admin/executive', requireAuth, requireAdmin, async (req, res) => {
     } catch (err) {
         console.error('Executive dashboard error:', err.message);
         // Admin-only, and the reason is the fastest way to repair it: no customer data here.
-        res.status(500).json({ error: 'Could not build the executive figures', detail: err.message });
+        fail(res, req, err, { message: 'Could not build the executive figures' });
     } finally {
         if (connection) connection.release();
     }
