@@ -1344,7 +1344,11 @@
 "Your piece": "قطعتك",
 "Your revenue and uploads, counted from the orders that went through.": "إيرادك ورفعاتك، محسوبة من الطلبات التي تمت.",
 "Your tiers give": "فئتك تمنحك",
-"Zero Matches": "لا نتائج"
+"Zero Matches": "لا نتائج",
+"No transaction records found.": "لا توجد سجلات معاملات.",
+"Send": "إرسال",
+"measurements": "المقاسات",
+"Messages": "الرسائل"
 };
 
     var COOKIE = 'lang';
@@ -1432,7 +1436,7 @@
         var el = node.parentNode;
         if (!el || el.nodeType !== 1) return true;
         if (SKIP_TAGS[el.tagName]) return true;
-        if (el.closest && el.closest('[data-no-i18n], [data-i18n]')) return true;
+        if (el.closest && el.closest('[data-no-i18n]')) return true;
         return false;
     }
 
