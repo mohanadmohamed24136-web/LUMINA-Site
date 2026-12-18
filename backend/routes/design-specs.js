@@ -12,6 +12,7 @@ const router = express.Router();
 const pool = require('../config/db');
 const { requireAuth, requireDesigner, requireAdmin } = require('../middleware/auth');
 const rules = require('../lib/design-spec');
+const { codeOf } = require('../lib/http-errors');
 
 let schemaPromise = null;
 let lastReport = { state: 'pending', applied: [], present: [], failed: [] };
@@ -83,7 +84,8 @@ async function ensureSchema(connection) {
             await connection.execute(ddl);
             report.present.push(name);
         } catch (err) {
-            report.failed.push({ target: name, error: err.message });
+            report.failed.push({ target: name, error: codeOf(err) });
+
             console.error('design-specs: could not create ' + name + ': ' + err.message);
         }
     }
@@ -91,7 +93,8 @@ async function ensureSchema(connection) {
         await connection.execute(FEASIBILITY_TABLE);
         report.present.push('design_spec_feasibility');
     } catch (err) {
-        report.failed.push({ target: 'design_spec_feasibility', error: err.message });
+        report.failed.push({ target: 'design_spec_feasibility', error: codeOf(err) });
+
         console.error('design-specs: could not create design_spec_feasibility: ' + err.message);
     }
     try {
@@ -103,11 +106,13 @@ async function ensureSchema(connection) {
                 await connection.execute('ALTER TABLE `design_specs` ADD COLUMN `' + name + '` ' + definition);
                 report.applied.push('design_specs.' + name);
             } catch (err) {
-                report.failed.push({ target: 'design_specs.' + name, error: err.message });
+                report.failed.push({ target: 'design_specs.' + name, error: codeOf(err) });
+
             }
         }
     } catch (err) {
-        report.failed.push({ target: 'design_specs', error: err.message });
+        report.failed.push({ target: 'design_specs', error: codeOf(err) });
+
     }
     try {
         const [columns] = await connection.execute('SHOW COLUMNS FROM `order_items`');
@@ -121,12 +126,14 @@ async function ensureSchema(connection) {
                 await connection.execute('ALTER TABLE `order_items` ADD COLUMN `' + name + '` ' + definition);
                 report.applied.push('order_items.' + name);
             } catch (err) {
-                report.failed.push({ target: 'order_items.' + name, error: err.message });
+                report.failed.push({ target: 'order_items.' + name, error: codeOf(err) });
+
                 console.error('design-specs: could not add order_items.' + name + ': ' + err.message);
             }
         }
     } catch (err) {
-        report.failed.push({ target: 'order_items', error: err.message });
+        report.failed.push({ target: 'order_items', error: codeOf(err) });
+
     }
     report.state = report.failed.length === 0 ? 'done' : 'partial';
     lastReport = report;
@@ -144,7 +151,7 @@ function ensureSchemaOnce() {
             }
         })().catch((err) => {
             schemaPromise = null;
-            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }] };
+            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: codeOf(err) }] };
             throw err;
         });
     }
@@ -202,7 +209,7 @@ router.get('/design-specs/ready', async (req, res) => {
         try {
             report = await ensureSchemaOnce();
         } catch (err) {
-            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }] };
+            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: codeOf(err) }] };
         }
     }
     res.status(report.state === 'done' ? 200 : 503).json({

@@ -17,6 +17,7 @@ const router = express.Router();
 const pool = require('../config/db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { SEED } = require('../lib/workshops');
+const { codeOf } = require('../lib/http-errors');
 
 let schemaPromise = null;
 let lastReport = { state: 'pending', applied: [], present: [], failed: [] };
@@ -91,7 +92,8 @@ async function seedIfEmpty(connection, report) {
         }
         report.seeded = seeded;
     } catch (err) {
-        report.failed.push({ target: 'seed', error: err.message });
+        report.failed.push({ target: 'seed', error: codeOf(err) });
+
         console.error('workshops: could not seed the researched shortlist: ' + err.message);
     }
 }
@@ -118,7 +120,8 @@ async function ensureColumns(connection, report) {
             await connection.execute(column.ddl);
             report.applied.push('production_partners.' + column.name);
         } catch (err) {
-            report.failed.push({ target: 'production_partners.' + column.name, error: err.message });
+            report.failed.push({ target: 'production_partners.' + column.name, error: codeOf(err) });
+
             console.error('workshops: could not add ' + column.name + ': ' + err.message);
         }
     }
@@ -132,7 +135,8 @@ async function ensureSchema(connection) {
             await connection.execute(ddl);
             report.present.push(name);
         } catch (err) {
-            report.failed.push({ target: name, error: err.message });
+            report.failed.push({ target: name, error: codeOf(err) });
+
             console.error('workshops: could not create ' + name + ': ' + err.message);
         }
     }
@@ -154,7 +158,7 @@ function ensureSchemaOnce() {
             }
         })().catch((err) => {
             schemaPromise = null;
-            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }], seeded: 0 };
+            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: codeOf(err) }], seeded: 0 };
             throw err;
         });
     }
@@ -171,7 +175,7 @@ router.get('/production-partners/ready', async (req, res) => {
         try {
             report = await ensureSchemaOnce();
         } catch (err) {
-            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }], seeded: 0 };
+            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: codeOf(err) }], seeded: 0 };
         }
     }
     res.status(report.state === 'done' ? 200 : 503).json({

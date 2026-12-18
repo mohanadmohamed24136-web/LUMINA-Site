@@ -9,6 +9,7 @@ const router = express.Router();
 const pool = require('../config/db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const rules = require('../lib/materials');
+const { codeOf } = require('../lib/http-errors');
 
 let schemaPromise = null;
 let lastReport = { state: 'pending', applied: [], present: [], failed: [] };
@@ -49,7 +50,8 @@ async function ensureSchema(connection) {
             await connection.execute(ddl);
             report.present.push(name);
         } catch (err) {
-            report.failed.push({ target: name, error: err.message });
+            report.failed.push({ target: name, error: codeOf(err) });
+
             console.error('materials: could not create ' + name + ': ' + err.message);
         }
     }
@@ -71,12 +73,14 @@ async function ensureSchema(connection) {
                     if (/Duplicate entry/i.test(err.message)) {
                         console.warn('materials: two rows share a name, so the unique key waits: ' + err.message);
                     } else {
-                        report.failed.push({ target: 'materials.uniq_material_name', error: err.message });
+                        report.failed.push({ target: 'materials.uniq_material_name', error: codeOf(err) });
+
                     }
                 }
             }
         } catch (err) {
-            report.failed.push({ target: 'materials.uniq_material_name', error: err.message });
+            report.failed.push({ target: 'materials.uniq_material_name', error: codeOf(err) });
+
         }
     }
     // The researched prices, written once per material by name. A first boot that was
@@ -94,7 +98,8 @@ async function ensureSchema(connection) {
             }
             if (added > 0) report.applied.push('seeded:' + added);
         } catch (err) {
-            report.failed.push({ target: 'seed', error: err.message });
+            report.failed.push({ target: 'seed', error: codeOf(err) });
+
             console.error('materials: could not seed the library:', err.message);
         }
     }
@@ -125,7 +130,7 @@ function ensureSchemaOnce() {
             }
         })().catch((err) => {
             schemaPromise = null;
-            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }] };
+            lastReport = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: codeOf(err) }] };
             throw err;
         });
     }
@@ -184,7 +189,7 @@ router.get('/materials/ready', async (req, res) => {
         try {
             report = await ensureSchemaOnce();
         } catch (err) {
-            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: err.message }] };
+            report = { state: 'error', applied: [], present: [], failed: [{ target: 'boot', error: codeOf(err) }] };
         }
     }
     res.status(report.state === 'done' ? 200 : 503).json({
