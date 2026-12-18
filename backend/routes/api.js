@@ -2919,8 +2919,8 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
                         </div>
 
                         <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 20px; border-top: 1px solid #1a1a1a;">
-                            <span style="color: #666; font-size: 14px;">Total Capital Transferred:</span>
-                            <strong style="color: #00F0FF; font-size: 28px; font-weight: 900;">$${total_amount}</strong>
+                            <span style="color: #666; font-size: 14px;">Order total:</span>
+                            <strong style="color: #00F0FF; font-size: 28px; font-weight: 900;">EGP ${total_amount}</strong>
                         </div>
                     </div>
 
