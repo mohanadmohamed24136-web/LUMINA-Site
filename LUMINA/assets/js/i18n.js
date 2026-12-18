@@ -1524,7 +1524,10 @@
 "Your space": "لا توجد قراءة محفوظة لتصحيحها.",
 "Your workspace": "لا يوجد ما كُتب ليُحفظ.",
 "analysis": "حُفظ باسمك: ",
-"can use": "لم يُحفظ التصحيح."
+"can use": "لم يُحفظ التصحيح.",
+"A generated design has no printed text to check against, so it is read for the garment, the colour and the details it shows. No measurement is accepted from it.": "التصميم المولّد ليس له نص مطبوع تُراجع عليه، فيُقرأ للقطعة واللون والتفاصيل التي يُظهرها. ولا يُقبل منه أي مقاس.",
+"Signed in as customer": "مسجّل الدخول كعميل",
+"Not open yet": "غير مفتوح بعد"
 };
 
     var COOKIE = 'lang';
