@@ -465,6 +465,9 @@ function toggleLang() {
     currentLang = currentLang === 'en' ? 'ar' : 'en';
     setCookie('lang', currentLang, 365);
     updateUI();
+    // The rest of the page's Arabic lives in assets/js/i18n.js, which translates
+    // every string this dictionary does not cover. Both controls flip both layers.
+    if (window.LuminaI18n) window.LuminaI18n.apply();
 }
 
 function toggleTheme() {
@@ -493,7 +496,7 @@ function updateUserArea() {
         adminLink.id = 'nav-admin-link';
         adminLink.href = 'admin-portal.html';
         adminLink.className = 'font-bold text-[10px] uppercase tracking-[0.2em] text-primary-gold hover:text-white transition-colors flex items-center gap-2 group';
-        adminLink.innerHTML = `<i data-lucide="shield-check" class="w-3.5 h-3.5 group-hover:rotate-12 transition-transform"></i> Admin OS`;
+        adminLink.innerHTML = `<i data-lucide="shield-check" class="w-3.5 h-3.5 group-hover:rotate-12 transition-transform"></i> ${currentLang === 'ar' ? 'لوحة الإدارة' : 'Admin OS'}`;
         desktopMenu.appendChild(adminLink);
         if (window.lucide) lucide.createIcons();
     }
@@ -513,9 +516,7 @@ function updateUserArea() {
         `;
     } else {
         navUserArea.innerHTML = `
-            <a href="${window.LuminaReturn?.loginLink() || 'login.html'}" class="bg-primary-cyan text-black px-4 md:px-8 py-2.5 md:py-4 rounded-xl md:rounded-2xl font-black text-[9px] md:text-[10px] uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary-cyan/20" data-i18n="nav_login">
-                Join
-            </a>
+            <a href="${window.LuminaReturn?.loginLink() || 'login.html'}" class="bg-primary-cyan text-black px-4 md:px-8 py-2.5 md:py-4 rounded-xl md:rounded-2xl font-black text-[9px] md:text-[10px] uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary-cyan/20" data-i18n="nav_login">${(translations[currentLang] && translations[currentLang].nav_login) || 'Join'}</a>
         `;
     }
 
