@@ -7,6 +7,7 @@ const apiRoutes = require('./backend/routes/api');
 const measurementRoutes = require('./backend/routes/measurements');
 const galleryRoutes = require('./backend/routes/gallery');
 const designSpecRoutes = require('./backend/routes/design-specs');
+const techPackRoutes = require('./backend/routes/tech-pack');
 const orderPassportRoutes = require('./backend/routes/order-passport');
 const materialRoutes = require('./backend/routes/materials');
 const pricingRoutes = require('./backend/routes/pricing');
@@ -232,6 +233,7 @@ app.use('/api', measurementRoutes.router);
 // The gallery of finished pieces: public list, customer consent, admin review.
 app.use('/api', galleryRoutes.router);
 app.use('/api', designSpecRoutes.router);
+app.use('/api', techPackRoutes);
 app.use('/api', orderPassportRoutes.router);
 app.use('/api', materialRoutes.router);
 app.use('/api', pricingRoutes.router);
