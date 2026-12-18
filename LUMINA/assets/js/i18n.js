@@ -1462,7 +1462,8 @@
 "No source recorded for this number, so it cannot be called measured or estimated.": "لا يوجد مصدر مسجّل لهذا الرقم، فلا يمكن اعتباره مقيسًا أو مقدّرًا.",
 "No delivered piece cut from this sheet has feedback yet, so there is nothing to compare.": "لا توجد بعد قطعة مسلّمة قُصّت من هذه الورقة ولها ملاحظات، فلا شيء للمقارنة.",
 "Admin control center": "مركز الإدارة",
-"Admin Control Center": "مركز الإدارة"
+"Admin Control Center": "مركز الإدارة",
+"Test": "تجريبي"
 };
 
     var COOKIE = 'lang';

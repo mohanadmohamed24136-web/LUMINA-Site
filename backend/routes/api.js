@@ -1177,7 +1177,7 @@ router.put('/admin/users/:id/verify', async (req, res) => {
         await connection.execute(
             'INSERT INTO notifications (user_email, designer_email, product_img, product_name, message, status) VALUES (?, ?, ?, ?, ?, ?)',
             [user.email, req.user.email, null, 'Account verification',
-             `Admin ${req.user.email} marked ${user.email} (${user.username}) verified at ${new Date().toISOString()}`,
+             `Admin ${req.user.email} marked ${user.email} (${user.username}) verified at ${dates.dateTime(new Date())}`,
              'unread']
         );
 

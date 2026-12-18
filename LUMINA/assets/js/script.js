@@ -3527,7 +3527,7 @@ async function renderOrdersInDashboard() {
                     ${order.items.map(item => `
                         <div class="flex flex-col gap-1.5 px-5 py-3 bg-white/5 rounded-2xl border border-white/5 group/item">
                             <div class="flex items-center gap-3">
-                                <span class="text-[10px] font-black uppercase text-white tracking-tighter">${item.product_name}</span>
+                                <span class="text-[10px] font-black uppercase text-white tracking-tighter">${escapeHtml(garmentLabel(item.product_name))}</span>
                                 <span class="w-px h-3 bg-white/10"></span>
                                 <span class="text-[9px] font-bold text-primary-cyan">x${item.quantity}</span>
                             </div>
