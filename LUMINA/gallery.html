@@ -90,7 +90,7 @@
         </div>
     </main>
 
-    <script src="assets/js/script.js"></script>
+    <script src="assets/js/script.js?v=20261219a"></script>
     <script>
         (function () {
             const gridEl = document.getElementById('gallery-grid');
@@ -115,7 +115,7 @@
                     '<div class="p-6 flex flex-col gap-4 flex-1">' +
                         '<div>' +
                             '<h2 class="text-sm font-black uppercase tracking-widest text-white">' + escapeHtml(p.name || '') + '</h2>' +
-                            '<p class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 mt-3">By <a href="designer.html?id=' + encodeURIComponent(p.designer.id) + '" class="text-primary-gold hover:underline">' + escapeHtml(p.designer.name || 'Designer') + '</a></p>' +
+                            '<p class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 mt-3">' + (document.documentElement.lang === 'ar' ? 'بواسطة ' : 'By ') + '<a href="designer.html?id=' + encodeURIComponent(p.designer.id) + '" class="text-primary-gold hover:underline">' + escapeHtml(p.designer.name || 'Designer') + '</a></p>' +
                             '<p class="text-[9px] font-black uppercase tracking-[0.3em] text-gray-500 mt-2">' + (p.made_to_measure ? 'Made to measure' : 'Ready to wear') + (month(p.delivered_at) ? ' · ordered ' + escapeHtml(month(p.delivered_at)) : '') + '</p>' +
                         '</div>' +
                         '<a href="' + request + '" class="btn-premium glass border border-white/10 mt-auto px-5 py-4 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em] text-center">' + requestLabel + '</a>' +

@@ -69,6 +69,27 @@
         return Number(value || 0).toLocaleString('en-US');
     }
 
+    // The console builds most of its sentences in JavaScript, with numbers inside
+    // them, so the language layer cannot translate them after the fact. They ask
+    // here instead, and the Arabic reads as a sentence.
+    function isAr() {
+        return !!(window.LuminaI18n && LuminaI18n.getLang && LuminaI18n.getLang() === 'ar');
+    }
+
+    function t(en, ar) { return isAr() ? ar : en; }
+
+    function countOf(n, enOne, enMany, arOne, arTwo, arMany) {
+        var v = Number(n || 0);
+        if (isAr()) return v + ' ' + (v === 1 ? arOne : (v === 2 ? arTwo : arMany));
+        return v + ' ' + (v === 1 ? enOne : enMany);
+    }
+
+    var STATUS_AR = {
+        pending: 'بانتظار الدفع', processing: 'قيد المعالجة', confirmed: 'مؤكد',
+        shipped: 'تم الشحن', delivered: 'تم التوصيل', cancelled: 'ملغي',
+        approved: 'معتمد', rejected: 'مرفوض', draft: 'مسودة'
+    };
+
     function parseDate(value) {
         if (!value) return null;
         var d = new Date(String(value).replace(' ', 'T'));
@@ -91,13 +112,19 @@
         var d = parseDate(value);
         if (!d) return '—';
         var secs = Math.round((Date.now() - d.getTime()) / 1000);
-        if (secs < 60) return 'just now';
+        if (secs < 60) return t('just now', 'الآن');
         var mins = Math.round(secs / 60);
-        if (mins < 60) return mins + ' min ago';
+        if (mins < 60) return isAr()
+            ? (mins === 1 ? 'قبل دقيقة' : (mins === 2 ? 'قبل دقيقتين' : 'قبل ' + mins + ' دقيقة'))
+            : mins + ' min ago';
         var hours = Math.round(mins / 60);
-        if (hours < 24) return hours + (hours === 1 ? ' hour ago' : ' hours ago');
+        if (hours < 24) return isAr()
+            ? (hours === 1 ? 'قبل ساعة' : (hours === 2 ? 'قبل ساعتين' : 'قبل ' + hours + ' ساعات'))
+            : hours + (hours === 1 ? ' hour ago' : ' hours ago');
         var days = Math.round(hours / 24);
-        if (days < 30) return days + (days === 1 ? ' day ago' : ' days ago');
+        if (days < 30) return isAr()
+            ? (days === 1 ? 'قبل يوم' : (days === 2 ? 'قبل يومين' : 'قبل ' + days + ' أيام'))
+            : days + (days === 1 ? ' day ago' : ' days ago');
         return dateLabel(value);
     }
 
@@ -500,7 +527,7 @@
         var html = '<div class="adm-toolbar">';
         html += '<label class="adm-search">' + icon('search') +
             '<input class="adm-input" type="search" name="search" data-search="' + view + '" placeholder="' +
-            esc(config.placeholder || 'Search') + '" value="' + esc(f.q) + '" aria-label="' + esc(config.placeholder || 'Search') + '"></label>';
+            esc(config.placeholder || t('Search', 'ابحث')) + '" value="' + esc(f.q) + '" aria-label="' + esc(config.placeholder || t('Search', 'ابحث')) + '"></label>';
         (config.selects || []).forEach(function (sel) {
             html += '<select class="adm-select" data-filter="' + view + '" data-name="' + sel.name + '" aria-label="' + esc(sel.label) + '">';
             sel.options.forEach(function (opt) {
@@ -516,11 +543,11 @@
         if (!total) return '';
         var from = (page - 1) * size + 1;
         var to = Math.min(page * size, total);
-        var html = '<div class="adm-pagination"><span class="adm-page-info">' + from + '–' + to + ' of ' + num(total) + '</span>';
+        var html = '<div class="adm-pagination"><span class="adm-page-info">' + from + '–' + to + t(' of ', ' من ') + num(total) + '</span>';
         html += '<div class="adm-pagination-right">';
-        html += '<button class="adm-btn adm-btn--sm adm-btn--icon" data-page="' + view + '" data-page-to="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + ' aria-label="Previous page">' + icon('chevron-left') + '</button>';
-        html += '<span class="adm-page-info">Page ' + page + ' / ' + pages + '</span>';
-        html += '<button class="adm-btn adm-btn--sm adm-btn--icon" data-page="' + view + '" data-page-to="' + (page + 1) + '"' + (page >= pages ? ' disabled' : '') + ' aria-label="Next page">' + icon('chevron-right') + '</button>';
+        html += '<button class="adm-btn adm-btn--sm adm-btn--icon" data-page="' + view + '" data-page-to="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + ' aria-label="' + t('Previous page', 'الصفحة السابقة') + '">' + icon('chevron-left') + '</button>';
+        html += '<span class="adm-page-info">' + t('Page ', 'صفحة ') + page + ' / ' + pages + '</span>';
+        html += '<button class="adm-btn adm-btn--sm adm-btn--icon" data-page="' + view + '" data-page-to="' + (page + 1) + '"' + (page >= pages ? ' disabled' : '') + ' aria-label="' + t('Next page', 'الصفحة التالية') + '">' + icon('chevron-right') + '</button>';
         return html + '</div></div>';
     }
 
@@ -601,31 +628,31 @@
         var unread = notes.filter(function (n) { return String(n.status) === 'unread'; }).length;
 
         var html = '<div class="adm-stats">';
-        html += statCard({ icon: 'banknote', label: 'Revenue', value: money(rev.real), tone: 'gold', note: rev.simulated > 0 ? money(rev.simulated) + ' in test payments excluded' : 'No test payments recorded' });
-        html += statCard({ icon: 'cart', label: 'Orders', value: num(ordersList().length), note: openOrders.length + ' still open, ' + unpaid.length + ' unpaid' });
-        html += statCard({ icon: 'shield', label: 'Awaiting review', value: num(pending.length), tone: pending.length ? 'warn' : null, note: pending.length ? 'Oldest ' + ago(pending[pending.length - 1] && pending[pending.length - 1].created_at) : 'Queue is clear' });
-        html += statCard({ icon: 'box', label: 'Low stock', value: num(low.length), tone: low.length ? 'danger' : null, note: low.length ? 'Approved listings at ' + LOW_STOCK + ' pieces or fewer' : 'Every listing has stock' });
+        html += statCard({ icon: 'banknote', label: t('Revenue', 'الإيرادات'), value: money(rev.real), tone: 'gold', note: rev.simulated > 0 ? t(money(rev.simulated) + ' in test payments excluded', 'باستثناء ' + money(rev.simulated) + ' دفعات تجريبية') : t('No test payments recorded', 'لا توجد دفعات تجريبية مسجلة') });
+        html += statCard({ icon: 'cart', label: t('Orders', 'الطلبات'), value: num(ordersList().length), note: t(openOrders.length + ' still open, ' + unpaid.length + ' unpaid', 'مفتوح: ' + openOrders.length + ' · غير مدفوع: ' + unpaid.length) });
+        html += statCard({ icon: 'shield', label: t('Awaiting review', 'بانتظار المراجعة'), value: num(pending.length), tone: pending.length ? 'warn' : null, note: pending.length ? t('Oldest ', 'الأقدم ') + ago(pending[pending.length - 1] && pending[pending.length - 1].created_at) : t('Queue is clear', 'لا شيء في الانتظار') });
+        html += statCard({ icon: 'box', label: t('Low stock', 'مخزون منخفض'), value: num(low.length), tone: low.length ? 'danger' : null, note: low.length ? t('Approved listings at ' + LOW_STOCK + ' pieces or fewer', 'إعلانات معتمدة بـ' + LOW_STOCK + ' قطع أو أقل') : t('Every listing has stock', 'كل إعلان متوفر') });
         html += '</div>';
 
         html += '<div class="adm-grid-2">';
-        html += '<div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">Revenue by month</span><span class="adm-card-note">Last 6 months, paid orders only</span></div>' +
-            '<div class="adm-card-body adm-chart">' + barChart(months, { label: 'Revenue by month' }) + '</div>' +
-            '<div class="adm-legend"><span><i style="background:rgba(0,229,255,0.55)"></i>Real payments</span><span><i style="background:rgba(255,209,102,0.45)"></i>Test payments</span></div></div>';
+        html += '<div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">' + t('Revenue by month', 'الإيرادات شهريًا') + '</span><span class="adm-card-note">' + t('Last 6 months, paid orders only', 'آخر 6 أشهر، الطلبات المدفوعة فقط') + '</span></div>' +
+            '<div class="adm-card-body adm-chart">' + barChart(months, { label: t('Revenue by month', 'الإيرادات شهريًا') }) + '</div>' +
+            '<div class="adm-legend"><span><i style="background:rgba(0,229,255,0.55)"></i>' + t('Real payments', 'دفعات حقيقية') + '</span><span><i style="background:rgba(255,209,102,0.45)"></i>' + t('Test payments', 'دفعات تجريبية') + '</span></div></div>';
 
         var attention = '';
-        attention += attentionRow('shield', pending.length + ' listing' + (pending.length === 1 ? '' : 's') + ' awaiting review', 'moderation', pending.length);
-        attention += attentionRow('cart', unpaid.length + ' order' + (unpaid.length === 1 ? '' : 's') + ' unpaid', 'orders', unpaid.length);
-        attention += attentionRow('box', low.length + ' listing' + (low.length === 1 ? '' : 's') + ' at low stock', 'products', low.length);
+        attention += attentionRow('shield', t(pending.length + ' listing' + (pending.length === 1 ? '' : 's') + ' awaiting review', countOf(pending.length, 'listing', 'listings', 'إعلان', 'إعلانان', 'إعلانات') + ' بانتظار المراجعة'), 'moderation', pending.length);
+        attention += attentionRow('cart', t(unpaid.length + ' order' + (unpaid.length === 1 ? '' : 's') + ' unpaid', countOf(unpaid.length, 'order', 'orders', 'طلب', 'طلبان', 'طلبات') + ' غير مدفوع'), 'orders', unpaid.length);
+        attention += attentionRow('box', t(low.length + ' listing' + (low.length === 1 ? '' : 's') + ' at low stock', countOf(low.length, 'listing', 'listings', 'إعلان', 'إعلانان', 'إعلانات') + ' بمخزون منخفض'), 'products', low.length);
         if (!pending.length && !unpaid.length && !low.length) {
-            attention = emptyState('Nothing needs attention', 'No listings waiting, no unpaid orders, no low stock.');
+            attention = emptyState(t('Nothing needs attention', 'لا شيء يحتاج انتباهك'), t('No listings waiting, no unpaid orders, no low stock.', 'لا إعلانات في الانتظار، ولا طلبات غير مدفوعة، ولا مخزون منخفض.'));
         }
-        html += '<div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">Needs attention</span>' +
-            (unread ? '<span class="adm-card-note">' + unread + ' unread notification' + (unread === 1 ? '' : 's') + '</span>' : '') + '</div>' +
+        html += '<div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">' + t('Needs attention', 'يحتاج انتباهك') + '</span>' +
+            (unread ? '<span class="adm-card-note">' + t(unread + ' unread notification' + (unread === 1 ? '' : 's'), countOf(unread, 'notification', 'notifications', 'إشعار', 'إشعاران', 'إشعارات') + ' غير مقروء') + '</span>' : '') + '</div>' +
             '<div class="adm-list">' + attention + '</div></div>';
         html += '</div>';
 
         html += '<div class="adm-grid-2" style="margin-top:12px">';
-        html += '<div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">Recent orders</span><button class="adm-btn adm-btn--sm" data-goto="orders">All orders</button></div>';
+        html += '<div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">' + t('Recent orders', 'أحدث الطلبات') + '</span><button class="adm-btn adm-btn--sm" data-goto="orders">All orders</button></div>';
         html += table('<th>Order</th><th>Customer</th><th class="adm-num">Total</th><th>Status</th><th>Placed</th>',
             recent.map(function (o) {
                 return '<tr><td class="adm-cell-main">' + esc(o.order_id || ('#' + o.id)) + '</td>' +
@@ -633,10 +660,10 @@
                     '<td class="adm-num">' + money(o.total_amount) + '</td>' +
                     '<td>' + statusPill(o.status) + (Number(o.payment_simulated) === 1 ? ' ' + pill('test', 'Test') : '') + '</td>' +
                     '<td class="adm-nowrap">' + esc(ago(o.created_at)) + '</td></tr>';
-            }).join(''), emptyState('No orders yet', 'Orders appear here the moment a customer checks out.'));
+            }).join(''), emptyState(t('No orders yet', 'لا توجد طلبات بعد'), t('Orders appear here the moment a customer checks out.', 'تظهر الطلبات هنا لحظة إتمام العميل للشراء.')));
         html += '</div>';
 
-        html += '<div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">Activity</span>' +
+        html += '<div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">' + t('Activity', 'النشاط') + '</span>' +
             (unread ? '<button class="adm-btn adm-btn--sm" data-action="read-notifications">Mark read</button>' : '') + '</div>' +
             '<div class="adm-list">' + (notes.length ? notes.map(function (n) {
                 return '<div class="adm-list-item"><div class="adm-list-icon">' + icon(String(n.status) === 'unread' ? 'bell' : 'check') + '</div>' +
@@ -687,12 +714,12 @@
 
         var html = '<div class="adm-card">';
         html += toolbar('orders', {
-            placeholder: 'Order id, customer or phone',
-            countLabel: rows.length + ' order' + (rows.length === 1 ? '' : 's'),
+            placeholder: t('Order id, customer or phone', 'رقم الطلب، أو العميل، أو الهاتف'),
+            countLabel: countOf(rows.length, 'order', 'orders', 'طلب', 'طلبان', 'طلبات'),
             selects: [
-                { name: 'status', label: 'Status', options: [{ value: 'all', label: 'All statuses' }].concat(ORDER_STATUSES.map(function (s) { return { value: s, label: s.charAt(0).toUpperCase() + s.slice(1) }; })) },
-                { name: 'payment', label: 'Payment', options: [{ value: 'all', label: 'All payments' }, { value: 'real', label: 'Real only' }, { value: 'test', label: 'Test only' }] },
-                { name: 'sort', label: 'Sort', options: [{ value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }, { value: 'amount-desc', label: 'Highest total' }, { value: 'amount-asc', label: 'Lowest total' }] }
+                { name: 'status', label: t('Status', 'الحالة'), options: [{ value: 'all', label: t('All statuses', 'كل الحالات') }].concat(ORDER_STATUSES.map(function (s) { return { value: s, label: t(s.charAt(0).toUpperCase() + s.slice(1), STATUS_AR[s] || s) }; })) },
+                { name: 'payment', label: t('Payment', 'الدفع'), options: [{ value: 'all', label: t('All payments', 'كل المدفوعات') }, { value: 'real', label: t('Real only', 'الحقيقية فقط') }, { value: 'test', label: t('Test only', 'التجريبية فقط') }] },
+                { name: 'sort', label: t('Sort', 'الترتيب'), options: [{ value: 'newest', label: t('Newest first', 'الأحدث أولًا') }, { value: 'oldest', label: t('Oldest first', 'الأقدم أولًا') }, { value: 'amount-desc', label: t('Highest total', 'الأعلى إجمالًا') }, { value: 'amount-asc', label: t('Lowest total', 'الأقل إجمالًا') }] }
             ]
         });
         html += table('<th>Order</th><th>Customer</th><th class="adm-num">Items</th><th class="adm-num">Total</th><th>Payment</th><th>Status</th><th>Placed</th><th class="adm-num">Actions</th>',
@@ -709,7 +736,7 @@
                     '</tr>';
             }).join(''),
             ordersList().length ? emptyState('No orders match', 'Try clearing the search or the filters.')
-                : emptyState('No orders yet', 'Orders appear here the moment a customer checks out.'));
+                : emptyState(t('No orders yet', 'لا توجد طلبات بعد'), t('Orders appear here the moment a customer checks out.', 'تظهر الطلبات هنا لحظة إتمام العميل للشراء.')));
         html += pager('orders', page.page, page.pages, page.total, f.size);
         host.innerHTML = html + '</div>';
     }
@@ -1238,12 +1265,12 @@
 
         var html = '<div class="adm-card">';
         html += toolbar('products', {
-            placeholder: 'Name, designer or id',
-            countLabel: rows.length + ' listing' + (rows.length === 1 ? '' : 's'),
+            placeholder: t('Name, designer or id', 'الاسم، أو المصمم، أو المعرّف'),
+            countLabel: countOf(rows.length, 'listing', 'listings', 'إعلان', 'إعلانان', 'إعلانات'),
             selects: [
-                { name: 'status', label: 'Status', options: [{ value: 'all', label: 'All statuses' }, { value: 'approved', label: 'Approved' }, { value: 'pending', label: 'Pending' }, { value: 'rejected', label: 'Rejected' }] },
+                { name: 'status', label: t('Status', 'الحالة'), options: [{ value: 'all', label: t('All statuses', 'كل الحالات') }, { value: 'approved', label: t('Approved', 'معتمد') }, { value: 'pending', label: t('Pending', 'بانتظار') }, { value: 'rejected', label: t('Rejected', 'مرفوض') }] },
                 { name: 'stock', label: 'Stock', options: [{ value: 'all', label: 'Any stock' }, { value: 'in', label: 'In stock' }, { value: 'low', label: 'Low stock' }, { value: 'out', label: 'Sold out' }] },
-                { name: 'sort', label: 'Sort', options: [{ value: 'newest', label: 'Newest first' }, { value: 'name', label: 'Name A–Z' }, { value: 'price-desc', label: 'Highest price' }, { value: 'price-asc', label: 'Lowest price' }, { value: 'stock-asc', label: 'Lowest stock' }] }
+                { name: 'sort', label: t('Sort', 'الترتيب'), options: [{ value: 'newest', label: t('Newest first', 'الأحدث أولًا') }, { value: 'name', label: t('Name A–Z', 'الاسم أ–ي') }, { value: 'price-desc', label: t('Highest price', 'الأعلى سعرًا') }, { value: 'price-asc', label: t('Lowest price', 'الأقل سعرًا') }, { value: 'stock-asc', label: t('Lowest stock', 'الأقل مخزونًا') }] }
             ]
         });
         html += table('<th>Product</th><th class="adm-num">Price</th><th class="adm-num">Stock</th><th>Status</th><th>Listed</th><th class="adm-num">Actions</th>',
@@ -1445,9 +1472,9 @@
 
         html += '<div class="adm-card">';
         html += toolbar('designers', {
-            placeholder: 'Name, email or phone',
-            countLabel: rows.length + ' designer' + (rows.length === 1 ? '' : 's'),
-            selects: [{ name: 'sort', label: 'Sort', options: [{ value: 'revenue', label: 'Highest revenue' }, { value: 'sold', label: 'Most pieces sold' }, { value: 'listings', label: 'Most listings' }, { value: 'name', label: 'Name A–Z' }] }]
+            placeholder: t('Name, email or phone', 'الاسم، أو البريد، أو الهاتف'),
+            countLabel: countOf(rows.length, 'designer', 'designers', 'مصمم', 'مصممان', 'مصممون'),
+            selects: [{ name: 'sort', label: t('Sort', 'الترتيب'), options: [{ value: 'revenue', label: 'Highest revenue' }, { value: 'sold', label: 'Most pieces sold' }, { value: 'listings', label: 'Most listings' }, { value: 'name', label: t('Name A–Z', 'الاسم أ–ي') }] }]
         });
         html += table('<th>Designer</th><th>Tier</th><th class="adm-num">Listings</th><th class="adm-num">In review</th><th class="adm-num">Pieces sold</th><th class="adm-num">Revenue</th><th class="adm-num">Actions</th>',
             page.rows.map(function (d) {
@@ -1731,11 +1758,11 @@
         }
         html += '<div class="adm-card">';
         html += toolbar('customers', {
-            placeholder: 'Name or email',
-            countLabel: rows.length + ' account' + (rows.length === 1 ? '' : 's'),
+            placeholder: t('Name or email', 'الاسم أو البريد'),
+            countLabel: countOf(rows.length, 'account', 'accounts', 'حساب', 'حسابان', 'حسابات'),
             selects: [
                 { name: 'role', label: 'Role', options: [{ value: 'all', label: 'All roles' }, { value: 'user', label: 'Customers' }, { value: 'designer', label: 'Designers' }] },
-                { name: 'sort', label: 'Sort', options: [{ value: 'spend', label: 'Highest spend' }, { value: 'orders', label: 'Most orders' }, { value: 'name', label: 'Name A–Z' }] }
+                { name: 'sort', label: t('Sort', 'الترتيب'), options: [{ value: 'spend', label: 'Highest spend' }, { value: 'orders', label: 'Most orders' }, { value: 'name', label: t('Name A–Z', 'الاسم أ–ي') }] }
             ]
         });
         html += table('<th>Account</th><th>Role</th><th>Tier</th><th>Verified</th><th class="adm-num">Orders</th><th class="adm-num">Spend</th><th class="adm-num">Actions</th>',
@@ -1989,9 +2016,9 @@
 
         html += '<div class="adm-card">';
         html += toolbar('feedback', {
-            placeholder: 'Customer, product or comment',
-            countLabel: rows.length + ' review' + (rows.length === 1 ? '' : 's'),
-            selects: [{ name: 'sort', label: 'Sort', options: [{ value: 'newest', label: 'Newest first' }, { value: 'rating-desc', label: 'Highest rating' }, { value: 'rating-asc', label: 'Lowest rating' }] }]
+            placeholder: t('Customer, product or comment', 'العميل، أو المنتج، أو التعليق'),
+            countLabel: countOf(rows.length, 'review', 'reviews', 'تقييم', 'تقييمان', 'تقييمات'),
+            selects: [{ name: 'sort', label: t('Sort', 'الترتيب'), options: [{ value: 'newest', label: t('Newest first', 'الأحدث أولًا') }, { value: 'rating-desc', label: t('Highest rating', 'الأعلى تقييمًا') }, { value: 'rating-asc', label: t('Lowest rating', 'الأقل تقييمًا') }] }]
         });
         html += table('<th>Rating</th><th>Product</th><th>Comment</th><th>Customer</th><th>Left</th><th class="adm-num">Actions</th>',
             page.rows.map(function (fb) {
@@ -2059,7 +2086,7 @@
 
         html += '<div class="adm-grid-2"><div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">Revenue by month</span><span class="adm-card-note">Paid orders only</span></div>' +
             '<div class="adm-card-body adm-chart">' + barChart(monthlyRevenue(6), { label: 'Revenue by month', height: 200 }) + '</div>' +
-            '<div class="adm-legend"><span><i style="background:rgba(0,229,255,0.55)"></i>Real payments</span><span><i style="background:rgba(255,209,102,0.45)"></i>Test payments</span></div></div>';
+            '<div class="adm-legend"><span><i style="background:rgba(0,229,255,0.55)"></i>' + t('Real payments', 'دفعات حقيقية') + '</span><span><i style="background:rgba(255,209,102,0.45)"></i>' + t('Test payments', 'دفعات تجريبية') + '</span></div></div>';
         html += '<div class="adm-card"><div class="adm-card-head"><span class="adm-card-title">How these numbers are built</span></div><div class="adm-card-body" style="display:grid;gap:10px">' +
             '<p class="adm-hint">Revenue counts an order only once it is <strong>confirmed</strong>, <strong>shipped</strong> or <strong>delivered</strong>, and only when the payment is real.</p>' +
             '<p class="adm-hint">A simulated test payment is stored so the checkout can be walked end to end. It is reported on its own line and excluded from every revenue figure on this page.</p>' +
@@ -2069,12 +2096,12 @@
 
         html += '<div class="adm-card" style="margin-top:12px">';
         html += toolbar('money', {
-            placeholder: 'Customer, method or id',
-            countLabel: rows.length + ' transaction' + (rows.length === 1 ? '' : 's'),
+            placeholder: t('Customer, method or id', 'العميل، أو طريقة الدفع، أو المعرّف'),
+            countLabel: countOf(rows.length, 'transaction', 'transactions', 'معاملة', 'معاملتان', 'معاملات'),
             selects: [
                 { name: 'type', label: 'Type', options: [{ value: 'all', label: 'All types' }, { value: 'payment', label: 'Payments' }, { value: 'refund', label: 'Refunds' }] },
-                { name: 'payment', label: 'Payment', options: [{ value: 'all', label: 'Real and test' }, { value: 'real', label: 'Real only' }, { value: 'test', label: 'Test only' }] },
-                { name: 'sort', label: 'Sort', options: [{ value: 'newest', label: 'Newest first' }, { value: 'amount-desc', label: 'Highest amount' }, { value: 'amount-asc', label: 'Lowest amount' }] }
+                { name: 'payment', label: t('Payment', 'الدفع'), options: [{ value: 'all', label: 'Real and test' }, { value: 'real', label: t('Real only', 'الحقيقية فقط') }, { value: 'test', label: t('Test only', 'التجريبية فقط') }] },
+                { name: 'sort', label: t('Sort', 'الترتيب'), options: [{ value: 'newest', label: t('Newest first', 'الأحدث أولًا') }, { value: 'amount-desc', label: t('Highest amount', 'الأعلى مبلغًا') }, { value: 'amount-asc', label: t('Lowest amount', 'الأقل مبلغًا') }] }
             ]
         });
         html += table('<th>Reference</th><th>Customer</th><th>Type</th><th>Method</th><th class="adm-num">Amount</th><th>Payment</th><th>Date</th>',
@@ -2111,7 +2138,7 @@
         setCount('pending', pending);
         var stamp = state.loadedAt.orders || state.loadedAt.products;
         var el = $('#adm-updated');
-        if (el) el.textContent = stamp ? 'Updated ' + LuminaDate.time(stamp) : '';
+        if (el) el.textContent = stamp ? t('Updated ', 'محدّث ') + LuminaDate.time(stamp) : '';
     }
 
     function setCount(name, value) {

@@ -185,6 +185,22 @@ function hasSessionHint() {
 }
 
 let currentLang = getCookie('lang') || 'en';
+
+// What a garment is called, for display only. The row keeps whatever the designer
+// typed; the page shows the Arabic word for it when the visitor reads Arabic.
+const GARMENT_WORDS = {
+    dress: 'فستان', dresses: 'فساتين', tshirt: 'تي شيرت', tee: 'تي شيرت', shirt: 'قميص',
+    blouse: 'بلوزة', skirt: 'جيبة', pants: 'بنطلون', trousers: 'بنطلون', shorts: 'شورت',
+    jacket: 'جاكيت', coat: 'معطف', blazer: 'بليزر', hoodie: 'هودي', sweater: 'بلوفر',
+    suit: 'بدلة', abaya: 'عباية', kaftan: 'قفطان', galabeya: 'جلابية', jumpsuit: 'جمبسوت'
+};
+
+function garmentLabel(value) {
+    const raw = String(value == null ? '' : value).trim();
+    if (!raw || currentLang !== 'ar') return raw;
+    const key = raw.toLowerCase().replace(/[\s_-]+/g, '');
+    return GARMENT_WORDS[key] || GARMENT_WORDS[raw.toLowerCase()] || raw;
+}
 let currentTheme = getCookie('theme') || 'dark';
 let showLimit = 9;
 let collectionProducts;
@@ -3008,7 +3024,7 @@ async function renderOrdersList() {
                             ${order.items.map(item => `
                                 <div class="flex items-center gap-3 min-w-0 max-w-full px-4 py-3 rounded-2xl border order-track-item">
                                     <div class="flex min-w-0 flex-col gap-1">
-                                        <span class="break-words text-[11px] font-black uppercase tracking-tight">${escapeHtml(item.product_name)}</span>
+                                        <span class="break-words text-[11px] font-black uppercase tracking-tight">${escapeHtml(garmentLabel(item.product_name))}</span>
                                         <div class="flex flex-wrap items-center gap-3">
                                             ${item.selected_size ? `<span class="text-[8px] font-black text-primary-cyan uppercase tracking-widest flex items-center gap-1"><i data-lucide="ruler" class="w-2.5 h-2.5"></i> ${escapeHtml(item.selected_size)}</span>` : ''}
                                             ${item.selected_color ? `<span class="text-[8px] font-black text-primary-gold uppercase tracking-widest flex items-center gap-1"><i data-lucide="palette" class="w-2.5 h-2.5"></i> ${escapeHtml(item.selected_color)}</span>` : ''}
@@ -3530,15 +3546,15 @@ async function renderOrdersInDashboard() {
                     <div id="breakdown-${order.id}" class="hidden mt-3 space-y-1"></div>
                     ${order.items.map(item => `
                     <button type="button" class="block text-[9px] font-black uppercase tracking-[0.2em] text-primary-cyan" data-quotation="${item.id}">
-                        ${currentLang === 'ar' ? 'عرض السعر' : 'The quotation'} · ${escapeHtml(item.product_name)}
+                        ${currentLang === 'ar' ? 'عرض السعر' : 'The quotation'} · ${escapeHtml(garmentLabel(item.product_name))}
                     </button>
                     <div id="quote-cust-${item.id}" class="hidden mt-2 space-y-1"></div>
                     <button type="button" class="block text-[9px] font-black uppercase tracking-[0.2em] text-gray-400" data-substitution="${item.id}">
-                        ${currentLang === 'ar' ? 'تغيير القماش' : 'A change of fabric'} · ${escapeHtml(item.product_name)}
+                        ${currentLang === 'ar' ? 'تغيير القماش' : 'A change of fabric'} · ${escapeHtml(garmentLabel(item.product_name))}
                     </button>
                     <div id="sub-cust-${item.id}" class="hidden mt-2 space-y-1"></div>
                     <button type="button" class="block text-[9px] font-black uppercase tracking-[0.2em] text-green-400" data-quality-cust="${item.id}">
-                        ${currentLang === 'ar' ? 'سجل الجودة' : 'The quality record'} · ${escapeHtml(item.product_name)}
+                        ${currentLang === 'ar' ? 'سجل الجودة' : 'The quality record'} · ${escapeHtml(garmentLabel(item.product_name))}
                     </button>
                     <div id="qual-cust-${item.id}" class="hidden mt-2 space-y-1"></div>
                     `).join('')}
@@ -3767,7 +3783,7 @@ async function openCutSheet(itemId) {
     overlay.innerHTML = '<section class="cut-sheet-panel" role="dialog" aria-modal="true" aria-label="Cut sheet">'
         + '<header><div><p class="cut-sheet-meta">Cut sheet</p>'
         + '<h2>' + escapeHtml(data.product_name) + '</h2>'
-        + '<p class="cut-sheet-meta">#' + escapeHtml(data.order_id) + ' · ' + escapeHtml(data.garment_type || '') + ' · fit ' + escapeHtml(data.fit || 'regular') + '</p></div>'
+        + '<p class="cut-sheet-meta">#' + escapeHtml(data.order_id) + ' · ' + escapeHtml(garmentLabel(data.garment_type || '')) + ' · fit ' + escapeHtml(data.fit || 'regular') + '</p></div>'
         + '<button type="button" data-close aria-label="Close cut sheet">&times;</button></header>'
         + '<dl>' + rows + '</dl>'
         + '<p class="cut-sheet-warning' + (data.can_cut ? ' is-ready' : '') + '">'
@@ -3859,7 +3875,7 @@ async function renderDesignerOrders() {
                         <div class="px-4 py-3 bg-white/5 rounded-xl border border-white/5 space-y-3">
                             <div class="flex items-center justify-between gap-3">
                                 <div class="min-w-0">
-                                    <p class="text-[11px] font-black uppercase text-white tracking-tighter truncate">${escapeHtml(item.product_name)}</p>
+                                    <p class="text-[11px] font-black uppercase text-white tracking-tighter truncate">${escapeHtml(garmentLabel(item.product_name))}</p>
                                     <p class="text-[8px] font-bold text-gray-500 uppercase tracking-widest">
                                         x${escapeHtml(item.quantity)}${item.selected_size ? ' | ' + escapeHtml(item.selected_size) : ''}${item.selected_color ? ' | ' + escapeHtml(item.selected_color) : ''}
                                     </p>
@@ -4402,7 +4418,7 @@ async function renderFitHistory() {
         cards.push(
             '<div class="glass p-6 rounded-[2rem] border border-white/5 space-y-3">' +
                 '<div class="flex justify-between items-start">' +
-                    '<div><p class="text-sm font-black uppercase tracking-tighter text-white">' + escapeHtml(garment) + '</p>' +
+                    '<div><p class="text-sm font-black uppercase tracking-tighter text-white">' + escapeHtml(garmentLabel(garment)) + '</p>' +
                     '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' +
                     escapeHtml(String(sheet.version || 1)) + (Number(sheet.version || 1) === 1 ? ' version' : ' versions') + ' on record</p></div>' +
                     '<span class="text-[8px] font-black uppercase tracking-widest text-primary-cyan">' + escapeHtml(String(sheet.status || '')) + '</span>' +
