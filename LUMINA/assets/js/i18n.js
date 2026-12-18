@@ -1454,7 +1454,10 @@
 "OPEN": "مفتوح",
 "CLOSED": "مغلق",
 "ACTIVE": "نشط",
-"INACTIVE": "غير نشط"
+"INACTIVE": "غير نشط",
+"Open": "افتح",
+"View": "عرض",
+"Total revenue": "إجمالي الإيرادات"
 };
 
     var COOKIE = 'lang';
