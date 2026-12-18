@@ -1350,7 +1350,32 @@
 "measurements": "المقاسات",
 "Messages": "الرسائل",
 "Nothing with a deadline yet. A deadline appears once an order has a lead time on its listing.": "لا شيء له موعد نهائي بعد. يظهر الموعد النهائي عندما يكون لطلب ما مدة تنفيذ في إعلانه.",
-"Nothing to share yet. A piece shows up here once its order is delivered.": "لا شيء للمشاركة بعد. تظهر القطعة هنا بعد تسليم طلبها."
+"Nothing to share yet. A piece shows up here once its order is delivered.": "لا شيء للمشاركة بعد. تظهر القطعة هنا بعد تسليم طلبها.",
+"No favorites curated yet.": "لا توجد قطع مفضلة بعد.",
+"free": "مجاني",
+"Free": "مجاني",
+"designer": "مصمم",
+"pending": "بانتظار الدفع",
+"Pending": "بانتظار الدفع",
+"processing": "قيد المعالجة",
+"Processing": "قيد المعالجة",
+"Confirmed": "مؤكد",
+"cancelled": "ملغي",
+"Cancelled": "ملغي",
+"Shipped": "تم الشحن",
+"delivered": "تم التوصيل",
+"Delivered": "تم التوصيل",
+"draft": "مسودة",
+"Draft": "مسودة",
+"Shoulder": "الكتف",
+"Length": "الطول",
+"Sleeve": "الكم",
+"Upper arm": "أعلى الذراع",
+"Neck": "الرقبة",
+"Not reviewed yet": "لم تُراجع بعد",
+"Measured and entered by the customer. Not reviewed yet.": "قيس وأُدخل من العميل، ولم تُراجع بعد.",
+"Sleeve is not on this sheet. It is required for a t-shirt.": "الكم غير مسجّل في هذه الورقة، وهو مطلوب للتي شيرت.",
+"Some numbers here need another look. The studio decides whether to ask you for a re-measure.": "بعض الأرقام هنا تحتاج مراجعة. يقرر الاستوديو ما إذا كان سيطلب منك إعادة القياس."
 };
 
     var COOKIE = 'lang';
