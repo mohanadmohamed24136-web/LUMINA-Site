@@ -8,8 +8,8 @@ function payload(text, promptTokens) {
     return { result: { response: text, usage: { prompt_tokens: promptTokens } }, success: true };
 }
 
-test('reading is off unless the deployment turns it on', () => {
-    assert.equal(reading.readingEnabled({}), false);
+test('reading is on unless the deployment turns it off', () => {
+    assert.equal(reading.readingEnabled({}), true);
     assert.equal(reading.readingEnabled({ TECH_PACK_READING: 'off' }), false);
     assert.equal(reading.readingEnabled({ TECH_PACK_READING: 'on' }), true);
 });
@@ -85,4 +85,35 @@ test('values are read as numbers with their unit, and prose is not a row', () =>
     assert.equal(rows[0].label, 'Chest width');
     assert.equal(rows[0].value, 54);
     assert.equal(rows[1].unit, 'cm');
+});
+
+
+test('a design image cannot give a measurement, and the numbers it reports are refused', () => {
+    const input = { mode: 'design', documentText: '', fields: [] };
+    const withNumbers = payload('Chest width: 54 cm\nShoulder width: 46 cm\nColour: natural linen', 6430);
+    const verdict = reading.assess(withNumbers, input);
+    assert.equal(verdict.accepted, false);
+    assert.equal(verdict.reason, 'measurement-from-image');
+    assert.equal(verdict.refused.length, 2);
+    assert.match(verdict.refused[0].reason, /cannot give a measurement/);
+    // What the picture does show is still read, so the designer sees something useful.
+    assert.ok(verdict.attributes.some((a) => /colour/i.test(a.label)));
+});
+
+test('a design image with only attributes is accepted, and needs no text layer', () => {
+    const input = { mode: 'design', documentText: '', fields: [] };
+    const clean = payload('Garment: shift dress\nColour: natural linen\nDetails: waist seam, pleated skirt', 6430);
+    const verdict = reading.assess(clean, input);
+    assert.equal(verdict.accepted, true);
+    assert.equal(verdict.reason, 'attributes-only');
+    assert.ok(verdict.attributes.length >= 2);
+    const validated = reading.validateRequest({ image: 'AAAA', mode: 'design' });
+    assert.deepEqual(validated.errors, []);
+    assert.equal(validated.mode, 'design');
+});
+
+test('a document still needs its text layer, whatever the mode default is', () => {
+    const missing = reading.validateRequest({ image: 'AAAA' });
+    assert.equal(missing.mode, 'document');
+    assert.match(missing.errors[0], /text is required/);
 });

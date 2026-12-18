@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LUMINA | Everything you can use</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <script>
+        tailwind.config = { darkMode: 'class', theme: { extend: { colors: { primary: { cyan: "#8A6A52", magenta: "#5B4636", gold: "#C9B79C" }, dark: { bg: "#14110E", card: "rgba(20, 20, 20, 0.7)", border: "rgba(255, 255, 255, 0.1)" } } } } };
+    </script>
+    <meta name="description" content="One page that says what LUMINA offers you, and where each thing lives.">
+</head>
+<body class="dark overflow-x-hidden bg-dark-bg">
+    <div class="bg-mesh"></div>
+    <main class="relative z-10 max-w-4xl mx-auto px-5 md:px-6 py-12 md:py-16 space-y-8">
+        <header class="space-y-3">
+            <a href="index.html" class="text-[9px] font-black uppercase tracking-[0.3em] text-primary-cyan">LUMINA</a>
+            <h1 class="text-3xl md:text-5xl font-black tracking-tighter uppercase text-white">Everything you <span class="text-primary-magenta">can use</span></h1>
+            <p class="text-gray-400 text-sm leading-relaxed max-w-2xl">One page that says what is available to you and where each thing lives. If something is not on this page, it is not open to you yet, and this page says so rather than leaving you to guess.</p>
+        </header>
+        <section id="everything-body" class="space-y-4">
+            <div class="glass p-6 rounded-[2rem] border border-white/5 text-[10px] font-black uppercase tracking-widest text-gray-500">Working out what you can use...</div>
+        </section>
+        <p class="text-[9px] font-black uppercase tracking-[0.2em] text-gray-500">Every entry here opens a page that works signed in.</p>
+    </main>
+    <script>
+        const CATALOGUE = {
+            customer: [
+                { title: 'AI Studio', href: 'ai-studio.html', detail: 'Describe a piece and generate four design images. Standard or High detail.' },
+                { title: 'Occasion Studio', href: 'occasion-studio.html', detail: 'Start from an occasion rather than a garment: a wedding, a work week, a trip.' },
+                { title: 'Your measurements', href: 'measure.html', detail: 'The sheet a piece is cut from, with a tape, a garment you own, or a photo estimate.' },
+                { title: 'Fit Passport', href: 'fit-passport.html', detail: 'Every number, its source and date, who confirmed it, what is missing and what changed.' },
+                { title: 'Your space', href: 'customer-dashboard.html', detail: 'Your orders, favourites, profile and the pieces you have shared.' },
+                { title: 'Cart and checkout', href: 'cart.html', detail: 'What you are buying, the shipping charge, and the test payment that takes no money.' },
+                { title: 'LUMINA for Business', href: 'business.html', detail: 'A run of pieces for a company: a request, a quotation, a sample, then batches.' },
+                { title: 'Finished pieces', href: 'gallery.html', detail: 'Pieces already made, ready to order as they are.' },
+                { title: 'Talk to us', href: 'contact.html', detail: 'A question, a correction, or something that went wrong.' }
+            ],
+            designer: [
+                { title: 'Your workspace', href: 'designer-portal.html', detail: 'What is waiting, what is being made, what is due, and your earnings.' },
+                { title: 'Garment analysis', href: 'garment-analysis.html', detail: 'Read a tech pack or a design image, see what was read and what was refused, and correct it.' },
+                { title: 'AI Studio', href: 'ai-studio.html', detail: 'Generate design images, standard or high detail, with the fallback named.' },
+                { title: 'Your measurements view', href: 'fit-passport.html', detail: 'The same passport the customer sees, so both read one page.' },
+                { title: 'Talk to us', href: 'contact.html', detail: 'A question about a piece, a material or a deadline.' }
+            ],
+            admin: [
+                { title: 'The console', href: 'admin-portal.html', detail: 'Overview, orders, products, measurements, materials, suppliers, production, analytics, moderation, gallery, designers, customers, conversations, feedback, money.' },
+                { title: 'Garment analysis', href: 'garment-analysis.html', detail: 'Read a tech pack or design image, with the text-layer guard and the refusal shown.' },
+                { title: 'Business requests', href: 'business.html', detail: 'The buyer side of a run: request, quotation, sample, batches, unit codes.' },
+                { title: 'Fit Passport', href: 'fit-passport.html', detail: 'What a customer is shown about their own numbers.' },
+                { title: 'Storefront', href: 'index.html', detail: 'The site as a customer sees it.' }
+            ]
+        };
+        const NOT_OPEN = {
+            customer: ['Circular (resale and repair) — the rules exist in the server, but there is no page to open it from yet, so it is not listed as something you can use.'],
+            designer: ['Quotations and pricing — the engine answers an estimate, but there is no signed-in page for a designer to ask it yet.'],
+            admin: ['Circular and quotations — both exist as server routes with no console view, so neither is listed as available.']
+        };
+        function escapeHtml(value) {
+            return String(value === null || value === undefined ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+        function card(item) {
+            return '<a href="' + escapeHtml(item.href) + '" class="block glass p-5 md:p-6 rounded-[1.5rem] border border-white/5 hover:border-primary-cyan/40 transition-all">' +
+                '<div class="flex items-baseline justify-between gap-3"><span class="text-[13px] md:text-sm font-black uppercase tracking-wide text-white">' + escapeHtml(item.title) + '</span>' +
+                '<span class="text-[9px] font-black uppercase tracking-widest text-primary-cyan">Open</span></div>' +
+                '<p class="text-[11px] md:text-xs text-gray-400 mt-2 leading-relaxed">' + escapeHtml(item.detail) + '</p></a>';
+        }
+        function render(role) {
+            const host = document.getElementById('everything-body');
+            const key = role === 'designer' ? 'designer' : (role === 'admin' ? 'admin' : 'customer');
+            const items = CATALOGUE[key];
+            const closed = NOT_OPEN[key] || [];
+            host.innerHTML = '<p class="text-[10px] font-black uppercase tracking-[0.3em] text-gray-500">Signed in as ' + escapeHtml(key) + '</p>' +
+                items.map(card).join('') +
+                (closed.length ? '<div class="glass p-5 md:p-6 rounded-[1.5rem] border border-white/5"><p class="text-[9px] font-black uppercase tracking-[0.3em] text-amber-300">Not open yet</p>' +
+                    closed.map(function (line) { return '<p class="text-[11px] text-gray-400 mt-2">' + escapeHtml(line) + '</p>'; }).join('') + '</div>' : '');
+        }
+        async function load() {
+            if (window.__PREVIEW_ROLE__) { render(window.__PREVIEW_ROLE__); return; }
+            try {
+                const res = await fetch(window.location.origin + '/api/auth/profile', { credentials: 'include' });
+                if (!res.ok) { render('customer'); return; }
+                const profile = await res.json();
+                render(profile && profile.role ? profile.role : 'customer');
+            } catch (err) { render('customer'); }
+        }
+        load();
+    </script>
+</body>
+</html>

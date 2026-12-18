@@ -60,3 +60,15 @@ The site will be available at `http://localhost:3000`.
 
 ---
 © 2026 LUMINA PROTOCOL | NEURAL FASHION NETWORK
+
+## The rule that keeps features findable
+
+A feature is not done until it has a visible entry point.
+
+That means: a page a signed-in person can reach by clicking, from somewhere they would
+naturally look, and one place per role (customer, designer, admin) that lists what is
+available to that role. A route with no page, a page with no link, and a link nobody
+would look for are all the same thing: not finished. `LUMINA/everything.html` is that
+one place for each role, and every new feature is added to it in the same commit that
+adds the feature.
+

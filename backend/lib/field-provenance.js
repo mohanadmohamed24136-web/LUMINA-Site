@@ -74,6 +74,11 @@ function fieldView(garment, values, marks) {
             confirmed_at: mark ? mark.confirmed_at : null,
             review_status: status,
             review_label: REVIEW_LABELS[status],
+            // A designer confirming a number is the only thing that makes it usable
+            // for cutting, so it is a field of its own rather than a colour.
+            designer_confirmed: status === 'cleared',
+            confirmed_by: mark ? (mark.recorded_by || null) : null,
+            recorded_at: mark ? (mark.created_at || null) : null,
             note: mark ? mark.note : null,
             provenance: mark ? provenanceLine(mark) : 'No source recorded for this number, so it cannot be called measured or estimated.'
         };
