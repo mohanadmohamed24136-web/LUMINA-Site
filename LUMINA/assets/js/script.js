@@ -2034,7 +2034,7 @@ async function initFinance() {
                             <span class="text-[9px] font-black uppercase tracking-widest">${t.status || 'Completed'}</span>
                         </div>
                     </td>
-                    <td class="py-6 text-[10px] font-bold text-gray-500">${new Date(t.created_at).toLocaleString()}</td>
+                    <td class="py-6 text-[10px] font-bold text-gray-500">${LuminaDate.dateTime(t.created_at)}</td>
                 </tr>
             `).join('');
         }
@@ -2103,7 +2103,7 @@ function renderSalesChart(salesItems) {
     // Group sales by date
     const salesByDate = {};
     salesItems.forEach(item => {
-        const date = new Date(item.date || item.created_at).toLocaleDateString();
+        const date = LuminaDate.date(item.date || item.created_at);
         salesByDate[date] = (salesByDate[date] || 0) + (parseFloat(item.price) * (item.quantity || 1));
     });
 
@@ -2191,7 +2191,7 @@ function renderActivityChart(products) {
     const activity = {};
     products.forEach(p => {
         const date = new Date(p.date);
-        const month = date.toLocaleString('default', { month: 'short' });
+        const month = LuminaDate.monthShort(date);
         activity[month] = (activity[month] || 0) + 1;
     });
 
@@ -2982,7 +2982,7 @@ async function renderOrdersList() {
                                 ${Number(order.payment_simulated) === 1 ? `<span class="px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/30">${currentLang === 'ar' ? 'دفعة تجريبية' : 'Test payment'}</span>` : ''}
                             </div>
                             <p class="text-gray-500 text-[10px] font-bold uppercase tracking-widest">
-                                ${new Date(order.date).toLocaleDateString(currentLang === 'ar' ? 'ar-EG' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+                                ${LuminaDate.dateLong(order.date)}
                             </p>
                         </div>
                         <div class="flex flex-col items-end gap-2">
@@ -3249,7 +3249,7 @@ async function renderChatList() {
 function chatTimeLabel(value) {
     const d = new Date(value);
     if (isNaN(d.getTime())) return '';
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return LuminaDate.time(d);
 }
 
 function chatDayLabel(value) {
@@ -3262,7 +3262,7 @@ function chatDayLabel(value) {
     };
     if (sameDay(d, today)) return 'Today';
     if (sameDay(d, yesterday)) return 'Yesterday';
-    return d.toLocaleDateString([], { day: 'numeric', month: 'long' });
+    return LuminaDate.dateLong(d);
 }
 
 // Polling runs only while a thread is open on screen.
@@ -3488,7 +3488,7 @@ async function renderOrdersInDashboard() {
                 <div class="flex justify-between items-start">
                     <div>
                         <h4 class="text-xl font-black uppercase tracking-tighter text-white">#${order.order_id}</h4>
-                        <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">${new Date(order.created_at).toLocaleDateString()}</p>
+                        <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">${LuminaDate.date(order.created_at)}</p>
                     </div>
                     <div class="text-right">
                         <span class="px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest ${order.status === 'delivered' ? 'bg-green-500/10 text-green-500' : 'bg-primary-cyan/10 text-primary-cyan'}">
@@ -3617,7 +3617,7 @@ document.addEventListener('click', async function (event) {
                 if (a.measurement) bits.push((currentLang === 'ar' ? 'ورقة القياس نسخة ' : 'measurements v') + a.measurement.version);
                 if (a.material) bits.push(a.material.name);
                 return '<p class="text-[10px] font-bold text-gray-400">' + escapeHtml(bits.join(' · ')) + ' · ' + formatPrice(a.unit_price) +
-                    ' · ' + escapeHtml(new Date(a.agreed_at).toLocaleDateString()) + '</p>';
+                    ' · ' + escapeHtml(LuminaDate.date(a.agreed_at)) + '</p>';
             }).join('');
             var stages = ((data.customer && data.customer.stages) || []).map(function (s) {
                 var who = s.by === 'you' ? (currentLang === 'ar' ? 'أنت' : 'you') : 'LUMINA';
@@ -3626,7 +3626,7 @@ document.addEventListener('click', async function (event) {
                 var move = String(s.from_label) === String(s.to_label)
                     ? escapeHtml(s.to_label)
                     : escapeHtml(s.from_label) + ' → ' + escapeHtml(s.to_label);
-                return '<p class="text-[9px] font-bold text-gray-500">' + escapeHtml(new Date(s.at).toLocaleString()) + ' · ' +
+                return '<p class="text-[9px] font-bold text-gray-500">' + escapeHtml(LuminaDate.dateTime(s.at)) + ' · ' +
                     move + ' · ' + who + '</p>';
             }).join('');
             var request = data.customer && data.customer.cancel_request;
@@ -3772,7 +3772,7 @@ async function openCutSheet(itemId) {
         + '<dl>' + rows + '</dl>'
         + '<p class="cut-sheet-warning' + (data.can_cut ? ' is-ready' : '') + '">'
         + (data.can_cut ? 'Cleared and deposit paid. Safe to cut.' : (data.sheet_status !== 'cleared' ? 'Sheet not cleared yet: do not cut.' : 'Deposit not paid yet: do not cut.')) + '</p>'
-        + '<p class="cut-sheet-meta">Frozen ' + (data.frozen_at ? escapeHtml(new Date(data.frozen_at).toLocaleString()) : 'at order') + (Number(data.lead_time_days) > 0 ? ' · ' + Number(data.lead_time_days) + ' day lead time' : '') + '</p>'
+        + '<p class="cut-sheet-meta">Frozen ' + (data.frozen_at ? escapeHtml(LuminaDate.dateTime(data.frozen_at)) : 'at order') + (Number(data.lead_time_days) > 0 ? ' · ' + Number(data.lead_time_days) + ' day lead time' : '') + '</p>'
         + '</section>';
     overlay.addEventListener('click', function (event) {
         if (event.target === overlay || event.target.hasAttribute('data-close')) overlay.remove();
@@ -3828,7 +3828,7 @@ async function renderDesignerOrders() {
                 <div class="flex flex-wrap justify-between items-start gap-3">
                     <div>
                         <h4 class="text-lg md:text-xl font-black uppercase tracking-tighter text-white">#${escapeHtml(order.order_id)}</h4>
-                        <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">${new Date(order.created_at).toLocaleDateString()}</p>
+                        <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">${LuminaDate.date(order.created_at)}</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         ${Number(order.payment_simulated) === 1 ? `<span class="px-3 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/30">Test order</span>` : ''}
@@ -4040,7 +4040,7 @@ async function loadDesignerWorkspace() {
             } else {
                 list.innerHTML = data.deadlines.map(function (row) {
                     const when = new Date(row.due_at);
-                    const date = when.toLocaleDateString();
+                    const date = LuminaDate.date(when);
                     const stage = row.state === 'making' ? 'being made' : 'not started';
                     return '<div class="flex items-center justify-between gap-3 px-4 py-3 bg-white/5 rounded-2xl border border-white/5">' +
                         '<div class="space-y-0.5">' +
@@ -4154,9 +4154,9 @@ function renderVerification(data) {
     const since = document.getElementById('verif-since');
     if (since) {
         const bits = [];
-        if (data.submitted_at) bits.push('submitted ' + new Date(data.submitted_at).toLocaleDateString());
-        if (data.verification_date) bits.push('verified ' + new Date(data.verification_date).toLocaleDateString());
-        if (data.rereview_due_at) bits.push('re-review ' + new Date(data.rereview_due_at).toLocaleDateString() + (data.rereview_overdue ? ' (overdue)' : ''));
+        if (data.submitted_at) bits.push('submitted ' + LuminaDate.date(data.submitted_at));
+        if (data.verification_date) bits.push('verified ' + LuminaDate.date(data.verification_date));
+        if (data.rereview_due_at) bits.push('re-review ' + LuminaDate.date(data.rereview_due_at) + (data.rereview_overdue ? ' (overdue)' : ''));
         since.textContent = bits.join(' · ');
     }
     const note = document.getElementById('verif-note');
@@ -4236,7 +4236,7 @@ function quotationStateTone(state) {
 function quotationLine(rev) {
     const bits = [formatPrice(rev.price)];
     if (rev.lead_time_days) bits.push(rev.lead_time_days + (currentLang === 'ar' ? ' يوم' : ' days'));
-    if (rev.expires_at) bits.push((currentLang === 'ar' ? 'ينتهي ' : 'expires ') + new Date(rev.expires_at).toLocaleDateString());
+    if (rev.expires_at) bits.push((currentLang === 'ar' ? 'ينتهي ' : 'expires ') + LuminaDate.date(rev.expires_at));
     return bits.join(' · ');
 }
 

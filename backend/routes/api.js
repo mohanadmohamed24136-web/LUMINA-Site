@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const pool = require('../config/db'); // Import the MySQL connection pool
+const dates = require('../lib/date-format');
 const testOrders = require('../lib/test-orders');
 const multer = require('multer');
 const { CloudinaryStorage } = require('multer-storage-cloudinary');
@@ -2133,7 +2134,7 @@ router.post('/products', requireDesigner, uploadMiddleware, async (req, res) => 
         // name reaches. `location` is still accepted in the body so the existing
         // form keeps working; it is simply not published.
         const finalName = name;
-        const dateStr = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        const dateStr = dates.dateLong(now, 'en');
 
         // How the piece is sold travels with the listing. A made-to-measure piece
         // is cut from the customer's sheet, so it must say how long that takes; a
@@ -2326,7 +2327,7 @@ router.post('/ai/publish', requireDesigner, async (req, res) => {
             name: name,
             architect: architect || 'LUMINA AI',
             price: parseFloat(price),
-            date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+            date: dates.dateLong(new Date(), 'en'),
             img: img,
             isSold: 0,
             status: 'approved',

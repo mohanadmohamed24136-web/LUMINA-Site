@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <script src="assets/js/i18n.js?v=20261219b"></script>
+    <script src="assets/js/date-format.js?v=20261219a"></script>
     <script src="assets/js/auth-return.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -98,7 +99,7 @@
             function month(value) {
                 const d = new Date(value);
                 if (isNaN(d.getTime())) return '';
-                return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+                return LuminaDate.monthYear(d);
             }
 
             function card(p) {

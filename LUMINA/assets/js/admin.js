@@ -78,14 +78,13 @@
     function dateLabel(value) {
         var d = parseDate(value);
         if (!d) return '—';
-        return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+        return LuminaDate.dateLong(d);
     }
 
     function dateTimeLabel(value) {
         var d = parseDate(value);
         if (!d) return '—';
-        return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + ', ' +
-            d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        return LuminaDate.dateLong(d) + ', ' + LuminaDate.time(d);
     }
 
     function ago(value) {
@@ -396,7 +395,7 @@
         var now = new Date();
         for (var i = (months || 6) - 1; i >= 0; i--) {
             var d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-            buckets.push({ key: d.getFullYear() + '-' + d.getMonth(), label: d.toLocaleDateString('en-GB', { month: 'short' }), real: 0, simulated: 0 });
+            buckets.push({ key: d.getFullYear() + '-' + d.getMonth(), label: LuminaDate.monthShort(d), real: 0, simulated: 0 });
         }
         var index = {};
         buckets.forEach(function (b) { index[b.key] = b; });
@@ -1410,7 +1409,7 @@
                     if (g.consent === 'yes' && g.review !== 'approved') actions += '<button class="adm-btn adm-btn--sm adm-btn--primary" data-gallery-review="' + esc(g.id) + '" data-review="approved">' + icon('check') + 'Show</button>';
                     if (g.review === 'approved') actions += '<button class="adm-btn adm-btn--sm" data-gallery-review="' + esc(g.id) + '" data-review="rejected">' + icon('x') + 'Hide</button>';
                     if (g.consent === 'yes' && g.review === 'pending') actions += '<button class="adm-btn adm-btn--sm adm-btn--danger" data-gallery-review="' + esc(g.id) + '" data-review="rejected">' + icon('x') + 'Reject</button>';
-                    return '<tr><td class="adm-cell-main">' + esc(g.name) + ' <span class="adm-cell-sub">#' + esc(g.id) + '</span></td><td>' + esc(g.designer_name || '') + '</td><td class="adm-cell-sub">' + esc(g.delivered_at ? new Date(g.delivered_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '') + '</td><td>' + said + '</td><td>' + review + '</td><td class="adm-num">' + (actions || (g.consent === 'yes' ? '—' : '<span class="adm-cell-sub">Waiting for the customer</span>')) + '</td></tr>';
+                    return '<tr><td class="adm-cell-main">' + esc(g.name) + ' <span class="adm-cell-sub">#' + esc(g.id) + '</span></td><td>' + esc(g.designer_name || '') + '</td><td class="adm-cell-sub">' + esc(g.delivered_at ? LuminaDate.dateLong(g.delivered_at) : '') + '</td><td>' + said + '</td><td>' + review + '</td><td class="adm-num">' + (actions || (g.consent === 'yes' ? '—' : '<span class="adm-cell-sub">Waiting for the customer</span>')) + '</td></tr>';
                 }).join('')) + '</div>';
             host.innerHTML = html;
         }).catch(function (err) {
@@ -2112,7 +2111,7 @@
         setCount('pending', pending);
         var stamp = state.loadedAt.orders || state.loadedAt.products;
         var el = $('#adm-updated');
-        if (el) el.textContent = stamp ? 'Updated ' + new Date(stamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+        if (el) el.textContent = stamp ? 'Updated ' + LuminaDate.time(stamp) : '';
     }
 
     function setCount(name, value) {
