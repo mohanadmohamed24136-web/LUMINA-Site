@@ -1457,7 +1457,10 @@
 "INACTIVE": "غير نشط",
 "Open": "افتح",
 "View": "عرض",
-"Total revenue": "إجمالي الإيرادات"
+"Total revenue": "إجمالي الإيرادات",
+"ADMIN CONTROL CENTER": "مركز الإدارة",
+"No source recorded for this number, so it cannot be called measured or estimated.": "لا يوجد مصدر مسجّل لهذا الرقم، فلا يمكن اعتباره مقيسًا أو مقدّرًا.",
+"No delivered piece cut from this sheet has feedback yet, so there is nothing to compare.": "لا توجد بعد قطعة مسلّمة قُصّت من هذه الورقة ولها ملاحظات، فلا شيء للمقارنة."
 };
 
     var COOKIE = 'lang';
