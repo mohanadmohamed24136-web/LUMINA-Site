@@ -92,10 +92,15 @@ async function connect(database) {
 }
 
 // Where the numbers live: three tables, each keyed to a profile.
+// keyColumn groups rows into one body; idColumn is the row that gets written. They are
+// different on purpose: a profile has several snapshots, all of which must take the same
+// transform, and each of which must be written on its own. Writing by keyColumn instead
+// of idColumn sets every snapshot of a profile to the last one read, which is a bug this
+// file had and the test below now guards.
 const SOURCES = [
-    { table: 'measurement_profiles', keyColumn: 'id', jsonColumns: ['values_json', 'review_fields_json'], heightColumn: 'height_cm', hasGarment: true },
-    { table: 'measurement_snapshots', keyColumn: 'profile_id', jsonColumns: ['values_json'], heightColumn: null, hasGarment: true },
-    { table: 'measurement_versions', keyColumn: 'profile_id', jsonColumns: ['values_json'], heightColumn: 'height_cm', hasGarment: false }
+    { table: 'measurement_profiles', keyColumn: 'id', idColumn: 'id', jsonColumns: ['values_json', 'review_fields_json'], heightColumn: 'height_cm', hasGarment: true },
+    { table: 'measurement_snapshots', keyColumn: 'profile_id', idColumn: 'id', jsonColumns: ['values_json'], heightColumn: null, hasGarment: true },
+    { table: 'measurement_versions', keyColumn: 'profile_id', idColumn: 'id', jsonColumns: ['values_json'], heightColumn: 'height_cm', hasGarment: false }
 ];
 
 async function alreadyDone(connection, kind, key) {
@@ -135,7 +140,7 @@ async function jitter(options) {
         const garmentByProfile = new Map();
 
         for (const source of SOURCES) {
-            const select = ['`' + source.keyColumn + '` AS profile_key']
+            const select = ['`' + source.keyColumn + '` AS profile_key', '`' + source.idColumn + '` AS row_key']
                 .concat(source.jsonColumns.map((c) => '`' + c + '`'))
                 .concat(source.heightColumn ? ['`' + source.heightColumn + '` AS height_value'] : [])
                 .concat(source.hasGarment ? ['garment_type'] : []);
@@ -176,8 +181,8 @@ async function jitter(options) {
                 }
                 if (!updates.length) continue;
                 if (!opts.dryRun) {
-                    params.push(row.profile_key);
-                    await connection.query('UPDATE `' + source.table + '` SET ' + updates.join(', ') + ' WHERE `' + source.keyColumn + '` = ?', params);
+                    params.push(row.row_key);
+                    await connection.query('UPDATE `' + source.table + '` SET ' + updates.join(', ') + ' WHERE `' + source.idColumn + '` = ?', params);
                 }
                 report.rows += 1;
                 report.fields += fields;

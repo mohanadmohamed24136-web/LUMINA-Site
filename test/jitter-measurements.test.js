@@ -44,3 +44,12 @@ test('a value outside the garment range is reported, not silently kept', () => {
     assert.ok(problems.length > 0);
     assert.equal(jitter.outOfRange('tshirt', { chest: 104 }).length, 0);
 });
+
+test('every row is written by its own primary key, never by the profile it shares', () => {
+    // A profile has several snapshots and they must not overwrite each other: writing by
+    // the grouping column set every snapshot of one profile to the last one read.
+    for (const source of jitter.SOURCES) {
+        assert.equal(source.idColumn, 'id', source.table + ' must be written by id');
+        assert.ok(source.keyColumn, source.table + ' still needs a column to group a body by');
+    }
+});
