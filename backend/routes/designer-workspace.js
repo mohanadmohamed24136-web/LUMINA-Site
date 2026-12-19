@@ -7,6 +7,7 @@
 // oversight means and because there is no way to sign in as somebody else.
 
 const express = require('express');
+const commissionRoutes = require('./commission');
 const router = express.Router();
 const pool = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
@@ -90,7 +91,7 @@ router.get('/designer-workspace/ready', async (req, res) => {
 // column existed reports no promise rather than an invented date.
 async function piecesFor(connection, designerEmail) {
     const [rows] = await connection.execute(
-        `SELECT i.id AS order_item_id, i.order_id, i.product_name, i.price, i.quantity,
+        `SELECT i.id AS order_item_id, i.order_id, i.product_name, i.price, i.quantity, i.making_cost,
                 i.production_stage, o.order_id AS order_code, o.status AS order_status,
                 o.created_at AS order_created_at, p.lead_time_days
          FROM order_items i
@@ -177,6 +178,9 @@ router.get('/designer/workspace', requireAuth, async (req, res) => {
     let connection;
     try {
         await ensureSchemaOnce();
+        // The making cost column arrives with the commission routes; the workspace
+        // reads it, so it makes sure it exists before selecting it.
+        await commissionRoutes.ensureColumn();
         const designerEmail = targetDesigner(req, res);
         if (!designerEmail) return;
         connection = await pool.getConnection();

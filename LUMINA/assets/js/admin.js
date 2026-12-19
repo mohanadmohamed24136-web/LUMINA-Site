@@ -771,6 +771,7 @@
             (order.customer_note ? '<dt>Customer note</dt><dd>' + esc(order.customer_note) + '</dd>' : '') +
             '</dl>';
         body += '<div id="order-passport"><div class="adm-hint">Loading the passport…</div></div>';
+        body += '<div id="order-money"><div class="adm-hint">Loading the split…</div></div>';
         body += '<div class="adm-section-title">Items</div>';
         if (items.length) {
             body += '<div class="adm-items">' + items.map(function (item) {
@@ -803,6 +804,7 @@
         loadPassport(order.id)
             .then(function () { return loadCancelRequest(order.id); })
             .then(function () { loadAssignment(order.id); })
+            .then(function () { loadMoney(order.id); })
             .then(function () { loadRecommendations(order.id); })
             .then(function () { loadQualityRecords(order.id); });
     }
@@ -811,6 +813,88 @@
     // from the records, and the pick is stored with who made it and when. An
     // unverified workshop can be attached, but not silently: the console asks first
     // and the acknowledgement is kept on the record.
+    // The money on an order: what the customer paid, what the workshop charges, what
+    // the designer is owed and what LUMINA keeps. The making cost is recorded here,
+    // per piece, because the split cannot be computed without it and nothing on the
+    // order carried it. A piece with no cost shows no share rather than a guess.
+    function loadMoney(orderId) {
+        var host = document.getElementById('order-money');
+        if (!host) return Promise.resolve();
+        return request('/admin/orders/' + orderId + '/money').then(function (data) {
+            var target = document.getElementById('order-money');
+            if (!target) return;
+            var split = data.split;
+            var ratePct = Math.round(split.rate * 100);
+            var rows = split.lines.map(function (line) {
+                var makingCell = line.making === null
+                    ? '<input class="adm-input" style="width:110px;display:inline-block" type="number" step="0.01" min="0" placeholder="' +
+                      esc(t('not recorded', 'غير مسجّل')) + '" data-making-cost="' + esc(line.item_id) + '" value="">'
+                    : money(line.making) + ' <button class="adm-btn adm-btn--sm adm-btn--icon" data-making-edit="' + esc(line.item_id) + '" title="' + esc(t('Change', 'تغيير')) + '">' + icon('pencil') + '</button>';
+                return '<tr>' +
+                    '<td class="adm-cell-main">' + esc(line.product_name || '—') + (line.quantity > 1 ? ' ×' + line.quantity : '') + '</td>' +
+                    '<td class="adm-num">' + money(line.sale) + '</td>' +
+                    '<td class="adm-num">' + makingCell + '</td>' +
+                    '<td class="adm-num">' + (line.designer_fee === null ? '—' : money(line.designer_fee)) + '</td>' +
+                    '<td class="adm-num">' + (line.lumina_margin === null ? '—' : money(line.lumina_margin)) + '</td>' +
+                    '</tr>';
+            }).join('');
+            var totals = split.totals;
+            var note = t(
+                'The designer fee is ' + ratePct + '% of what is left after the making cost, not of the sale.',
+                'حصة المصمم هي ' + ratePct + '% مما يتبقى بعد خصم تكلفة التنفيذ، لا من سعر البيع.'
+            );
+            if (split.rate_is_default) {
+                note += ' ' + t('This rate is a default and has not been confirmed.', 'هذه النسبة افتراضية ولم تُعتمد بعد.');
+            }
+            var pending = totals.lines_without_making_cost
+                ? '<div class="adm-hint" style="margin-top:6px">' + esc(t(
+                    totals.lines_without_making_cost + ' piece(s) have no making cost recorded, so they are left out of the totals.',
+                    totals.lines_without_making_cost + ' قطعة بلا تكلفة تنفيذ مسجّلة، فهي خارج الإجمالي.'
+                )) + '</div>'
+                : '';
+            target.innerHTML = '<div class="adm-card" style="margin-top:12px"><div class="adm-section-title">' + esc(t('The money on this order', 'المال في هذا الطلب')) + '</div>' +
+                '<div class="adm-hint" style="margin-bottom:8px">' + esc(note) + '</div>' +
+                '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>' +
+                '<th>' + esc(t('Piece', 'القطعة')) + '</th><th class="adm-num">' + esc(t('Sale', 'البيع')) + '</th><th class="adm-num">' + esc(t('Making cost', 'تكلفة التنفيذ')) + '</th><th class="adm-num">' + esc(t('Designer fee', 'حصة المصمم')) + '</th><th class="adm-num">' + esc(t('LUMINA margin', 'هامش LUMINA')) + '</th>' +
+                '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+                '<div class="adm-total-row"><span>' + esc(t('Sale', 'البيع')) + '</span><span>' + money(totals.sale) + '</span></div>' +
+                '<div class="adm-total-row"><span>' + esc(t('Making cost', 'تكلفة التنفيذ')) + '</span><span>' + money(totals.making) + '</span></div>' +
+                '<div class="adm-total-row"><span>' + esc(t('Designer fee', 'حصة المصمم')) + '</span><span>' + money(totals.designer_fee) + '</span></div>' +
+                '<div class="adm-total-row"><span>' + esc(t('LUMINA margin', 'هامش LUMINA')) + '</span><span>' + money(totals.lumina_margin) + '</span></div>' +
+                pending + '</div>';
+            target.querySelectorAll('[data-making-cost]').forEach(function (input) {
+                input.addEventListener('change', function () { saveMakingCost(orderId, input); });
+            });
+            target.querySelectorAll('[data-making-edit]').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    var id = button.getAttribute('data-making-edit');
+                    var cell = button.parentNode;
+                    cell.innerHTML = '<input class="adm-input" style="width:110px;display:inline-block" type="number" step="0.01" min="0" data-making-cost="' + esc(id) + '">';
+                    var input = cell.querySelector('[data-making-cost]');
+                    input.focus();
+                    input.addEventListener('change', function () { saveMakingCost(orderId, input); });
+                });
+            });
+        }).catch(function (err) {
+            var target = document.getElementById('order-money');
+            if (target) target.innerHTML = '<div class="adm-card" style="margin-top:12px"><div class="adm-hint">' + esc(err.message) + '</div></div>';
+        });
+    }
+
+    function saveMakingCost(orderId, input) {
+        var itemId = input.getAttribute('data-making-cost');
+        var raw = input.value;
+        return request('/admin/orders/' + orderId + '/items/' + itemId + '/making-cost', {
+            method: 'PUT',
+            body: { making_cost: raw === '' ? null : Number(raw) }
+        }).then(function () {
+            toast(t('Making cost recorded', 'سُجّلت تكلفة التنفيذ'));
+            return loadMoney(orderId);
+        }).catch(function (err) {
+            toast(err.message, 'error');
+        });
+    }
+
     function loadAssignment(orderId) {
         var host = document.getElementById('order-passport');
         if (!host) return Promise.resolve();

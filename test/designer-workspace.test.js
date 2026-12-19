@@ -42,9 +42,30 @@ test('the workspace counts real pieces and keeps cancelled orders out of the mon
     assert.equal(summary.counts.making, 1);
     assert.equal(summary.counts.in_progress, 2);
     assert.equal(summary.counts.delivered, 1);
-    assert.equal(summary.earnings.live, 4500);
-    assert.equal(summary.earnings.delivered, 1500);
-    assert.equal(summary.earnings.total, 6000);
+    // What those pieces sold for is reported as gross; what the designer is owed is the
+    // commission on each piece, and none of these rows carries a making cost yet, so
+    // the share is nothing and the panel says how many pieces are waiting on one.
+    assert.equal(summary.earnings.gross_live, 4500);
+    assert.equal(summary.earnings.gross_delivered, 1500);
+    assert.equal(summary.earnings.gross_total, 6000);
+    assert.equal(summary.earnings.live, 0);
+    assert.equal(summary.earnings.delivered, 0);
+    assert.equal(summary.earnings.pieces_without_making_cost, 3);
+});
+
+test('a piece with a recorded making cost pays the designer the rate on the remainder', () => {
+    const summary = workspace.summarise({
+        now: NOW,
+        items: [
+            piece({ order_item_id: 1, price: '1500.00', quantity: 1, making_cost: '296.55' })
+        ]
+    });
+    // 1500 - 296.55 = 1203.45, and 20% of that is 240.69.
+    assert.equal(summary.earnings.live, 240.69);
+    assert.equal(summary.earnings.gross_live, 1500);
+    assert.equal(summary.earnings.pieces_without_making_cost, 0);
+    assert.equal(summary.earnings.rate, 0.2);
+    assert.equal(summary.earnings.rate_is_default, true);
 });
 
 test('a deadline comes from the listing lead time, and a piece with none reports none', () => {

@@ -4,10 +4,13 @@
 // Two rules hold this file together.
 //   1. Every number comes from real order rows. Nothing is padded, and an empty
 //      studio reads as zero rather than as a broken panel.
-//   2. The platform's own money never appears here. Earnings are the price of the
-//      designer's pieces as agreed on the order. The cost estimate, the margin and
-//      the supplier lines live in the pricing module and are not read by this one,
-//      so there is nothing to leak even by accident.
+//   2. Earnings are the designer's share of each piece, not the piece's price. The
+//      share comes from the commission module: the rate applied to what is left
+//      after the workshop's making cost, so a sale cannot credit the designer money
+//      that has already been spent. A piece whose making cost is not recorded yet is
+//      counted on its own rather than assumed to be free.
+
+const commission = require('./commission');
 
 const MAKING_STAGES = ['in_production', 'quality_check'];
 const DONE_STAGES = ['delivery'];
@@ -53,6 +56,7 @@ function summarise(input) {
 
     const counts = { new_orders: 0, making: 0, delivered: 0 };
     const money = { live: 0, delivered: 0 };
+    const share = { live: 0, delivered: 0, pending: 0 };
     let dueSoon = 0;
     let overdue = 0;
     const deadlines = [];
@@ -61,14 +65,24 @@ function summarise(input) {
         const state = pieceState(item);
         const quantity = Number(item.quantity) || 1;
         const value = round2((Number(item.price) || 0) * quantity);
+        const line = commission.splitLine({
+            sale: value,
+            making: (item.making_cost === null || item.making_cost === undefined)
+                ? null
+                : round2((Number(item.making_cost) || 0) * quantity)
+        });
 
         if (state === 'cancelled') continue;
         if (state === 'delivered') {
             counts.delivered += 1;
             money.delivered = round2(money.delivered + value);
+            if (line.known) share.delivered = round2(share.delivered + line.designer_fee);
+            else share.pending += 1;
             continue;
         }
         money.live = round2(money.live + value);
+        if (line.known) share.live = round2(share.live + line.designer_fee);
+        else share.pending += 1;
         if (state === 'making') counts.making += 1;
         else counts.new_orders += 1;
 
@@ -104,9 +118,18 @@ function summarise(input) {
             overdue: overdue
         },
         earnings: {
-            live: money.live,
-            delivered: money.delivered,
-            total: round2(money.live + money.delivered),
+            // What the designer is owed: the commission on each piece, not its price.
+            live: share.live,
+            delivered: share.delivered,
+            total: round2(share.live + share.delivered),
+            // What those pieces sold for, so the two numbers can be read together.
+            gross_live: money.live,
+            gross_delivered: money.delivered,
+            gross_total: round2(money.live + money.delivered),
+            // Pieces whose workshop cost is not recorded have no share yet.
+            pieces_without_making_cost: share.pending,
+            rate: commission.configuredRate(),
+            rate_is_default: commission.rateIsDefault(),
             currency: (input && input.currency) || 'EGP'
         },
         deadlines: deadlines.slice(0, 8),

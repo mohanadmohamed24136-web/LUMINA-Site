@@ -13,6 +13,7 @@ const materialRoutes = require('./backend/routes/materials');
 const pricingRoutes = require('./backend/routes/pricing');
 const designerWorkspaceRoutes = require('./backend/routes/designer-workspace');
 // Admin-only data repairs that must not wait for a database session.
+const commissionRoutes = require('./backend/routes/commission');
 const maintenanceRoutes = require('./backend/routes/maintenance');
 // The production network: workshops as records, with a person's assignment on each order.
 const workshopRoutes = require('./backend/routes/workshops');
@@ -258,6 +259,7 @@ app.use('/api', materialRoutes.router);
 app.use('/api', pricingRoutes.router);
 // The designer workspace: real order counts, deadlines, earnings, and capacity.
 app.use('/api', designerWorkspaceRoutes.router);
+app.use('/api', commissionRoutes.router);
 app.use('/api', maintenanceRoutes.router);
 app.use('/api', workshopRoutes.router);
 app.use('/api', designerVerificationRoutes.router);
