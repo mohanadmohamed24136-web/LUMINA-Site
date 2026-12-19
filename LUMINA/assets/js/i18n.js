@@ -1819,12 +1819,91 @@
     // ---- the switch ------------------------------------------------------
     // One control, the same on every page, because twenty of the twenty-two pages
     // had no way to change language at all.
+    //
+    // The bottom corners were already taken before it arrived: the chat bubble owns the
+    // bottom right, the tour's help button the bottom left, the toast strip the middle.
+    // The pill used to be pinned into a corner at z-index 9998, so on a phone it sat on
+    // top of the chat bubble (a customer photographed exactly that), it sat on the tour
+    // button in Arabic, and it floated over dialogs. Now it measures what is already in
+    // its corner and takes the lane above it, it stays under dialogs instead of over
+    // them, and it publishes the height of that stack so a toast clears it too.
+    var CORNER_EDGE = 18;
+    var CORNER_GAP = 12;
+    // Above the page's own chrome (the nav is 50) and below every dialog (100 and up).
+    var SWITCH_Z = 90;
+
+    function shown(el) {
+        if (!el) return false;
+        var style = window.getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+        var rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+    }
+
+    // How far up the viewport each piece of furniture in this corner reaches.
+    function cornerOccupants(side) {
+        var ids = ['lumina-chat-launcher', 'tour-help'];
+        var heights = [];
+        for (var i = 0; i < ids.length; i++) {
+            var el = document.getElementById(ids[i]);
+            if (!shown(el)) continue;
+            var rect = el.getBoundingClientRect();
+            var centre = rect.left + rect.width / 2;
+            var sameCorner = side === 'left' ? centre < window.innerWidth / 2 : centre > window.innerWidth / 2;
+            if (sameCorner) heights.push(window.innerHeight - rect.top);
+        }
+        return heights;
+    }
+
+    function setStyle(el, prop, value) {
+        if (el.style[prop] !== value) el.style[prop] = value;
+    }
+
+    // The toast strip reads this so it lands above the corner furniture, not under it.
+    function publishStack(pixels) {
+        var value = Math.round(pixels) + 'px';
+        var root = document.documentElement;
+        if (root.style.getPropertyValue('--lumina-corner-stack') !== value) {
+            root.style.setProperty('--lumina-corner-stack', value);
+        }
+    }
+
+    function layoutSwitch() {
+        if (!button) return;
+        // The chat panel is a dialog and covers a phone screen. Nothing of ours floats
+        // over a dialog, so the switch steps aside while it is open.
+        if (shown(document.getElementById('lumina-chat-panel'))) {
+            setStyle(button, 'display', 'none');
+            publishStack(0);
+            return;
+        }
+        setStyle(button, 'display', '');
+        var rtl = window.getComputedStyle(document.documentElement).direction === 'rtl';
+        var side = rtl ? 'left' : 'right';
+        setStyle(button, 'right', side === 'right' ? CORNER_EDGE + 'px' : 'auto');
+        setStyle(button, 'left', side === 'left' ? CORNER_EDGE + 'px' : 'auto');
+        var heights = cornerOccupants(side);
+        var bottom = CORNER_EDGE;
+        for (var i = 0; i < heights.length; i++) bottom = Math.max(bottom, heights[i] + CORNER_GAP);
+        setStyle(button, 'bottom', bottom + 'px');
+        publishStack(bottom + (button.offsetHeight || 34) + CORNER_GAP);
+    }
+
+    var layoutQueued = false;
+    function queueLayout() {
+        if (layoutQueued) return;
+        layoutQueued = true;
+        var run = function () { layoutQueued = false; layoutSwitch(); };
+        if (window.requestAnimationFrame) window.requestAnimationFrame(run);
+        else setTimeout(run, 16);
+    }
+
     function buildSwitch() {
         if (document.getElementById('lumina-lang-switch')) { button = document.getElementById('lumina-lang-switch'); return; }
         button = document.createElement('button');
         button.id = 'lumina-lang-switch';
         button.type = 'button';
-        button.style.cssText = 'position:fixed;z-index:9998;bottom:18px;padding:11px 18px;border-radius:999px;'
+        button.style.cssText = 'position:fixed;z-index:' + SWITCH_Z + ';padding:11px 18px;border-radius:999px;'
             + 'background:rgba(20,17,14,0.92);color:#F5F0E8;border:1px solid rgba(245,240,232,0.22);'
             + 'font:600 12px/1 "Plus Jakarta Sans","IBM Plex Sans Arabic",sans-serif;letter-spacing:0.06em;'
             + 'cursor:pointer;backdrop-filter:blur(10px);box-shadow:0 8px 28px rgba(0,0,0,0.4);';
@@ -1834,15 +1913,24 @@
         document.body.appendChild(button);
     }
 
+    // A toast is transient and centred, so on a narrow screen it reaches into both
+    // corners. The stack the switch publishes is where it has to sit above.
+    function ensureCornerCss() {
+        if (document.getElementById('lumina-corner-css')) return;
+        var style = document.createElement('style');
+        style.id = 'lumina-corner-css';
+        style.textContent = '@media (max-width:639px){#toast-container{bottom:calc(1rem + var(--lumina-corner-stack,0px)) !important;}}';
+        document.head.appendChild(style);
+    }
+
     function updateSwitch() {
         if (!button) return;
         button.textContent = lang === 'ar' ? 'English' : 'العربية';
         button.setAttribute('aria-label', lang === 'ar' ? 'Switch the site to English' : 'تحويل الموقع إلى العربية');
-        button.style.right = lang === 'ar' ? 'auto' : '18px';
-        button.style.left = lang === 'ar' ? '18px' : 'auto';
         button.style.fontFamily = lang === 'ar'
             ? '"IBM Plex Sans Arabic","Plus Jakarta Sans",sans-serif'
             : '"Plus Jakarta Sans","IBM Plex Sans Arabic",sans-serif';
+        layoutSwitch();
     }
 
     function setLang(next) {
@@ -1862,10 +1950,20 @@
     function start() {
         applyDirection();
         buildSwitch();
+        ensureCornerCss();
         if (lang === 'ar') apply();
         updateSwitch();
+        // The chat bubble is added after the sign-in check answers and the tour button
+        // once a role is known, both later than this script, and the viewport changes
+        // when a phone is turned. Every one of those moves the lane the switch sits in.
+        window.addEventListener('resize', queueLayout);
+        window.addEventListener('orientationchange', queueLayout);
+        window.addEventListener('load', queueLayout);
+        setTimeout(queueLayout, 600);
+        setTimeout(queueLayout, 2000);
         if (observer) observer.disconnect();
         observer = new MutationObserver(function (records) {
+            queueLayout();
             if (lang !== 'ar') return;
             for (var i = 0; i < records.length; i++) {
                 var record = records[i];
@@ -1876,7 +1974,7 @@
                 }
             }
         });
-        observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+        observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style', 'class'] });
     }
 
     window.LuminaI18n = {
