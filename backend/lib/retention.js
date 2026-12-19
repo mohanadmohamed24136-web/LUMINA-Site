@@ -29,6 +29,16 @@ const RULES = {
     batch: 200
 };
 
+// A pause switch, because the period is the owner's decision and not the code's.
+// Setting RETENTION_PAUSED stops the automatic run and leaves every step in place,
+// so a period can be reconsidered without deleting the machinery that enforces it.
+// The admin route can still run it deliberately, and a dry run counts what a real
+// run would remove without removing anything.
+function paused(env) {
+    const raw = String(((env || process.env || {}).RETENTION_PAUSED) || '').trim().toLowerCase();
+    return raw === '1' || raw === 'true' || raw === 'yes' || raw === 'on';
+}
+
 const RUNS_TABLE = `CREATE TABLE IF NOT EXISTS retention_runs (
     day DATE NOT NULL PRIMARY KEY,
     started_at DATETIME NOT NULL,
@@ -75,12 +85,14 @@ async function claimToday() {
 
 // Media whose deletion date has arrived: the file goes, the row keeps the record
 // that it went.
-async function purgeExpiredMedia() {
+async function purgeExpiredMedia(options) {
+    const dry = !!(options && options.dryRun);
     const [rows] = await pool.execute(
         `SELECT id, public_id FROM measurement_media
          WHERE deleted_at IS NULL AND delete_after <= CURDATE()
          ORDER BY delete_after ASC LIMIT ${RULES.batch}`
     );
+    if (dry) return { queued: rows.length, removed: 0, wouldRemove: rows.length, dryRun: true };
     let removed = 0;
     for (const row of rows) {
         if (await media.destroyUrl(row.public_id)) {
@@ -94,7 +106,8 @@ async function purgeExpiredMedia() {
 // Sheets belonging to an account that no longer exists. Their images go first so
 // the public ids are not lost with the cascade, then the sheet and everything
 // hanging off it.
-async function purgeOrphanMeasurements() {
+async function purgeOrphanMeasurements(options) {
+    const dry = !!(options && options.dryRun);
     const [profiles] = await pool.execute(
         `SELECT p.id FROM measurement_profiles p
          LEFT JOIN users u ON u.email = p.user_email
@@ -102,6 +115,7 @@ async function purgeOrphanMeasurements() {
          ORDER BY p.updated_at ASC LIMIT ${RULES.batch}`
     );
     if (profiles.length === 0) return { profiles: 0, images: 0 };
+    if (dry) return { profiles: 0, images: 0, wouldRemove: profiles.length, dryRun: true };
     const ids = profiles.map((row) => row.id);
     const placeholders = ids.map(() => '?').join(',');
     let images = 0;
@@ -126,12 +140,16 @@ async function purgeOrphanMeasurements() {
     return { profiles: Number(result.affectedRows) || 0, images: images };
 }
 
-async function runSteps() {
+async function runSteps(options) {
+    const dry = !!(options && options.dryRun);
     const summary = { orphanMeasurements: null, expiredMedia: null, rateLimitCounters: 0, failures: [] };
+    if (dry) summary.dryRun = true;
     const steps = [
-        ['orphanMeasurements', purgeOrphanMeasurements],
-        ['expiredMedia', purgeExpiredMedia],
-        ['rateLimitCounters', async () => { summary.rateLimitCounters = await rateLimit.purgeExpired(); }]
+        ['orphanMeasurements', () => purgeOrphanMeasurements(options)],
+        ['expiredMedia', () => purgeExpiredMedia(options)],
+        // Rate-limit counters are pure bookkeeping and hold nothing about a person,
+        // so a dry run leaves them alone rather than reporting a number it did not act on.
+        ['rateLimitCounters', async () => { if (!dry) summary.rateLimitCounters = await rateLimit.purgeExpired(); }]
     ];
     for (const [name, step] of steps) {
         try {
@@ -160,6 +178,11 @@ async function finishToday(summary) {
 // null when another instance had already claimed the day.
 async function runOnce(options) {
     const opts = options || {};
+    if (opts.dryRun) {
+        // Nothing is claimed and nothing is recorded: a dry run must leave no trace
+        // that could stop today's real run from happening.
+        return await runSteps({ dryRun: true });
+    }
     if (!opts.force) {
         const claimed = await claimToday();
         if (!claimed) return null;
@@ -179,6 +202,11 @@ async function runOnce(options) {
 // cannot freeze it half way.
 let checkedDay = null;
 async function maybeRun() {
+    if (paused()) {
+        // Paused is not the same as done: the day is left unclaimed, so lifting the
+        // pause runs the day's retention on the next request.
+        return { paused: true, ran: false };
+    }
     const today = todayKey();
     if (checkedDay === today) return null;
     checkedDay = today;
@@ -209,4 +237,4 @@ async function status() {
     });
 }
 
-module.exports = { RULES, maybeRun, runOnce, status, ensureSchemaOnce, todayKey };
+module.exports = { RULES, paused, maybeRun, runOnce, status, ensureSchemaOnce, todayKey };
