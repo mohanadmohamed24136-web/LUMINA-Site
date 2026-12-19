@@ -8,10 +8,16 @@ function payload(text, promptTokens) {
     return { result: { response: text, usage: { prompt_tokens: promptTokens } }, success: true };
 }
 
-test('reading is on unless the deployment turns it off', () => {
-    assert.equal(reading.readingEnabled({}), true);
+test('reading is off unless the deployment turns it on', () => {
+    // Defaulting on would switch a path that sends a customer's document to a
+    // third-party model as a side effect of deploying. Nothing turns it on but a
+    // deliberate decision, so an empty environment is off.
+    assert.equal(reading.readingEnabled({}), false);
     assert.equal(reading.readingEnabled({ TECH_PACK_READING: 'off' }), false);
+    assert.equal(reading.readingEnabled({ TECH_PACK_READING: '' }), false);
+    assert.equal(reading.readingEnabled({ TECH_PACK_READING: 'maybe' }), false);
     assert.equal(reading.readingEnabled({ TECH_PACK_READING: 'on' }), true);
+    assert.equal(reading.readingEnabled({ TECH_PACK_READING: ' ON ' }), true);
 });
 
 test('a request needs the image and the text layer it will be checked against', () => {

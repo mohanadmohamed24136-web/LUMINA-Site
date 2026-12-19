@@ -18,7 +18,7 @@ const REFUSAL = /(cannot|can't|can not|unable to|not able to)\s+(?:directly\s+)?
 // a reading that cannot be checked against the document is refused whatever the flag
 // says, so leaving the feature on does not lower the guard.
 function readingEnabled(env) {
-    return String((env && env.TECH_PACK_READING) || '').trim().toLowerCase() !== 'off';
+    return String((env && env.TECH_PACK_READING) || '').trim().toLowerCase() === 'on';
 }
 
 // Two inputs, two rules. A document has a text layer to check against. A picture
