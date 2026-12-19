@@ -17,6 +17,26 @@ LUMINA is a high-end, cyberpunk-inspired fashion platform where designers (Archi
    node migrate_real_subscription.js
    ```
 
+### 2a. Schema changes from now on
+A new schema change is a numbered file in `backend/migrations`, named `NNN_what_it_does.sql`,
+and it is applied by a person, on purpose:
+
+```bash
+npm run migrate:dry   # show what would be applied, change nothing
+npm run migrate       # apply what is pending, record it in schema_migrations
+```
+
+The runner creates `schema_migrations` (version, name, checksum, statements, duration,
+applied_at), applies pending files in numeric order, and refuses to run if a file that
+was already applied has been edited since. Every migration is written to be safe to run
+twice, because TiDB commits DDL immediately: a migration that dies half way is finished
+by running the command again rather than rolled back.
+
+The guarded ALTERs that run at boot are untouched and stay until pre-launch, by the
+owner's decision. They and this runner do not touch each other: the runner only reads
+and writes `schema_migrations`, and a migration must never repeat a column that a boot
+ALTER adds.
+
 ### 3. Environment Configuration
 1. Copy `backend/.env.example` to `.env` in the project root. The server loads
    `.env` from the directory it is started in, which is the root, not `backend/`.
