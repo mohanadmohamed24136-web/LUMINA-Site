@@ -1561,7 +1561,14 @@
 "tshirt": "تي شيرت",
 "Dress": "فستان",
 "DRESS": "فستان",
-"dress": "فستان"
+"dress": "فستان",
+"Measurement": "المقاس",
+"Value": "القيمة",
+"Source": "المصدر",
+"What changed": "ما تغيّر",
+"One version only, so there is nothing to compare yet.": "نسخة واحدة فقط، فلا شيء للمقارنة بعد.",
+"After a delivered piece": "بعد تسليم قطعة",
+"Each number carries its own source. Where a number has no source recorded, this page says so rather than calling it measured.": "كل رقم يحمل مصدره. وحين لا يكون لرقم مصدر مسجّل، تقول هذه الصفحة ذلك بدلًا من اعتباره مقيسًا."
 };
 
     var COOKIE = 'lang';
