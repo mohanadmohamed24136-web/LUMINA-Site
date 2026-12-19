@@ -37,6 +37,43 @@ owner's decision. They and this runner do not touch each other: the runner only 
 and writes `schema_migrations`, and a migration must never repeat a column that a boot
 ALTER adds.
 
+### 2b. The staging database
+There is one production database and one staging database, both on the same TiDB
+cluster. Staging exists so a schema change, a migration or a job can be tried against
+real shapes before it touches the live site. It reads the same `DB_*` environment
+variables the app reads, so no host, user or password belongs in this repository:
+
+```bash
+export DB_NAME=lumina_staging          # the app and every script below honour this
+node backend/scripts/db-snapshot.js create-db lumina_staging
+node backend/scripts/db-snapshot.js dump /tmp/prod.sql
+node backend/scripts/db-snapshot.js restore /tmp/prod.sql lumina_staging
+node backend/scripts/db-snapshot.js compare lumina_staging   # exits non-zero if any table differs
+npm run migrate                                             # against staging, not production
+```
+
+**A restored copy is scrubbed, and this is not optional.** A dump of production carries
+real people: names, emails, phones, shipping addresses, chat message bodies, password
+hashes. Restoring it into staging puts that data in a second place, outside the privacy
+policy and outside the retention job, which only ever cleans production. So the step
+after every restore is:
+
+```bash
+node backend/scripts/scrub-staging.js --dry-run   # what it would replace
+node backend/scripts/scrub-staging.js             # replace it
+```
+
+It refuses to run unless the database name contains `staging`, and refuses outright if
+the name is `test`. It replaces every personal value with an invented one, keeps one
+invented value per original so an email in `orders` still finds its user, and touches
+nothing else: same rows, same keys, same statuses, same dates, same amounts. Running it
+twice changes nothing the second time. Body measurement numbers are left as they are and
+belong to no identity once the person's columns are gone; if they should be perturbed
+too, that is a separate decision.
+
+The staging copy was scrubbed on 2026-12-19: 674 values across 53 tables, with every
+table's row count unchanged and no production email or phone number left in it.
+
 ### 3. Environment Configuration
 1. Copy `backend/.env.example` to `.env` in the project root. The server loads
    `.env` from the directory it is started in, which is the root, not `backend/`.
