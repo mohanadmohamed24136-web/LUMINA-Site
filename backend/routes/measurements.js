@@ -64,7 +64,28 @@ router.get('/fit-passport', requireAuth, async (req, res) => {
                         : 'One version only, so there is nothing to compare yet.',
                     fields: history.fields.map((field) => ({ key: field.key, label: field.label, latest: field.latest, changes: field.changes }))
                 },
-                feedback: fitIntel.compareWithFeedback(garment, versions, feedback)
+                feedback: fitIntel.compareWithFeedback(garment, versions, feedback),
+                // What is still missing, said in words: a field with no number is the
+                // reason a piece cannot be cut, so it is named rather than left blank.
+                missing: (provenance.fieldView(garment, parseValues(sheet.values_json), marksBySheet[sheet.id] || []))
+                    .filter((field) => field.value === null)
+                    .map((field) => ({
+                        key: field.key,
+                        label: field.label,
+                        label_ar: field.label_ar,
+                        note: 'No number recorded for this measurement, so nothing is cut from it.'
+                    })),
+                completeness: (() => {
+                    const all = provenance.fieldView(garment, parseValues(sheet.values_json), marksBySheet[sheet.id] || []);
+                    const have = all.filter((field) => field.value !== null).length;
+                    return {
+                        recorded: have,
+                        total: all.length,
+                        confirmed: all.filter((field) => field.designer_confirmed).length,
+                        sentence: have + ' of ' + all.length + ' measurements recorded, '
+                            + all.filter((field) => field.designer_confirmed).length + ' confirmed by a designer.'
+                    };
+                })()
             });
         }
         res.json({
@@ -792,7 +813,7 @@ async function readMarks(connection, profileIds) {
     try {
         const placeholders = ids.map(() => '?').join(',');
         const [rows] = await connection.execute(
-            'SELECT profile_id, field_key, source, confirmed_at, review_status, note FROM measurement_field_marks WHERE profile_id IN (' + placeholders + ')',
+            'SELECT profile_id, field_key, source, confirmed_at, review_status, note, recorded_by, created_at FROM measurement_field_marks WHERE profile_id IN (' + placeholders + ')',
             ids
         );
         for (const row of rows) {

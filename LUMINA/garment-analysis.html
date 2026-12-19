@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <script src="assets/js/auth-return.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LUMINA | Garment analysis</title>
+    <script src="assets/js/i18n.js?v=20261219d"></script>
+    <script src="assets/js/date-format.js?v=20261219a"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <script>
+        function getCookie(name) {
+            const nameEQ = name + "=";
+            const ca = document.cookie.split(';');
+            for (let i = 0; i < ca.length; i += 1) {
+                let c = ca[i];
+                while (c.charAt(0) === ' ') c = c.substring(1, c.length);
+                if (c.indexOf(nameEQ) === 0) return c.substring(nameEQ.length, c.length);
+            }
+            return null;
+        }
+        if (!getCookie('lumina_session_hint') && !window.__PREVIEW_DATA__) {
+            alert('You must be registered first to read a garment');
+            LuminaReturn.signIn();
+        }
+    </script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { extend: { colors: { primary: { cyan: "#8A6A52", magenta: "#5B4636", gold: "#C9B79C" }, dark: { bg: "#14110E", card: "rgba(20, 20, 20, 0.7)", border: "rgba(255, 255, 255, 0.1)" } } } }
+        };
+    </script>
+    <meta name="description" content="Read a tech pack or a studio design, see exactly what was read, what was refused and why, and correct it.">
+    <meta name="robots" content="noindex, nofollow">
+</head>
+<body class="dark overflow-x-hidden bg-dark-bg">
+    <div class="bg-mesh"></div>
+    <main class="relative z-10 max-w-4xl mx-auto px-5 md:px-6 py-12 md:py-16 space-y-8">
+        <header class="space-y-3">
+            <a href="designer-portal.html" class="text-[9px] font-black uppercase tracking-[0.3em] text-primary-cyan">Back to the studio</a>
+            <h1 class="text-3xl md:text-5xl font-black tracking-tighter uppercase text-white">Garment <span class="text-primary-magenta">analysis</span></h1>
+            <p class="text-gray-400 text-sm leading-relaxed max-w-2xl">Send a tech pack or a design sheet and this reads the measurements and the construction notes. Every value is checked against the document's own text: anything the document does not say is refused and shown as missing, never filled in. A generated design image has no text to check against, so it is read for what it shows and never for a measurement.</p>
+        </header>
+
+        <section id="input-panel" class="glass p-6 md:p-8 rounded-[2rem] border border-white/5 space-y-5">
+            <div class="flex flex-wrap gap-2" role="group" aria-label="What are you sending">
+                <button type="button" id="mode-document" onclick="setMode('document')" aria-pressed="true"
+                    class="ga-chip px-4 py-2 rounded-full text-[9px] font-black uppercase tracking-widest border border-primary-cyan bg-primary-cyan/10 text-primary-cyan">Tech pack or design sheet</button>
+                <button type="button" id="mode-design" onclick="setMode('design')" aria-pressed="false"
+                    class="ga-chip px-4 py-2 rounded-full text-[9px] font-black uppercase tracking-widest border border-white/10 text-gray-400">Studio design image</button>
+            </div>
+            <p id="mode-note" class="text-[11px] text-gray-500">A document: the image plus the text printed on it. The text is what every value is checked against, so nothing can be invented.</p>
+            <div class="space-y-2">
+                <label for="doc-image" class="text-[9px] font-black uppercase tracking-[0.3em] text-gray-500">The image</label>
+                <input id="doc-image" type="file" accept="image/png,image/jpeg" class="block w-full text-[11px] text-gray-400 file:mr-3 file:rounded-full file:border-0 file:bg-primary-cyan/10 file:px-4 file:py-2 file:text-[9px] file:font-black file:uppercase file:tracking-widest file:text-primary-cyan">
+            </div>
+            <div id="text-field" class="space-y-2">
+                <label for="doc-text" class="text-[9px] font-black uppercase tracking-[0.3em] text-gray-500">The text printed on it</label>
+                <textarea id="doc-text" rows="4" class="w-full bg-black/40 border border-white/10 rounded-2xl p-3 text-[12px] text-gray-200" placeholder="Paste the measurements and notes as they are printed on the sheet"></textarea>
+            </div>
+            <button type="button" onclick="readGarment()" id="read-btn" class="w-full bg-primary-cyan text-black py-4 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em]">Read this garment</button>
+            <p id="read-status" class="text-[10px] font-black uppercase tracking-widest text-gray-500" role="status" aria-live="polite"></p>
+        </section>
+
+        <section id="result" class="space-y-6"></section>
+        <p class="text-[9px] font-black uppercase tracking-[0.2em] text-gray-500">The refusal is the feature: a value nobody can point to on the document is not a value.</p>
+    </main>
+    <script>
+        const API_BASE = window.location.origin + '/api';
+        let mode = 'document';
+        let current = null;
+        function escapeHtml(value) {
+            return String(value === null || value === undefined ? '' : value)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+        function setMode(next) {
+            mode = next === 'design' ? 'design' : 'document';
+            const doc = document.getElementById('mode-document');
+            const des = document.getElementById('mode-design');
+            const on = 'ga-chip px-4 py-2 rounded-full text-[9px] font-black uppercase tracking-widest border border-primary-cyan bg-primary-cyan/10 text-primary-cyan';
+            const off = 'ga-chip px-4 py-2 rounded-full text-[9px] font-black uppercase tracking-widest border border-white/10 text-gray-400';
+            doc.className = mode === 'document' ? on : off;
+            des.className = mode === 'design' ? on : off;
+            doc.setAttribute('aria-pressed', mode === 'document' ? 'true' : 'false');
+            des.setAttribute('aria-pressed', mode === 'design' ? 'true' : 'false');
+            document.getElementById('text-field').style.display = mode === 'design' ? 'none' : '';
+            document.getElementById('mode-note').textContent = mode === 'design'
+                ? 'A generated design has no printed text to check against, so it is read for the garment, the colour and the details it shows. No measurement is accepted from it.'
+                : 'A document: the image plus the text printed on it. The text is what every value is checked against, so nothing can be invented.';
+        }
+        function fileToDataUri(file) {
+            return new Promise(function (resolve, reject) {
+                const reader = new FileReader();
+                reader.onload = function () { resolve(String(reader.result)); };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+        function rowsBlock(reading) {
+            const rows = reading.rows || [];
+            if (!rows.length) return '';
+            return '<div class="space-y-2"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-emerald-300">Read and checked (' + rows.length + ')</h3>' +
+                '<table class="w-full text-left"><tbody>' + rows.map(function (row) {
+                    return '<tr class="border-b border-white/5"><td class="py-2 pr-3 text-[12px] font-black text-white">' + escapeHtml(row.label) + '</td>' +
+                        '<td class="py-2 pr-3 text-[12px] text-white whitespace-nowrap">' + escapeHtml(String(row.value)) + ' ' + escapeHtml(row.unit || '') + '</td>' +
+                        '<td class="py-2 text-[10px] text-gray-500">printed as "' + escapeHtml(row.printed) + '"</td></tr>';
+                }).join('') + '</tbody></table></div>';
+        }
+        function attributesBlock(reading) {
+            const attrs = reading.attributes || [];
+            if (!attrs.length) return '';
+            return '<div class="space-y-2"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-emerald-300">What the design shows (' + attrs.length + ')</h3>' +
+                attrs.map(function (a) {
+                    return '<p class="text-[12px] text-gray-300"><span class="font-black text-white">' + escapeHtml(a.label) + '</span> ' + escapeHtml(a.value) + '</p>';
+                }).join('') + '</div>';
+        }
+        function refusedBlock(refused, reason) {
+            if (!refused || !refused.length) return '';
+            return '<div class="space-y-2"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-amber-300">Refused (' + refused.length + ')</h3>' +
+                '<p class="text-[11px] text-gray-400">' + escapeHtml(reason || 'These values do not appear on the document, so they are not kept.') + '</p>' +
+                refused.map(function (row) {
+                    return '<div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-white/5 py-2">' +
+                        '<span class="text-[12px] font-black text-white">' + escapeHtml(row.label) + '</span>' +
+                        '<span class="text-[11px] text-amber-200">' + escapeHtml(row.printed || '') + '</span>' +
+                        '<span class="text-[10px] text-gray-500">' + escapeHtml(row.reason || 'not in the document') + '</span></div>';
+                }).join('') + '</div>';
+        }
+        function correctionBlock(reading) {
+            const rows = (reading.rows || []).concat((reading.refused || []).map(function (row) {
+                return { label: row.label, value: '', unit: '' };
+            }));
+            if (!rows.length) return '';
+            return '<div class="space-y-3"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-primary-cyan">Correct it</h3>' +
+                '<p class="text-[11px] text-gray-400">Type the number the document actually says, or the number you measured yourself. A correction is saved as yours, not as the model\u2019s.</p>' +
+                rows.map(function (row, index) {
+                    return '<div class="flex items-center gap-3"><label class="flex-1 text-[12px] text-gray-300" for="fix-' + index + '">' + escapeHtml(row.label) + '</label>' +
+                        '<input id="fix-' + index + '" data-label="' + escapeHtml(row.label) + '" class="w-24 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-[12px] text-white" inputmode="decimal" placeholder="cm"></div>';
+                }).join('') +
+                '<button type="button" onclick="saveCorrections()" class="w-full bg-white/10 text-white py-3 rounded-2xl font-black text-[9px] uppercase tracking-[0.2em]">Save my corrections</button>' +
+                '<p id="correction-status" class="text-[10px] font-black uppercase tracking-widest text-gray-500" role="status" aria-live="polite"></p></div>';
+        }
+        function render(reading, problem) {
+            const host = document.getElementById('result');
+            if (problem) {
+                host.innerHTML = '<div class="glass p-6 md:p-8 rounded-[2rem] border border-amber-400/30 space-y-3">' +
+                    '<h2 class="text-lg font-black uppercase tracking-tighter text-white">Not read</h2>' +
+                    '<p class="text-[12px] text-amber-200">' + escapeHtml(problem) + '</p>' +
+                    (reading && reading.refused ? refusedBlock(reading.refused, problem) : '') + '</div>';
+                return;
+            }
+            current = reading;
+            const head = '<div class="glass p-6 md:p-8 rounded-[2rem] border border-white/5 space-y-5">' +
+                '<header class="flex flex-wrap justify-between items-start gap-3">' +
+                '<div><h2 class="text-lg md:text-xl font-black uppercase tracking-tighter text-white">' + (reading.mode === 'design' ? 'Design image' : 'Document') + '</h2>' +
+                '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' + escapeHtml(reading.status || 'unconfirmed') + ' · ' + escapeHtml(reading.model || '') + '</p></div>' +
+                '<span class="text-[9px] font-black uppercase tracking-widest text-primary-cyan">' + escapeHtml(reading.note || 'Nobody has confirmed these values yet.') + '</span></header>' +
+                rowsBlock(reading) + attributesBlock(reading) + refusedBlock(reading.refused, reading.reasonText) + correctionBlock(reading) + '</div>';
+            host.innerHTML = head;
+        }
+        async function readGarment() {
+            const status = document.getElementById('read-status');
+            const input = document.getElementById('doc-image');
+            const file = input && input.files && input.files[0];
+            if (!file) { status.textContent = 'Choose an image first.'; return; }
+            status.textContent = 'Reading...';
+            document.getElementById('read-btn').disabled = true;
+            try {
+                const image = await fileToDataUri(file);
+                const body = { image: image, mode: mode, source_name: file.name };
+                if (mode === 'document') body.document_text = document.getElementById('doc-text').value;
+                const res = await fetch(API_BASE + '/tech-pack/read', {
+                    method: 'POST', credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+                });
+                const data = await res.json().catch(function () { return {}; });
+                if (res.status === 201 && data.reading) {
+                    render(data.reading, null);
+                    status.textContent = 'Read. Check the values below before anything is cut.';
+                } else {
+                    const reading = { refused: data.refused || [], mode: mode };
+                    render(reading, data.error || 'This document was not read.');
+                    status.textContent = 'Not read. The reason is above.';
+                }
+            } catch (err) {
+                status.textContent = 'The document could not be sent.';
+            } finally {
+                document.getElementById('read-btn').disabled = false;
+            }
+        }
+        async function saveCorrections() {
+            const status = document.getElementById('correction-status');
+            if (!current || !current.id) { status.textContent = 'There is no stored reading to correct.'; return; }
+            const corrections = Array.prototype.slice.call(document.querySelectorAll('#result input[data-label]'))
+                .filter(function (el) { return el.value.trim() !== ''; })
+                .map(function (el) { return { label: el.getAttribute('data-label'), value: el.value.trim() }; });
+            if (!corrections.length) { status.textContent = 'Nothing typed to save.'; return; }
+            const res = await fetch(API_BASE + '/tech-pack/read/' + current.id + '/correct', {
+                method: 'POST', credentials: 'include',
+                headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ corrections: corrections })
+            });
+            const data = await res.json().catch(function () { return {}; });
+            status.textContent = res.ok ? 'Saved as yours: ' + (data.reading.corrected || []).length + ' value(s).' : (data.error || 'The correction was not saved.');
+        }
+        if (window.__PREVIEW_DATA__) {
+            setMode(window.__PREVIEW_DATA__.mode || 'document');
+            render(window.__PREVIEW_DATA__.reading, window.__PREVIEW_DATA__.problem || null);
+        }
+    </script>
+</body>
+</html>
