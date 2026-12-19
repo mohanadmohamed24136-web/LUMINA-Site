@@ -277,6 +277,8 @@ app.use('/api', fitIntelRoutes.router);
 app.use('/api', executiveRoutes.router);
 app.use('/api', productionIntelRoutes.router);
 app.use('/api', apiRoutes);
+// The cron route: one authenticated endpoint that runs whatever job is due.
+app.use('/api', require('./backend/routes/cron').router);
 
 // An API path that no route matched answers in JSON for every method. Only GET
 // used to be handled, so a POST to an unknown path fell through to Express and

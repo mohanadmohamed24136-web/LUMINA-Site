@@ -10,5 +10,11 @@
       "source": "/(.*)",
       "destination": "/api"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/run",
+      "schedule": "0 3 * * *"
+    }
   ]
 }
