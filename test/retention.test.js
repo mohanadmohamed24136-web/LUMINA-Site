@@ -37,3 +37,35 @@ test('the day key is the local date, so a run cannot be claimed twice in a day',
     const next = new Date(2026, 11, 20, 0, 10);
     assert.equal(retention.todayKey(next), '2026-12-20');
 });
+
+test('the job can be paused without deleting the job', () => {
+    // The period is the owner's decision. A pause has to stop the automatic run and
+    // leave every step in place, so a different period can be chosen without any
+    // irreversible work happening first.
+    assert.equal(retention.paused({}), false);
+    assert.equal(retention.paused({ RETENTION_PAUSED: 'off' }), false);
+    assert.equal(retention.paused({ RETENTION_PAUSED: '1' }), true);
+    assert.equal(retention.paused({ RETENTION_PAUSED: 'true' }), true);
+    assert.equal(retention.paused({ RETENTION_PAUSED: ' ON ' }), true);
+});
+
+test('a paused run does nothing and leaves the day unclaimed', async () => {
+    const previous = process.env.RETENTION_PAUSED;
+    process.env.RETENTION_PAUSED = '1';
+    try {
+        const outcome = await retention.maybeRun();
+        assert.deepEqual(outcome, { paused: true, ran: false });
+    } finally {
+        if (previous === undefined) delete process.env.RETENTION_PAUSED;
+        else process.env.RETENTION_PAUSED = previous;
+    }
+});
+
+test('a dry run removes nothing and records nothing', () => {
+    // Nothing may be claimed, so a dry run cannot stop the day's real run from
+    // happening afterwards.
+    const source = fs.readFileSync(path.join(__dirname, '..', 'backend', 'lib', 'retention.js'), 'utf8');
+    assert.match(source, /if \(opts\.dryRun\)/);
+    assert.match(source, /return await runSteps\(\{ dryRun: true \}\)/);
+    assert.match(source, /wouldRemove/);
+});

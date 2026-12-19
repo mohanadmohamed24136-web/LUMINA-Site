@@ -113,18 +113,21 @@ router.post('/admin/maintenance/mark-test-orders', requireAuth, requireAdmin, as
 // runs actually deleted. This is how the promise is checked rather than assumed.
 router.get('/admin/maintenance/retention', requireAuth, requireAdmin, async (req, res) => {
     try {
-        res.json({ rules: retention.RULES, runs: await retention.status() });
+        res.json({ rules: retention.RULES, paused: retention.paused(), runs: await retention.status() });
     } catch (err) {
         console.error('Retention status error:', err.message);
         res.status(500).json({ error: 'Could not read the retention runs' });
     }
 });
 
-// Runs it now instead of waiting for the next day's first request.
+// Runs it now instead of waiting for the next day's first request. A dry run counts
+// what a real run would remove and removes nothing, which is how the period can be
+// reconsidered without anything irreversible happening first.
 router.post('/admin/maintenance/retention/run', requireAuth, requireAdmin, async (req, res) => {
     try {
-        const summary = await retention.runOnce({ force: true });
-        res.json({ ran: true, summary: summary, runs: await retention.status() });
+        const dryRun = !!(req.body && (req.body.dry_run === true || req.body.dryRun === true));
+        const summary = await retention.runOnce({ force: true, dryRun: dryRun });
+        res.json({ ran: !dryRun, dry_run: dryRun, paused: retention.paused(), summary: summary, runs: await retention.status() });
     } catch (err) {
         console.error('Retention run error:', err.message);
         res.status(500).json({ error: 'The retention run could not finish' });
