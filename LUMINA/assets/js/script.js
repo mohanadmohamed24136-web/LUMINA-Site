@@ -948,13 +948,58 @@ async function processPremiumPayment() {
 // --- Toast System ---
 // Prices are in Egyptian pounds. One formatter so the storefront, the studio and the
 // dashboards all print the same thing: "EGP 1,500" with thousands separators.
+// The language the page is in right now, asked of the layer that owns it. Reading it at
+// render time rather than at load time matters: the cart can be drawn, then the visitor
+// switches language, then it is drawn again.
+function uiLang() {
+    if (window.LuminaI18n && typeof window.LuminaI18n.getLang === 'function') return window.LuminaI18n.getLang();
+    return typeof currentLang === 'string' ? currentLang : 'en';
+}
+
+// Arabic counts in three bands, not two: one thing, two things, a few, and then the
+// singular again from eleven up. "1 قطع" and "2 قطعة" are what a two-form rule produces,
+// and both read as a machine's Arabic.
+function arabicPieces(count) {
+    const n = Number(count) || 0;
+    if (n === 1) return 'قطعة';
+    if (n === 2) return 'قطعتان';
+    if (n >= 3 && n <= 10) return 'قطع';
+    return 'قطعة';
+}
+
+function uiText(english, arabic) {
+    return uiLang() === 'ar' ? arabic : english;
+}
+
+// Colour names are data, not interface: a piece stores "Black", and an Arabic page that
+// prints "اللون: Black" has translated the label and left the value in English. These are
+// the ordinary Egyptian words for the colours the catalogue uses. A colour that is not
+// here is printed as stored, because a wrong translation is worse than an untranslated
+// one.
+const COLOURS_IN_ARABIC = {
+    black: 'الأسود', white: 'الأبيض', brown: 'البني', browm: 'البني', beige: 'البيج',
+    grey: 'الرمادي', gray: 'الرمادي', blue: 'الأزرق', navy: 'الكحلي', red: 'الأحمر',
+    maroon: 'النبيتي', green: 'الأخضر', olive: 'الزيتي', yellow: 'الأصفر',
+    orange: 'البرتقالي', pink: 'الوردي', purple: 'البنفسجي', gold: 'الذهبي',
+    silver: 'الفضي', cream: 'الكريمي', ivory: 'العاجي', teal: 'الأزرق المخضر'
+};
+
+function colourName(value) {
+    if (!value) return value;
+    if (uiLang() !== 'ar') return value;
+    const key = String(value).trim().toLowerCase();
+    return COLOURS_IN_ARABIC[key] || value;
+}
+
 function formatPrice(value) {
     // A value that already carries thousands separators ("1,500") is not a number,
     // and Number() turned it into NaN, which is what the designer's own collection
     // printed next to every piece. Strip them before parsing.
     const n = Number(String(value === undefined || value === null ? 0 : value).replace(/,/g, '')) || 0;
+    // Digits stay Latin and the pound is written the way an Egyptian price tag writes it.
+    // "EGP 1,500" on an Arabic page reads as a foreign shop with a translated menu.
     const amount = n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-    return 'EGP ' + amount;
+    return uiLang() === 'ar' ? amount + ' ج.م' : 'EGP ' + amount;
 }
 
 function showToast(message, type = 'success') {
@@ -2600,7 +2645,7 @@ async function updateCartUI() {
     const countEl = document.getElementById('cart-count');
     if (countEl) countEl.textContent = itemCount;
     const countLabel = document.getElementById('cart-count-label');
-    if (countLabel) countLabel.textContent = itemCount === 1 ? 'item' : 'items';
+            if (countLabel) countLabel.textContent = uiLang() === 'ar' ? arabicPieces(itemCount) : (itemCount === 1 ? 'item' : 'items');
     updateCartBadge();
 
     if (cart.length === 0) {
@@ -2633,11 +2678,11 @@ async function updateCartUI() {
                     <div class="flex justify-between items-end mt-2 md:mt-0">
                         <div class="flex flex-col gap-2">
                             <div class="flex items-center glass rounded-lg px-2 py-1 border-white/5">
-                                <span class="text-[10px] md:text-xs font-black text-white px-2">Qty: ${item.quantity || 1}</span>
+                                <span class="text-[10px] md:text-xs font-black text-white px-2">${uiText('Qty', 'الكمية')}: ${item.quantity || 1}</span>
                             </div>
                             <div class="flex flex-wrap gap-2">
-                                ${item.selected_size ? `<div class="text-[8px] font-black text-primary-cyan uppercase tracking-widest px-2">Size: ${item.selected_size}</div>` : ''}
-                                ${item.selected_color ? `<div class="text-[8px] font-black text-primary-magenta uppercase tracking-widest px-2">Color: ${item.selected_color}</div>` : ''}
+                                ${item.selected_size ? `<div class="text-[8px] font-black text-primary-cyan uppercase tracking-widest px-2">${uiText('Size', 'المقاس')}: ${item.selected_size}</div>` : ''}
+                                ${item.selected_color ? `<div class="text-[8px] font-black text-primary-magenta uppercase tracking-widest px-2">${uiText('Color', 'اللون')}: ${colourName(item.selected_color)}</div>` : ''}
                             </div>
                         </div>
                         <p class="text-sm md:text-xl font-black text-white">${formatPrice(item.price)}</p>
@@ -2661,9 +2706,9 @@ async function updateCartUI() {
     const checkoutBtn = document.getElementById('checkout-btn');
 
     if (subtotalEl) subtotalEl.textContent = `${formatPrice(subtotal.toFixed(2))}`;
-    if (shippingEl) shippingEl.textContent = !orderConfig ? '\u2014' : (shipping === 0 ? 'Free' : `${formatPrice(shipping.toFixed(2))}`);
+    if (shippingEl) shippingEl.textContent = !orderConfig ? '\u2014' : (shipping === 0 ? uiText('Free', 'مجانًا') : `${formatPrice(shipping.toFixed(2))}`);
     if (taxEl) taxEl.textContent = `${formatPrice(tax.toFixed(2))}`;
-    if (taxLabelEl && orderConfig) taxLabelEl.textContent = `Tax (${Math.round(orderConfig.taxRate * 100)}%)`;
+    if (taxLabelEl && orderConfig) taxLabelEl.textContent = `${uiText('Tax', 'الضريبة')} (${Math.round(orderConfig.taxRate * 100)}%)`;
     if (totalEl) totalEl.textContent = `${formatPrice(total.toFixed(2))}`;
 
     // A made-to-measure line is paid in two parts: half before the workshop cuts,
@@ -2744,7 +2789,7 @@ function renderCheckoutItems() {
             </div>
             <div class="flex-1 min-w-0">
                 <h4 class="text-sm font-black text-white truncate uppercase tracking-tighter">${item.name}</h4>
-                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Qty: ${item.quantity || 1} ${item.selected_size ? `• Size: ${item.selected_size}` : ''}</p>
+                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">${uiText('Qty', 'الكمية')}: ${item.quantity || 1} ${item.selected_size ? `• ${uiText('Size', 'المقاس')}: ${item.selected_size}` : ''}</p>
             </div>
             <span class="text-sm font-black text-primary-cyan">${formatPrice((parseFloat(item.price) * (item.quantity || 1)).toFixed(2))}</span>
         </div>
@@ -2764,7 +2809,7 @@ function renderCheckoutItems() {
     if (subtotalEl) subtotalEl.textContent = `${formatPrice(subtotal.toFixed(2))}`;
     if (shippingEl) shippingEl.textContent = !orderConfig ? '\u2014' : `${formatPrice(shipping.toFixed(2))}`;
     if (taxEl) taxEl.textContent = `${formatPrice(tax.toFixed(2))}`;
-    if (taxLabelEl && orderConfig) taxLabelEl.textContent = `Tax (${Math.round(orderConfig.taxRate * 100)}%)`;
+    if (taxLabelEl && orderConfig) taxLabelEl.textContent = `${uiText('Tax', 'الضريبة')} (${Math.round(orderConfig.taxRate * 100)}%)`;
     if (totalEl) totalEl.textContent = `${formatPrice(total.toFixed(2))}`;
     const split = orderDepositSplit(currentCart, total);
     const splitEl = document.getElementById('checkout-payment-split');

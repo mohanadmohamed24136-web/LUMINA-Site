@@ -1926,7 +1926,7 @@
     function updateSwitch() {
         if (!button) return;
         button.textContent = lang === 'ar' ? 'English' : 'العربية';
-        button.setAttribute('aria-label', lang === 'ar' ? 'Switch the site to English' : 'تحويل الموقع إلى العربية');
+        button.setAttribute('aria-label', lang === 'ar' ? 'تحويل الموقع إلى الإنجليزية' : 'تحويل الموقع إلى العربية');
         button.style.fontFamily = lang === 'ar'
             ? '"IBM Plex Sans Arabic","Plus Jakarta Sans",sans-serif'
             : '"Plus Jakarta Sans","IBM Plex Sans Arabic",sans-serif';
@@ -1982,7 +1982,12 @@
         setLang: setLang,
         getLang: function () { return lang; },
         dictionary: DICT,
-        translate: function (text) { return DICT[norm(text)] || text; }
+        translate: function (text) { return DICT[norm(text)] || text; },
+        // Ten call sites across the site already ask for this and it was never here, so
+        // each of them threw and left its label in English. A sentence built in code
+        // (a tier name, a count, a label with a value inside it) cannot be a dictionary
+        // row: it is not a fixed string, so the code that builds it passes both halves.
+        text: function (english, arabic) { return lang === 'ar' ? arabic : english; }
     };
 
     if (document.readyState === 'loading') {
