@@ -73,7 +73,8 @@ router.get('/fit-passport', requireAuth, async (req, res) => {
                         key: field.key,
                         label: field.label,
                         label_ar: field.label_ar,
-                        note: 'No number recorded for this measurement, so nothing is cut from it.'
+                        note: 'No number recorded for this measurement, so nothing is cut from it.',
+                        note_ar: 'لا يوجد رقم مسجّل لهذا المقاس، فلا يُقص منه شيء.'
                     })),
                 completeness: (() => {
                     const all = provenance.fieldView(garment, parseValues(sheet.values_json), marksBySheet[sheet.id] || []);
@@ -83,7 +84,9 @@ router.get('/fit-passport', requireAuth, async (req, res) => {
                         total: all.length,
                         confirmed: all.filter((field) => field.designer_confirmed).length,
                         sentence: have + ' of ' + all.length + ' measurements recorded, '
-                            + all.filter((field) => field.designer_confirmed).length + ' confirmed by a designer.'
+                            + all.filter((field) => field.designer_confirmed).length + ' confirmed by a designer.',
+                        sentence_ar: have + ' من ' + all.length + ' مقاسًا مسجّلًا، وأكّد المصمم '
+                            + all.filter((field) => field.designer_confirmed) + '.'
                     };
                 })()
             });
@@ -92,7 +95,10 @@ router.get('/fit-passport', requireAuth, async (req, res) => {
             sheets: passport,
             note: passport.length
                 ? 'Each number carries its own source. Where a number has no source recorded, this page says so rather than calling it measured.'
-                : 'No measurement sheet on this account yet.'
+                : 'No measurement sheet on this account yet.',
+            note_ar: passport.length
+                ? 'كل رقم يحمل مصدره. وحين لا يكون لرقم مصدر مسجّل، تقول هذه الصفحة ذلك بدلًا من اعتباره مقيسًا.'
+                : 'لا توجد ورقة مقاسات على هذا الحساب بعد.'
         });
     } catch (err) {
         console.error('Fit passport error:', err.message);

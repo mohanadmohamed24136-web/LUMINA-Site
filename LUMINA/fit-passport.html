@@ -122,8 +122,8 @@
                 '<header class="flex flex-wrap justify-between items-start gap-3">' +
                     '<div><h2 class="text-xl md:text-2xl font-black uppercase tracking-tighter text-white">' + escapeHtml(sheet.garment_label || sheet.garment_type || 'Sheet') + '</h2>' +
                     '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">Version ' + escapeHtml(String(sheet.version || 0)) + ' · ' + escapeHtml(String(sheet.status || '')) + (sheet.fit_preference ? ' · ' + escapeHtml(String(sheet.fit_preference)) : '') + '</p></div>' +
-                    '<div class="text-right"><p class="text-[10px] font-black uppercase tracking-widest text-primary-cyan">' + escapeHtml(completeness.sentence || '') + '</p>' +
-                    (sheet.height_cm ? '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">Height ' + escapeHtml(String(sheet.height_cm)) + ' cm</p>' : '') + '</div>' +
+                    '<div class="text-right"><p class="text-[10px] font-black uppercase tracking-widest text-primary-cyan">' + escapeHtml((document.documentElement.lang === 'ar' ? (completeness.sentence_ar || completeness.sentence) : completeness.sentence) || '') + '</p>' +
+                    (sheet.height_cm ? '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' + (document.documentElement.lang === 'ar' ? 'الطول ' : 'Height ') + escapeHtml(String(sheet.height_cm)) + ' cm</p>' : '') + '</div>' +
                 '</header>' +
                 '<div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="border-b border-white/10">' +
                     '<th class="pb-2 text-[9px] font-black uppercase tracking-[0.25em] text-gray-500">Measurement</th>' +

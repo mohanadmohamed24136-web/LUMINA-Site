@@ -73,7 +73,7 @@
             const key = role === 'designer' ? 'designer' : (role === 'admin' ? 'admin' : 'customer');
             const items = CATALOGUE[key];
             const closed = NOT_OPEN[key] || [];
-            host.innerHTML = '<p class="text-[10px] font-black uppercase tracking-[0.3em] text-gray-500">Signed in as ' + escapeHtml(key) + '</p>' +
+            host.innerHTML = '<p class="text-[10px] font-black uppercase tracking-[0.3em] text-gray-500">' + (document.documentElement.lang === 'ar' ? 'مسجّل الدخول كـ' : 'Signed in as ') + ' + escapeHtml(key) + '</p>' +
                 items.map(card).join('') +
                 (closed.length ? '<div class="glass p-5 md:p-6 rounded-[1.5rem] border border-white/5"><p class="text-[9px] font-black uppercase tracking-[0.3em] text-amber-300">Not open yet</p>' +
                     closed.map(function (line) { return '<p class="text-[11px] text-gray-400 mt-2">' + escapeHtml(line) + '</p>'; }).join('') + '</div>' : '');
