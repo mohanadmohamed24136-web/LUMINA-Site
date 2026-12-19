@@ -63,16 +63,36 @@ node backend/scripts/scrub-staging.js --dry-run   # what it would replace
 node backend/scripts/scrub-staging.js             # replace it
 ```
 
-It refuses to run unless the database name contains `staging`, and refuses outright if
-the name is `test`. It replaces every personal value with an invented one, keeps one
+Then the measurements, which are a body even without a name:
+
+```bash
+node backend/scripts/jitter-measurements.js --dry-run
+node backend/scripts/jitter-measurements.js
+```
+
+One transform per profile, not per field: a profile's chest, waist, hips, shoulder,
+sleeve and height all move by the same small scale and offset, so the proportions the fit
+logic reads stay a body's proportions, and snapshots and version history take the same
+profile's transform so one person's records still agree with each other. Values keep the
+precision they arrived with and are checked against the garment field ranges the app
+enforces. The transform is random on the first run and thrown away, with the profile
+marked in `staging_scrub_done` so a second run changes nothing: a stored transform could
+be subtracted back out, and a jitter that can be undone has removed nothing.
+
+So: after a restore, the personal columns AND the measurements are scrubbed before
+staging is used for anything.
+
+The scrub scripts refuse to run unless the database name contains `staging`, and refuse
+outright if the name is `test`. It replaces every personal value with an invented one, keeps one
 invented value per original so an email in `orders` still finds its user, and touches
 nothing else: same rows, same keys, same statuses, same dates, same amounts. Running it
 twice changes nothing the second time. Body measurement numbers are left as they are and
 belong to no identity once the person's columns are gone; if they should be perturbed
 too, that is a separate decision.
 
-The staging copy was scrubbed on 2026-12-19: 674 values across 53 tables, with every
-table's row count unchanged and no production email or phone number left in it.
+The staging copy was scrubbed on 2026-12-19: 674 values across 53 tables, then 109 measurement
+values across 10 profiles. Every table's row count is unchanged, no production email or
+phone number is left in it, and no measurement value equals the production one.
 
 ### 3. Environment Configuration
 1. Copy `backend/.env.example` to `.env` in the project root. The server loads
