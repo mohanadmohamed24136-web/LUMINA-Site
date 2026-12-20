@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261221q"></script>
+    <script src="assets/js/i18n.js?v=20261221r"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -174,7 +174,7 @@
             accepted: 'مقبول',
             sent: 'أُرسل، بانتظار قرارك',
             pending: 'بانتظار قرارك',
-            rejected: 'مرفوف'
+            rejected: 'مرفوض'
         }[status] || status || '';
     }
     function esc(v) { return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
