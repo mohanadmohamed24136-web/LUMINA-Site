@@ -478,12 +478,25 @@ function updateUI() {
 }
 
 function toggleLang() {
-    currentLang = currentLang === 'en' ? 'ar' : 'en';
-    setCookie('lang', currentLang, 365);
+    const next = currentLang === 'en' ? 'ar' : 'en';
+    setCookie('lang', next, 365);
+    currentLang = next;
     updateUI();
-    // The rest of the page's Arabic lives in assets/js/i18n.js, which translates
-    // every string this dictionary does not cover. Both controls flip both layers.
-    if (window.LuminaI18n) window.LuminaI18n.apply();
+    // The rest of the page's Arabic lives in assets/js/i18n.js, which translates every
+    // string this dictionary does not cover. Both controls have to flip both layers:
+    // this button used to flip only this file's dictionary and then ask the layer to
+    // apply its own, unchanged language on top, so the two layers ended up disagreeing.
+    if (window.LuminaI18n && typeof window.LuminaI18n.setLang === 'function') {
+        const before = window.LuminaI18n.getLang();
+        window.LuminaI18n.setLang(next);
+        // setLang only announces a change. If the layer was already on this language,
+        // the page still has to be told, or it keeps the language it was drawn in.
+        if (before === next) {
+            document.dispatchEvent(new CustomEvent('lumina:lang', { detail: { lang: next } }));
+        }
+    } else if (window.LuminaI18n) {
+        window.LuminaI18n.apply();
+    }
 }
 
 function toggleTheme() {
@@ -2050,7 +2063,10 @@ function showTab(tabId) {
     }
 
     if (tabId === 'my-products') {
-        renderDesignerProducts();
+        // This called renderDesignerProducts, which nothing in this file defines, so
+        // opening the collection threw and the list was never drawn again. The list
+        // on this tab is renderDesignerInventory's.
+        renderDesignerInventory();
     }
     
     if (tabId === 'premium') {
@@ -2065,6 +2081,37 @@ function showTab(tabId) {
         initFinance();
     }
 }
+
+// ---- the language switch, page by page ---------------------------------
+// Every renderer in this file reads the language when it draws, and returns early
+// when its own container is not on the page. So calling one on any page is safe: a
+// page that never draws that content runs nothing. That is what turns the switch
+// from "translate the static labels" into "draw the page again in the new language",
+// which is the only way text this file composed can go back to English.
+function visibleTabId() {
+    const el = document.querySelector('[id^="tab-"]:not(.hidden)');
+    return el ? el.id.replace(/^tab-/, '') : null;
+}
+
+function redrawForLanguage() {
+    if (window.lucide) lucide.createIcons();
+    const tab = visibleTabId();
+    if (tab) {
+        // showTab already knows which renderer each tab owns. Calling it again redraws
+        // that tab and leaves the visitor on it.
+        showTab(tab);
+        return;
+    }
+    if (document.getElementById('designer-products-grid')) {
+        initCollectionBrowse();
+        renderHomeProducts();
+        renderAIProducts();
+        renderDesignerSpotlight();
+    }
+    if (document.getElementById('cart-items-container')) updateCartUI();
+}
+
+document.addEventListener('lumina:lang', redrawForLanguage);
 
 // --- Finance System ---
 async function initFinance() {
