@@ -123,6 +123,11 @@
         if (n === 2) return two;
         return n <= 10 ? n + ' ' + few : n + ' ' + many;
     }
+    // Dates go through LuminaDate: 1 فبراير 2027 in Arabic, 1 Feb 2027 in English.
+    function dayText(value) {
+        if (!value) return '';
+        return window.LuminaDate ? LuminaDate.dateLong(value) : String(value).slice(0, 10);
+    }
     function deadlineText(ds) {
         if (!ds) return '';
         if (!isAr()) return ds.label || '';
@@ -196,7 +201,7 @@
             return '<button data-group="' + g.id + '" class="card rounded-lg p-5 text-left hover:border-[#c8b58a]">' +
                 '<div class="flex items-center justify-between"><span class="text-lg">' + esc(g.title) + '</span>' +
                 '<span class="chip rounded px-2 py-1 text-[11px]">' + esc(you.role === 'organiser' ? L('ORGANISER', 'منظِّم') : L('PARTICIPANT', 'مشارك')) + '</span></div>' +
-                '<div class="muted text-sm mt-1">' + esc(g.occasion || L('Occasion not set', 'لم تُحدد المناسبة')) + ' · ' + esc(g.deadline || L('no deadline', 'بلا موعد')) + ' · ' + esc(deadlineText(g.deadline_state)) + '</div>' +
+                '<div class="muted text-sm mt-1">' + esc(g.occasion || L('Occasion not set', 'لم تُحدد المناسبة')) + ' · ' + (g.deadline ? esc(dayText(g.deadline)) : L('no deadline', 'بلا موعد')) + ' · ' + esc(deadlineText(g.deadline_state)) + '</div>' +
                 '<div class="text-sm mt-3">' + esc(stageLabel(g.stage)) + '</div>' +
                 '<div class="muted text-xs mt-2">' + peopleLine(g.member_count) + ' · ' + countLine(g.approved_count, 'موافقة واحدة', 'موافقتان', 'موافقات', 'موافقة', 'موافقة') + ' ' + L('approved', '') + '</div>' +
                 '</button>';
@@ -214,7 +219,7 @@
         var you = g.you || {};
         var html = '<div class="card rounded-lg p-6">';
         html += '<div class="flex items-start justify-between gap-4"><div><h2 class="text-2xl">' + esc(g.title) + '</h2>' +
-            '<div class="muted text-sm mt-1">' + esc(g.occasion || L('Occasion not set', 'لم تُحدد المناسبة')) + ' · ' + esc(g.deadline || L('no deadline', 'بلا موعد')) + ' · ' + esc(deadlineText(g.deadline_state)) + '</div></div>' +
+            '<div class="muted text-sm mt-1">' + esc(g.occasion || L('Occasion not set', 'لم تُحدد المناسبة')) + ' · ' + (g.deadline ? esc(dayText(g.deadline)) : L('no deadline', 'بلا موعد')) + ' · ' + esc(deadlineText(g.deadline_state)) + '</div></div>' +
             '<button id="close-detail" class="btn-ghost rounded px-3 py-1 text-xs">' + L('CLOSE', 'إغلاق') + '</button></div>';
         html += '<div class="mt-4 text-sm flex items-center gap-3 flex-wrap"><span class="chip rounded px-2 py-1">' + esc(stageLabel(g.stage)) + '</span>' +
             '<span class="muted">' + peopleLine(g.member_count) + ' · ' + countLine(g.measured_count, 'قياس واحد', 'قياسان', 'قياسات', 'قياسًا', 'قياس') + L(' measured', '') + ' · ' + countLine(g.approved_count, 'موافقة واحدة', 'موافقتان', 'موافقات', 'موافقة', 'موافقة') + L(' approved', '') + '</span></div>';

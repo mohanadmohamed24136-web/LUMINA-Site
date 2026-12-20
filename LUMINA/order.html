@@ -83,13 +83,16 @@
             var amount = n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
             return lang() === 'ar' ? amount + ' ج.م' : 'EGP ' + amount;
         }
+        // Arabic names the month; English keeps the site's day-first numbers.
         function when(value) {
             if (!value) return '';
-            return window.LuminaDate ? LuminaDate.date(value) : String(value).slice(0, 10);
+            if (!window.LuminaDate) return String(value).slice(0, 10);
+            return lang() === 'ar' ? LuminaDate.dateLong(value) : LuminaDate.date(value);
         }
         function whenTime(value) {
             if (!value) return '';
-            return window.LuminaDate ? LuminaDate.dateTime(value) : String(value);
+            if (!window.LuminaDate) return String(value);
+            return lang() === 'ar' ? LuminaDate.dateTimeLong(value) : LuminaDate.dateTime(value);
         }
 
         // The keys the server sends, said in words. A key that is not here is shown as it
