@@ -815,6 +815,27 @@ router.put('/admin/orders/:id/status', async (req, res) => {
 
         await connection.execute('UPDATE orders SET status = ? WHERE id = ?', [status, id]);
 
+        // An order's stage and a piece's own production stage are two different fields,
+        // and this dialog used to write only the first: an operator could mark an order
+        // delivered while the piece underneath still read "not started", which makes a
+        // delivery record say two things at once. Advancing an order now carries its
+        // pieces to the stage that matches, and never walks one backwards.
+        const PIECE_CARRY = { confirmed: 'in_production', shipped: 'delivery', delivered: 'delivery' };
+        const PIECE_ORDER = ['', 'in_production', 'quality_check', 'delivery'];
+        const carryTo = PIECE_CARRY[status];
+        if (carryTo) {
+            const [pieces] = await connection.execute('SELECT id, production_stage FROM order_items WHERE order_id = ?', [id]);
+            for (const piece of pieces) {
+                const current = String(piece.production_stage || '');
+                if (PIECE_ORDER.indexOf(current) < PIECE_ORDER.indexOf(carryTo)) {
+                    await connection.execute(
+                        'UPDATE order_items SET production_stage = ?, stage_updated_at = NOW() WHERE id = ?',
+                        [carryTo, piece.id]
+                    );
+                }
+            }
+        }
+
         // Cancelling an order puts its pieces back on sale. The order took them out
         // of the listing when it was placed, and nothing put them back, so a
         // cancelled order used to leave the piece marked sold for good. Guarded on
