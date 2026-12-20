@@ -2865,7 +2865,7 @@ async function placeOrder() {
         btn.innerHTML = `
             <div class="flex items-center gap-3">
                 <div class="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></div>
-                <span>Placing your order...</span>
+                <span>${uiText('Placing your order...', 'جارٍ إرسال طلبك...')}</span>
             </div>
         `;
     }
@@ -2924,7 +2924,7 @@ async function placeOrder() {
         showToast(err.message || (currentLang === 'ar' ? 'فشل إرسال الطلب' : 'Could not place the order'), 'error');
         if (btn) {
             btn.disabled = false;
-            btn.innerHTML = `<i data-lucide="check-circle" class="w-5 h-5"></i> Place Order`;
+            btn.innerHTML = `<i data-lucide="check-circle" class="w-5 h-5"></i> ${uiText('Place Order', 'تأكيد الطلب')}`;
             if (window.lucide) lucide.createIcons();
         }
     }
