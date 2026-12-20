@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261221c"></script>
+    <script src="assets/js/i18n.js?v=20261221d"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -187,7 +187,7 @@
 
             html += '<div class="mb-8">'
                 + '<p class="text-[10px] font-black uppercase tracking-[0.3em] text-gray-500 mb-2">' + esc(t('Order record', 'سجل الطلب')) + '</p>'
-                + '<h1 class="text-2xl md:text-4xl font-black text-white" dir="ltr">#' + esc(order.order_id) + '</h1>'
+                + '<h1 class="text-2xl md:text-4xl font-black text-white" dir="ltr" style="font-family: \'Plus Jakarta Sans\', system-ui, sans-serif; letter-spacing: 0.02em; font-variant-numeric: tabular-nums;">#' + esc(order.order_id) + '</h1>'
                 + '<div class="flex flex-wrap items-center gap-3 mt-3">'
                 + '<span class="px-4 py-1.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-black text-gray-300">' + esc(label(STATUS, order.status)) + '</span>'
                 + '<span class="text-[11px] font-bold text-gray-500">' + esc(t('Placed on ', 'تاريخ الطلب: ') + when(order.placed_at)) + '</span>'
@@ -233,7 +233,7 @@
                 }
                 var garment = lang() === 'ar' ? (m.garment_label_ar || m.garment_type) : (m.garment_label_en || m.garment_type);
                 var body = '<p class="text-[11px] font-bold text-gray-500">' + esc(garment) + (m.approved_at ? ' · ' + esc(t('approved ', 'معتمدة في ') + when(m.approved_at)) : '') + '</p>';
-                body += table(m.rows || [], function (r) { return r.unit; });
+                body += table(m.rows || [], function (r) { return r.unit === 'cm' ? t('cm', 'سم') : r.unit; });
                 if (m.fit_preference) body += row(t('Fit', 'القَصّة'), esc(label(FIT, m.fit_preference)));
                 html += card(t('Measurements: ', 'المقاسات: ') + name(item.name || ''), body);
             });
@@ -318,12 +318,15 @@
             var last = lang();
             setInterval(function () {
                 var now = lang();
-                if (now !== last) { last = now; load(); }
+                if (now !== last) { last = now; labelBackLink(); load(); }
             }, 400);
         }
 
-        var back = document.getElementById('back-link');
-        if (back) back.textContent = t('Back to my account', 'رجوع إلى حسابي');
+        function labelBackLink() {
+            var back = document.getElementById('back-link');
+            if (back) back.textContent = t('Back to my account', 'رجوع إلى حسابي');
+        }
+        labelBackLink();
         load();
         watchLanguage();
     })();

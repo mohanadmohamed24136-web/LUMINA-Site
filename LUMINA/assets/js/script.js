@@ -2643,14 +2643,16 @@ async function addToCart(id, name, price, img, architect, quantity = 1, size = n
     }
 }
 
-async function removeFromCart(productId, size, color) {
+async function removeFromCart(productId, size, color, sheet) {
     if (!currentUser) return;
     try {
-        // size and color identify the one cart line. Without them the server
-        // deletes every copy of the product from the cart.
+        // A made-to-measure line has no size and no colour: it is identified by the
+        // sheet it is cut from. An empty string is not a variant, so it is left out
+        // of the query rather than sent as a value nothing can match.
         const query = new URLSearchParams();
-        if (size !== undefined && size !== null) query.set('size', size);
-        if (color !== undefined && color !== null) query.set('color', color);
+        if (size !== undefined && size !== null && size !== '') query.set('size', size);
+        if (color !== undefined && color !== null && color !== '') query.set('color', color);
+        if (sheet !== undefined && sheet !== null && sheet !== '') query.set('sheet', sheet);
         const suffix = query.toString() ? `?${query.toString()}` : '';
         const response = await fetch(`${API_BASE}/cart/${currentUser.email}/${productId}${suffix}`, {
             method: 'DELETE'
@@ -2707,7 +2709,7 @@ async function updateCartUI() {
                             <h4 class="text-xs md:text-lg font-black text-white uppercase tracking-tighter truncate">${item.name}</h4>
                             ${item.architect ? `<p class="text-[8px] md:text-[10px] font-black text-primary-cyan uppercase tracking-widest">${escapeHtml(item.architect)}</p>` : ''}
                         </div>
-                        <button onclick="removeFromCart('${item.product_id}', '${item.selected_size || ''}', '${item.selected_color || ''}')" class="text-gray-500 hover:text-red-500 transition-colors">
+                        <button onclick="removeFromCart('${item.product_id}', '${item.selected_size || ''}', '${item.selected_color || ''}', '${item.measurement_profile_id || ''}')" class="text-gray-500 hover:text-red-500 transition-colors">
                             <i data-lucide="trash-2" class="w-4 h-4 md:w-5 md:h-5"></i>
                         </button>
                     </div>
@@ -2755,7 +2757,7 @@ async function updateCartUI() {
         const split = orderDepositSplit(cart, total);
         if (split) {
             depositEl.textContent = currentLang === 'ar'
-                ? `${formatPrice(split.deposit)} الآن، و${formatPrice(split.balance)} قبل الشحن`
+                ? `${formatPrice(split.deposit)}، و${formatPrice(split.balance)} قبل الشحن`
                 : `${formatPrice(split.deposit)} now, ${formatPrice(split.balance)} before it ships`;
             document.getElementById('summary-deposit-row')?.classList.remove('hidden');
         } else {

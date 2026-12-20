@@ -3676,9 +3676,16 @@ router.delete('/cart/:email/:productId', async (req, res) => {
         const email = ownerEmail(req);
         // size and color narrow the delete to one line of the cart. Without them
         // every copy of the product goes, which is what the old callers expected.
-        const { size, color } = req.query;
+        const { size, color, sheet } = req.query;
         connection = await pool.getConnection();
-        if (size !== undefined || color !== undefined) {
+        if (sheet !== undefined) {
+            // A made-to-measure line carries no size and no colour: the sheet it is cut
+            // from is what tells one line from another.
+            await connection.execute(
+                'DELETE FROM cart_items WHERE user_email = ? AND product_id = ? AND measurement_profile_id = ?',
+                [email, productId, sheet === '' ? null : sheet]
+            );
+        } else if (size !== undefined || color !== undefined) {
             await connection.execute(
                 'DELETE FROM cart_items WHERE user_email = ? AND product_id = ? AND selected_size <=> ? AND selected_color <=> ?',
                 [email, productId, size === undefined ? null : size, color === undefined ? null : color]
