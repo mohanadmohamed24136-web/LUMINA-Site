@@ -9,6 +9,7 @@ const galleryRoutes = require('./backend/routes/gallery');
 const designSpecRoutes = require('./backend/routes/design-specs');
 const techPackRoutes = require('./backend/routes/tech-pack');
 const orderPassportRoutes = require('./backend/routes/order-passport');
+const orderRecordRoutes = require('./backend/routes/order-record');
 const materialRoutes = require('./backend/routes/materials');
 const pricingRoutes = require('./backend/routes/pricing');
 const designerWorkspaceRoutes = require('./backend/routes/designer-workspace');
@@ -255,6 +256,7 @@ app.use('/api', galleryRoutes.router);
 app.use('/api', designSpecRoutes.router);
 app.use('/api', techPackRoutes);
 app.use('/api', orderPassportRoutes.router);
+app.use('/api', orderRecordRoutes.router);
 app.use('/api', materialRoutes.router);
 app.use('/api', pricingRoutes.router);
 // The designer workspace: real order counts, deadlines, earnings, and capacity.
