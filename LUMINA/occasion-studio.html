@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261221t"></script>
+    <script src="assets/js/i18n.js?v=20261221u"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -91,10 +91,45 @@
 (function () {
     'use strict';
     var state = { me: null, groups: [], current: null };
+    var FIELD_AR = {
+        height: 'الطول', bust: 'الصدر', waist: 'الوسط', hips: 'الأرداف',
+        shoulder: 'الكتف', sleeve: 'الكم', inseam: 'طول الحجر', neck: 'الرقبة'
+    };
 
     function $(id) { return document.getElementById(id); }
+    // The page is written in both languages rather than run through the dictionary,
+    // because most of this text is composed in JavaScript with numbers inside it.
+    function isAr() { return document.documentElement.getAttribute('lang') === 'ar'; }
+    function L(en, ar) { return isAr() ? ar : en; }
+    function peopleLine(n) {
+        if (!isAr()) return n + ' member' + (n === 1 ? '' : 's');
+        if (n === 1) return 'عضو واحد';
+        if (n === 2) return 'عضوان';
+        return n <= 10 ? n + ' أعضاء' : n + ' عضوًا';
+    }
+    function countLine(n, one, two, few, many) {
+        if (!isAr()) return String(n);
+        if (n === 1) return one;
+        if (n === 2) return two;
+        return n <= 10 ? n + ' ' + few : n + ' ' + many;
+    }
+    function deadlineText(ds) {
+        if (!ds) return '';
+        if (!isAr()) return ds.label || '';
+        if (ds.state === 'passed') return 'انتهى الموعد';
+        if (ds.state === 'today') return 'الموعد اليوم';
+        if (ds.state === 'open' && ds.days !== null && ds.days !== undefined) {
+            if (ds.days === 1) return 'باقٍ يوم واحد';
+            if (ds.days === 2) return 'باقٍ يومان';
+            return ds.days <= 10 ? 'باقٍ ' + ds.days + ' أيام' : 'باقٍ ' + ds.days + ' يومًا';
+        }
+        return 'بلا موعد نهائي';
+    }
     function esc(v) { return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-    function money(v, c) { return (c || 'EGP') + ' ' + Number(v || 0).toLocaleString('en-GB'); }
+    function money(v, c) {
+        var unit = c || (isAr() ? 'ج.م' : 'EGP');
+        return unit + ' ' + Number(v || 0).toLocaleString('en-GB');
+    }
 
     function notice(text, kind) {
         var el = $('notice');
@@ -118,7 +153,16 @@
     }
 
     function stageLabel(stage) {
-        return {
+        var map = isAr() ? {
+            inviting: 'بانتظار انضمام الجميع',
+            measuring: 'بانتظار المقاسات',
+            direction: 'بانتظار الاتجاه التصميمي',
+            designing: 'بانتظار المصمم',
+            quoting: 'بانتظار عرض السعر الجماعي',
+            approving: 'بانتظار الموافقات',
+            ready: 'وافق الجميع، جاهز للطلب',
+            'in production': 'قيد التنفيذ'
+        } : {
             inviting: 'Waiting for everyone to join',
             measuring: 'Waiting for measurements',
             direction: 'Waiting for a design direction',
@@ -127,23 +171,24 @@
             approving: 'Waiting for approvals',
             ready: 'Everyone approved, ready to order',
             'in production': 'In production'
-        }[stage] || stage || '';
+        };
+        return map[stage] || stage || '';
     }
 
     function renderGroups() {
         var host = $('groups');
         if (!state.groups.length) {
-            host.innerHTML = '<div class="card rounded-lg p-5 text-sm muted">No groups yet. Start one, or join with the code from your invitation.</div>';
+            host.innerHTML = '<div class="card rounded-lg p-5 text-sm muted">' + L('No groups yet. Start one, or join with the code from your invitation.', 'لا توجد مجموعات بعد. ابدأ واحدة، أو انضم بالرمز من دعوتك.') + '</div>';
             return;
         }
         host.innerHTML = state.groups.map(function (g) {
             var you = g.you || {};
             return '<button data-group="' + g.id + '" class="card rounded-lg p-5 text-left hover:border-[#c8b58a]">' +
                 '<div class="flex items-center justify-between"><span class="text-lg">' + esc(g.title) + '</span>' +
-                '<span class="chip rounded px-2 py-1 text-[11px]">' + esc(you.role === 'organiser' ? 'ORGANISER' : 'PARTICIPANT') + '</span></div>' +
-                '<div class="muted text-sm mt-1">' + esc(g.occasion || 'Occasion not set') + ' · ' + esc(g.deadline || 'no deadline') + ' · ' + esc(g.deadline_state ? g.deadline_state.label : '') + '</div>' +
+                '<span class="chip rounded px-2 py-1 text-[11px]">' + esc(you.role === 'organiser' ? L('ORGANISER', 'منظِّم') : L('PARTICIPANT', 'مشارك')) + '</span></div>' +
+                '<div class="muted text-sm mt-1">' + esc(g.occasion || L('Occasion not set', 'لم تُحدد المناسبة')) + ' · ' + esc(g.deadline || L('no deadline', 'بلا موعد')) + ' · ' + esc(deadlineText(g.deadline_state)) + '</div>' +
                 '<div class="text-sm mt-3">' + esc(stageLabel(g.stage)) + '</div>' +
-                '<div class="muted text-xs mt-2">' + g.member_count + ' member' + (g.member_count === 1 ? '' : 's') + ' · ' + g.approved_count + ' approved</div>' +
+                '<div class="muted text-xs mt-2">' + peopleLine(g.member_count) + ' · ' + countLine(g.approved_count, 'موافقة واحدة', 'موافقتان', 'موافقات', 'موافقة') + ' ' + L('approved', '') + '</div>' +
                 '</button>';
         }).join('');
         Array.prototype.forEach.call(host.querySelectorAll('[data-group]'), function (b) {
@@ -159,70 +204,70 @@
         var you = g.you || {};
         var html = '<div class="card rounded-lg p-6">';
         html += '<div class="flex items-start justify-between gap-4"><div><h2 class="text-2xl">' + esc(g.title) + '</h2>' +
-            '<div class="muted text-sm mt-1">' + esc(g.occasion || 'Occasion not set') + ' · ' + esc(g.deadline || 'no deadline') + ' · ' + esc(g.deadline_state ? g.deadline_state.label : '') + '</div></div>' +
-            '<button id="close-detail" class="btn-ghost rounded px-3 py-1 text-xs">CLOSE</button></div>';
+            '<div class="muted text-sm mt-1">' + esc(g.occasion || L('Occasion not set', 'لم تُحدد المناسبة')) + ' · ' + esc(g.deadline || L('no deadline', 'بلا موعد')) + ' · ' + esc(deadlineText(g.deadline_state)) + '</div></div>' +
+            '<button id="close-detail" class="btn-ghost rounded px-3 py-1 text-xs">' + L('CLOSE', 'إغلاق') + '</button></div>';
         html += '<div class="mt-4 text-sm flex items-center gap-3 flex-wrap"><span class="chip rounded px-2 py-1">' + esc(stageLabel(g.stage)) + '</span>' +
-            '<span class="muted">' + g.member_count + ' member' + (g.member_count === 1 ? '' : 's') + ' · ' + g.measured_count + ' measured · ' + g.approved_count + ' approved</span></div>';
-        html += '<div class="mt-5"><div class="label">DESIGN DIRECTION</div><div class="text-sm mt-1">' + esc(g.design_direction || 'Not set yet') + '</div></div>';
+            '<span class="muted">' + peopleLine(g.member_count) + ' · ' + countLine(g.measured_count, 'قياس واحد', 'قياسان', 'قياسات', 'قياسًا') + L(' measured', '') + ' · ' + countLine(g.approved_count, 'موافقة واحدة', 'موافقتان', 'موافقات', 'موافقة') + L(' approved', '') + '</span></div>';
+        html += '<div class="mt-5"><div class="label">' + L('DESIGN DIRECTION', 'الاتجاه التصميمي') + '</div><div class="text-sm mt-1">' + esc(g.design_direction || L('Not set yet', 'لم يُحدد بعد')) + '</div></div>';
         if (organiser) {
-            html += '<form id="direction-form" class="mt-3 flex gap-2"><input id="d-direction" class="field rounded px-3 py-2 text-sm flex-1" placeholder="Set or change the direction the group is working towards">' +
-                '<button class="btn rounded px-4 py-2 text-sm">SET</button></form>';
+            html += '<form id="direction-form" class="mt-3 flex gap-2"><input id="d-direction" class="field rounded px-3 py-2 text-sm flex-1" placeholder="' + L('Set or change the direction the group is working towards', 'حدّد أو غيّر الاتجاه الذي تعمل عليه المجموعة') + '">' +
+                '<button class="btn rounded px-4 py-2 text-sm">' + L('SET', 'تعيين') + '</button></form>';
         }
-        html += '<div class="mt-6"><div class="label">MEMBERS</div><div class="mt-2 text-sm">';
+        html += '<div class="mt-6"><div class="label">' + L('MEMBERS', 'الأعضاء') + '</div><div class="mt-2 text-sm">';
         html += (g.members || []).map(function (m) {
             var flags = [];
-            if (m.joined) flags.push('joined'); else flags.push('invited');
-            if (m.has_measurements || m.measurement_count) flags.push('measured');
-            if (m.approved || m.approved_at) flags.push('approved');
+            if (m.joined) flags.push(L('joined', 'منضم')); else flags.push(L('invited', 'مدعو'));
+            if (m.has_measurements || m.measurement_count) flags.push(L('measured', 'قيس'));
+            if (m.approved || m.approved_at) flags.push(L('approved', 'وافق'));
             return '<div class="flex justify-between border-b border-[#26262e] py-2"><span>' + esc(m.display_name || m.email) + '</span><span class="muted">' + esc(flags.join(' · ')) + '</span></div>';
         }).join('');
         html += '</div></div>';
 
         if (g.quotation) {
-            html += '<div class="mt-6"><div class="label">GROUP QUOTATION</div><div class="text-sm mt-1">' + money(g.quotation.total_amount, g.quotation.currency) +
-                ' across ' + g.quotation.participant_count + ' participant' + (g.quotation.participant_count === 1 ? '' : 's') + ' · ' +
+            html += '<div class="mt-6"><div class="label">' + L('GROUP QUOTATION', 'عرض السعر الجماعي') + '</div><div class="text-sm mt-1">' + money(g.quotation.total_amount, g.quotation.currency) +
+                L(' across ', ' لـ ') + countLine(g.quotation.participant_count, 'مشارك واحد', 'مشاركين', 'مشاركين', 'مشاركًا') + ' · ' +
                 (g.quotation.per_participant || []).map(function (p) { return money(p, g.quotation.currency); }).join(' + ') + '</div>' +
                 (g.quotation.note ? '<div class="muted text-xs mt-1">' + esc(g.quotation.note) + '</div>' : '') + '</div>';
         } else if (organiser) {
-            html += '<form id="quote-form" class="mt-6 flex gap-2"><input id="q-total" type="number" min="1" step="1" class="field rounded px-3 py-2 text-sm w-40" placeholder="Total, EGP">' +
-                '<input id="q-note" class="field rounded px-3 py-2 text-sm flex-1" placeholder="What the quotation covers"><button class="btn rounded px-4 py-2 text-sm">ISSUE ONE QUOTATION</button></form>';
+            html += '<form id="quote-form" class="mt-6 flex gap-2"><input id="q-total" type="number" min="1" step="1" class="field rounded px-3 py-2 text-sm w-40" placeholder="' + L('Total, EGP', 'الإجمالي، ج.م') + '">' +
+                '<input id="q-note" class="field rounded px-3 py-2 text-sm flex-1" placeholder="' + L('What the quotation covers', 'ما يغطيه عرض السعر') + '"><button class="btn rounded px-4 py-2 text-sm">' + L('ISSUE ONE QUOTATION', 'أصدر عرض سعر واحد') + '</button></form>';
         }
 
-        html += '<div class="mt-6"><div class="label">PROPOSALS</div><div class="text-sm mt-2">';
+        html += '<div class="mt-6"><div class="label">' + L('PROPOSALS', 'المقترحات') + '</div><div class="text-sm mt-2">';
         html += (g.proposals && g.proposals.length)
-            ? g.proposals.map(function (p) { return '<div class="border-b border-[#26262e] py-2"><span>' + esc(p.title) + '</span> <span class="muted">' + (p.amount === null ? 'no price yet' : money(p.amount, p.currency)) + '</span></div>'; }).join('')
-            : '<div class="muted">Nothing proposed yet.</div>';
+            ? g.proposals.map(function (p) { return '<div class="border-b border-[#26262e] py-2"><span>' + esc(p.title) + '</span> <span class="muted">' + (p.amount === null ? L('no price yet', 'بلا سعر بعد') : money(p.amount, p.currency)) + '</span></div>'; }).join('')
+            : '<div class="muted">' + L('Nothing proposed yet.', 'لا مقترحات بعد.') + '</div>';
         html += '</div></div>';
 
         if (state.me && (state.me.role === 'designer' || state.me.role === 'admin') && you.role) {
-            html += '<form id="proposal-form" class="mt-6 chip rounded p-4"><div class="label">PROPOSE FOR THIS GROUP</div>' +
+            html += '<form id="proposal-form" class="mt-6 chip rounded p-4"><div class="label">' + L('PROPOSE FOR THIS GROUP', 'اقترح لهذه المجموعة') + '</div>' +
                 '<div class="grid gap-2 mt-2 md:grid-cols-3">' +
-                '<input id="p-title" class="field rounded px-3 py-2 text-sm md:col-span-2" placeholder="What you would make for the group">' +
-                '<input id="p-amount" type="number" min="0" step="1" class="field rounded px-3 py-2 text-sm" placeholder="Your price, EGP">' +
+                '<input id="p-title" class="field rounded px-3 py-2 text-sm md:col-span-2" placeholder="' + L('What you would make for the group', 'ما الذي ستصنعه لهذه المجموعة') + '">' +
+                '<input id="p-amount" type="number" min="0" step="1" class="field rounded px-3 py-2 text-sm" placeholder="' + L('Your price, EGP', 'سعرك، ج.م') + '">' +
                 '</div>' +
-                '<textarea id="p-desc" rows="2" class="field rounded px-3 py-2 text-sm w-full mt-2" placeholder="Fabric, cut, and how each piece follows that person&#39;s own measurements"></textarea>' +
-                '<button class="btn rounded px-4 py-2 text-sm mt-2">SEND THE PROPOSAL</button>' +
-                '<p class="muted text-[11px] mt-2">A proposal goes to the whole group. It never carries anybody else&#39;s measurements, and you will not see them either.</p></form>';
+                '<textarea id="p-desc" rows="2" class="field rounded px-3 py-2 text-sm w-full mt-2" placeholder="' + L('Fabric, cut, and how each piece follows that person&#39;s own measurements', 'القماش والقصّة، وكيف تتبع كل قطعة مقاسات صاحبها') + '"></textarea>' +
+                '<button class="btn rounded px-4 py-2 text-sm mt-2">' + L('SEND THE PROPOSAL', 'أرسل المقترح') + '</button>' +
+                '<p class="muted text-[11px] mt-2">' + L('A proposal goes to the whole group. It never carries anybody else&#39;s measurements, and you will not see them either.', 'يذهب المقترح إلى المجموعة كلها. لا يحمل مقاسات أحد غيرك، ولن تراها أنت أيضًا.') + '</p></form>';
         }
 
         if (!organiser && you.role) {
             html += '<div class="mt-6 grid gap-4 md:grid-cols-2">';
-            html += '<form id="measure-form" class="chip rounded p-4"><div class="label">YOUR MEASUREMENTS (CM)</div>' +
+            html += '<form id="measure-form" class="chip rounded p-4"><div class="label">' + L('YOUR MEASUREMENTS (CM)', 'مقاساتك (سم)') + '</div>' +
                 '<div class="grid grid-cols-2 gap-2 mt-2">' +
                 ['height', 'bust', 'waist', 'hips', 'shoulder', 'sleeve', 'inseam', 'neck'].map(function (f) {
                     var v = (you.measurements && you.measurements[f]) || '';
-                    return '<label class="text-xs muted">' + f + '<input data-measure="' + f + '" value="' + esc(v) + '" class="field rounded px-2 py-1 w-full mt-1" inputmode="decimal"></label>';
+                    return '<label class="text-xs muted">' + L(f, FIELD_AR[f] || f) + '<input data-measure="' + f + '" value="' + esc(v) + '" class="field rounded px-2 py-1 w-full mt-1" inputmode="decimal"></label>';
                 }).join('') + '</div>' +
-                '<button class="btn rounded px-4 py-2 text-sm mt-3">SAVE MY MEASUREMENTS</button>' +
-                '<p class="muted text-[11px] mt-2">Only you can read these. The organiser sees that you measured, never the numbers.</p></form>';
-            html += '<div class="chip rounded p-4"><div class="label">YOUR APPROVAL</div>' +
-                '<div class="text-sm mt-2">' + (you.approved ? '<span class="ok">You approved your specification.</span>' : 'Not approved yet.') + '</div>' +
-                '<form id="approve-form" class="mt-3"><input id="a-note" class="field rounded px-3 py-2 text-sm w-full" placeholder="Anything the designer should know">' +
-                '<button class="btn rounded px-4 py-2 text-sm mt-2">APPROVE MY SPECIFICATION</button></form>' +
-                '<div class="label mt-4">YOUR ORDERS IN THIS GROUP</div>' +
+                '<button class="btn rounded px-4 py-2 text-sm mt-3">' + L('SAVE MY MEASUREMENTS', 'احفظ مقاساتي') + '</button>' +
+                '<p class="muted text-[11px] mt-2">' + L('Only you can read these. The organiser sees that you measured, never the numbers.', 'أنت وحدك تقرأ هذه الأرقام. يرى المنظِّم أنك قِست، ولا يرى الأرقام.') + '</p></form>';
+            html += '<div class="chip rounded p-4"><div class="label">' + L('YOUR APPROVAL', 'موافقتك') + '</div>' +
+                '<div class="text-sm mt-2">' + (you.approved ? '<span class="ok">' + L('You approved your specification.', 'وافقت على مواصفاتك.') + '</span>' : L('Not approved yet.', 'لم توافق بعد.')) + '</div>' +
+                '<form id="approve-form" class="mt-3"><input id="a-note" class="field rounded px-3 py-2 text-sm w-full" placeholder="' + L('Anything the designer should know', 'أي شيء يجب أن يعرفه المصمم') + '">' +
+                '<button class="btn rounded px-4 py-2 text-sm mt-2">' + L('APPROVE MY SPECIFICATION', 'أوافق على مواصفاتي') + '</button></form>' +
+                '<div class="label mt-4">' + L('YOUR ORDERS IN THIS GROUP', 'طلباتك في هذه المجموعة') + '</div>' +
                 '<div class="text-sm mt-1">' + ((g.your_orders || []).length ? g.your_orders.map(function (o) { return '<div>' + esc(o.order_id) + ' · ' + esc(o.status) + '</div>'; }).join('') : '<span class="muted">' + (window.LuminaI18n ? window.LuminaI18n.text('None linked yet.', 'لا شيء مرتبط بعد.') : 'None linked yet.') + '</span>') + '</div>' +
-                '<form id="order-form" class="mt-3 flex gap-2"><input id="o-id" class="field rounded px-3 py-2 text-sm flex-1" placeholder="Order number from your account">' +
-                '<button class="btn rounded px-3 py-2 text-sm">LINK</button></form></div>';
+                '<form id="order-form" class="mt-3 flex gap-2"><input id="o-id" class="field rounded px-3 py-2 text-sm flex-1" placeholder="' + L('Order number from your account', 'رقم الطلب من حسابك') + '">' +
+                '<button class="btn rounded px-3 py-2 text-sm">' + L('LINK', 'اربط') + '</button></form></div>';
             html += '</div>';
         }
         html += '</div>';
@@ -242,13 +287,13 @@
         if (organiser && $('direction-form')) {
             $('direction-form').addEventListener('submit', function (e) {
                 e.preventDefault();
-                run(api('POST', '/api/occasions/' + g.id + '/direction', { design_direction: $('d-direction').value }), 'Direction set.');
+                run(api('POST', '/api/occasions/' + g.id + '/direction', { design_direction: $('d-direction').value }), L('Direction set.', 'تم تعيين الاتجاه.'));
             });
         }
         if (organiser && $('quote-form')) {
             $('quote-form').addEventListener('submit', function (e) {
                 e.preventDefault();
-                run(api('POST', '/api/occasions/' + g.id + '/quotations', { total_amount: Number($('q-total').value), note: $('q-note').value }), 'Group quotation issued.');
+                run(api('POST', '/api/occasions/' + g.id + '/quotations', { total_amount: Number($('q-total').value), note: $('q-note').value }), L('Group quotation issued.', 'صدر عرض السعر الجماعي.'));
             });
         }
         if ($('measure-form')) {
@@ -258,13 +303,13 @@
                 Array.prototype.forEach.call(document.querySelectorAll('[data-measure]'), function (input) {
                     if (input.value !== '') values[input.getAttribute('data-measure')] = input.value;
                 });
-                run(api('PUT', '/api/occasions/' + g.id + '/me/measurements', { measurements: values }), 'Your measurements are saved. Only you can read them.');
+                run(api('PUT', '/api/occasions/' + g.id + '/me/measurements', { measurements: values }), L('Your measurements are saved. Only you can read them.', 'حُفظت مقاساتك. لا يقرأها غيرك.'));
             });
         }
         if ($('approve-form')) {
             $('approve-form').addEventListener('submit', function (e) {
                 e.preventDefault();
-                run(api('POST', '/api/occasions/' + g.id + '/me/approve', { note: $('a-note').value }), 'You approved your specification.');
+                run(api('POST', '/api/occasions/' + g.id + '/me/approve', { note: $('a-note').value }), L('You approved your specification.', 'وافقت على مواصفاتك.'));
             });
         }
         if ($('proposal-form')) {
@@ -274,13 +319,13 @@
                     title: $('p-title').value,
                     description: $('p-desc').value,
                     amount: $('p-amount').value === '' ? null : Number($('p-amount').value)
-                }), 'Proposal sent to the group.');
+                }), L('Proposal sent to the group.', 'أُرسل المقترح إلى المجموعة.'));
             });
         }
         if ($('order-form')) {
             $('order-form').addEventListener('submit', function (e) {
                 e.preventDefault();
-                run(api('POST', '/api/occasions/' + g.id + '/orders', { order_id: Number($('o-id').value) }), 'Order linked to the group.');
+                run(api('POST', '/api/occasions/' + g.id + '/orders', { order_id: Number($('o-id').value) }), L('Order linked to the group.', 'رُبط الطلب بالمجموعة.'));
             });
         }
     }
@@ -317,7 +362,7 @@
         }).then(function (d) {
             var codes = (d.invited || []).map(function (p) { return p.email + ': ' + p.invite_code; }).join(' · ');
             $('create-msg').className = 'text-sm ok mt-3';
-            $('create-msg').textContent = 'Group created. Invite codes: ' + (codes || 'nobody invited yet');
+            $('create-msg').textContent = L('Group created. Invite codes: ', 'أُنشئت المجموعة. رموز الدعوة: ') + (codes || L('nobody invited yet', 'لم يُدعَ أحد بعد'));
             $('create-form').reset();
             state.current = d.group;
             refreshList(d.group);
@@ -332,7 +377,7 @@
         e.preventDefault();
         api('POST', '/api/occasions/join', { code: $('j-code').value }).then(function (d) {
             $('join-msg').className = 'text-sm ok mt-3';
-            $('join-msg').textContent = 'You joined ' + d.group.title + '.';
+            $('join-msg').textContent = L('You joined ', 'انضممت إلى ') + d.group.title + L('.', '.');
             $('join-form').reset();
             state.current = d.group;
             refreshList(d.group);
