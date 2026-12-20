@@ -1679,6 +1679,7 @@
         if (!el || el.nodeType !== 1) return true;
         if (SKIP_TAGS[el.tagName]) return true;
         if (el.closest && el.closest('[data-no-i18n]')) return true;
+        if (el.closest && el.closest('[data-i18n-phrase]')) return true;
         return false;
     }
 
@@ -1746,6 +1747,7 @@
 
     function restoreAll() {
         if (!document.body) return;
+        restorePhrases();
         var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, null, false);
         var node = walker.nextNode();
         while (node) {
@@ -1787,6 +1789,42 @@
         'garment-analysis.html': 'تحليل قطعة من ملف تقني أو صورة تصميم: كل قيمة تُراجع على نص المستند، وما لا يقوله المستند يُرفض.',
         '404.html': 'هذه الصفحة غير موجودة.'
     };
+
+    // A heading that is one phrase with one coloured word cannot be two text nodes: the
+    // words would be translated one at a time and Arabic would put them in the wrong
+    // order. So the phrase is the unit that gets translated, and the value carries the
+    // colour: the accent sits on the word that carries it in each language.
+    var PHRASE_HTML = {
+        "Order History": '<span>سجل</span> <span class="text-primary-magenta">الطلبات</span>',
+        "My Favorites": '<span>مفضلتي</span>',
+        "Your measurements": '<span>المقاسات</span> <span class="text-primary-cyan">الخاصة بك</span>',
+        "Share a piece": '<span>شارك</span> <span class="text-primary-magenta">قطعة</span>',
+        "AI Creations": '<span>تصاميم</span> <span class="text-primary-cyan">الذكاء الاصطناعي</span>',
+        "Everything you can use": '<span>كل ما هو</span> <span class="text-primary-magenta">متاح لك</span>',
+        "My Collection": '<span>مجموعتي</span>',
+        "Sales Orders": '<span>طلبات</span> <span class="text-primary-cyan">البيع</span>',
+        "Upgrade to Premium": '<span>الترقية إلى</span> <span class="text-primary-cyan">المميز</span>',
+        "Your fit passport": '<span>جواز المقاس</span> <span class="text-primary-magenta">الخاص بك</span>',
+        "Select Designer": '<span>اختر</span> <span class="text-primary-cyan">المصمم</span>',
+        "Garment analysis": '<span>تحليل</span> <span class="text-primary-magenta">القطعة</span>'
+    };
+    var phraseOriginals = new Map();
+
+    function applyPhrases() {
+        var nodes = document.querySelectorAll('[data-i18n-phrase]');
+        for (var i = 0; i < nodes.length; i++) {
+            var el = nodes[i];
+            var key = norm(el.getAttribute('data-i18n-phrase') || '');
+            if (!phraseOriginals.has(el)) phraseOriginals.set(el, el.innerHTML);
+            var arabic = PHRASE_HTML[key];
+            if (arabic) el.innerHTML = arabic;
+        }
+    }
+
+    function restorePhrases() {
+        phraseOriginals.forEach(function (html, el) { el.innerHTML = html; });
+        phraseOriginals.clear();
+    }
     var metaOriginals = [];
 
     function pageFile() {
@@ -1834,6 +1872,7 @@
         if (lang !== 'ar') { restoreAll(); updateSwitch(); return; }
         applyTitle();
         applyMeta();
+        applyPhrases();
         walk(document.body);
         updateSwitch();
     }
