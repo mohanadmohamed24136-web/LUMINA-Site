@@ -3181,7 +3181,7 @@ function ensureChatCss() {
 function ensureChatDom() {
     if (document.getElementById('lumina-chat-launcher')) return;
     ensureChatCss();
-    const launcher = chatEl('button', 'fixed z-[120] bottom-5 right-5 w-14 h-14 rounded-full bg-primary-cyan text-black font-black shadow-2xl flex items-center justify-center', '');
+    const launcher = chatEl('button', 'fixed z-[90] bottom-5 right-5 w-14 h-14 rounded-full bg-primary-cyan text-black font-black shadow-2xl flex items-center justify-center', '');
     launcher.id = 'lumina-chat-launcher';
     launcher.setAttribute('aria-label', 'Messages');
     launcher.innerHTML = '<i data-lucide="message-circle" class="w-6 h-6"></i>';
