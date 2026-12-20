@@ -102,7 +102,7 @@ router.get('/fit-passport', requireAuth, async (req, res) => {
         });
     } catch (err) {
         console.error('Fit passport error:', err.message);
-        res.status(500).json({ error: 'Could not read the fit passport' });
+        res.status(500).json({ error: 'Could not read the fit passport', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -110,7 +110,7 @@ router.get('/fit-passport', requireAuth, async (req, res) => {
 
 router.get('/measurements/fields', (req, res) => {
     const garment = garmentOrNull(req.query.garment);
-    if (!garment) return res.status(404).json({ error: 'Unknown garment type' });
+    if (!garment) return res.status(404).json({ error: 'Unknown garment type', code: 'measure_garment_unknown' });
     res.json({
         garment: garment.key,
         label_en: garment.label_en,
@@ -391,7 +391,7 @@ function schemaReport() {
 async function measurementReady(connection, userEmail, profileId, garmentType) {
     const id = parseInt(profileId, 10);
     if (!Number.isInteger(id) || id <= 0) {
-        return { ok: false, error: 'This piece is cut to your measurements, so it needs a measurement sheet first.' };
+        return { ok: false, error: 'This piece is cut to your measurements, so it needs a measurement sheet first.', code: 'measure_sheet_required' };
     }
     const [rows] = await connection.execute(
         // The caller snapshots the numbers and the fit, so they come back with the row.
@@ -400,16 +400,16 @@ async function measurementReady(connection, userEmail, profileId, garmentType) {
         'SELECT id, version, user_email, garment_type, status, values_json, fit_preference FROM measurement_profiles WHERE id = ?',
         [id]
     );
-    if (rows.length === 0) return { ok: false, error: 'That measurement sheet was not found.' };
+    if (rows.length === 0) return { ok: false, error: 'That measurement sheet was not found.', code: 'measure_sheet_not_found' };
     const sheet = rows[0];
     if (String(sheet.user_email).toLowerCase() !== String(userEmail || '').toLowerCase()) {
-        return { ok: false, error: 'That measurement sheet belongs to another account.' };
+        return { ok: false, error: 'That measurement sheet belongs to another account.', code: 'measure_sheet_other_account' };
     }
     if (garmentType && sheet.garment_type !== garmentType) {
-        return { ok: false, error: 'That measurement sheet is for a different garment.' };
+        return { ok: false, error: 'That measurement sheet is for a different garment.', code: 'measure_sheet_other_garment' };
     }
     if (sheet.status !== 'submitted' && sheet.status !== 'cleared') {
-        return { ok: false, error: 'Finish and submit the measurement sheet first.' };
+        return { ok: false, error: 'Finish and submit the measurement sheet first.', code: 'measure_sheet_unfinished' };
     }
     return { ok: true, sheet };
 }
@@ -779,15 +779,15 @@ async function recordVersion(connection, sheet, version, values, source, confirm
 
 async function ownSheet(connection, id, userEmail, statuses) {
     const sheetId = parseInt(id, 10);
-    if (!Number.isInteger(sheetId)) return { error: 'Unknown sheet' };
+    if (!Number.isInteger(sheetId)) return { error: 'Unknown sheet', code: 'measure_sheet_not_found' };
     const [rows] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [sheetId]);
-    if (rows.length === 0) return { error: 'Sheet not found' };
+    if (rows.length === 0) return { error: 'Sheet not found', code: 'measure_sheet_not_found' };
     const sheet = rows[0];
     if (String(sheet.user_email).toLowerCase() !== String(userEmail || '').toLowerCase()) {
-        return { error: 'Sheet not found' };
+        return { error: 'Sheet not found', code: 'measure_sheet_not_found' };
     }
     if (statuses && !statuses.includes(sheet.status)) {
-        return { error: 'This sheet has already been submitted.' };
+        return { error: 'This sheet has already been submitted.', code: 'measure_sheet_submitted' };
     }
     return { sheet };
 }
@@ -875,15 +875,15 @@ router.post('/measurements', requireAuth, async (req, res) => {
     let connection;
     try {
         const garment = garmentOrNull(req.body.garment_type);
-        if (!garment) return res.status(400).json({ error: 'Unknown garment type' });
+        if (!garment) return res.status(400).json({ error: 'Unknown garment type', code: 'measure_garment_unknown' });
         const method = String(req.body.method || 'tape');
-        if (!METHODS.includes(method)) return res.status(400).json({ error: 'Unknown measuring method' });
+        if (!METHODS.includes(method)) return res.status(400).json({ error: 'Unknown measuring method', code: 'measure_method_unknown' });
         const fit = req.body.fit_preference ? String(req.body.fit_preference) : 'regular';
-        if (!FIT_OPTIONS.includes(fit)) return res.status(400).json({ error: 'Unknown fit preference' });
+        if (!FIT_OPTIONS.includes(fit)) return res.status(400).json({ error: 'Unknown fit preference', code: 'measure_fit_unknown' });
         const height = req.body.height_cm === undefined || req.body.height_cm === null || req.body.height_cm === ''
             ? null : parseInt(req.body.height_cm, 10);
         if (height !== null && (!Number.isInteger(height) || height < 120 || height > 220)) {
-            return res.status(400).json({ error: 'Height must be between 120 and 220 cm' });
+            return res.status(400).json({ error: 'Height must be between 120 and 220 cm', code: 'measure_height_range' });
         }
 
         await ensureSchemaOnce();
@@ -897,7 +897,7 @@ router.post('/measurements', requireAuth, async (req, res) => {
         res.status(201).json({ id: result.insertId, status: 'draft', version: 0 });
     } catch (err) {
         console.error('Create sheet error:', err.message);
-        res.status(500).json({ error: 'Could not start the measurement sheet' });
+        res.status(500).json({ error: 'Could not start the measurement sheet', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -909,14 +909,14 @@ router.put('/measurements/:id', requireAuth, async (req, res) => {
         await ensureSchemaOnce();
         connection = await pool.getConnection();
         const found = await ownSheet(connection, req.params.id, req.user.email, ['draft', 're_measure']);
-        if (found.error) return res.status(404).json({ error: found.error });
+        if (found.error) return res.status(404).json({ error: found.error, code: found.code });
         const sheet = found.sheet;
         const garment = garmentOrNull(sheet.garment_type);
-        if (!garment) return res.status(400).json({ error: 'Unknown garment type' });
+        if (!garment) return res.status(400).json({ error: 'Unknown garment type', code: 'measure_garment_unknown', code: 'measure_garment_unknown' });
 
         const checked = checkValues(garment, req.body.values || {});
         const fit = req.body.fit_preference ? String(req.body.fit_preference) : sheet.fit_preference;
-        if (!FIT_OPTIONS.includes(fit)) return res.status(400).json({ error: 'Unknown fit preference' });
+        if (!FIT_OPTIONS.includes(fit)) return res.status(400).json({ error: 'Unknown fit preference', code: 'measure_fit_unknown' });
         // Height is optional but kept with the sheet: it is the only cross-check on
         // a set of numbers that arrived from a tape rather than a camera.
         let height = sheet.height_cm;
@@ -925,7 +925,7 @@ router.put('/measurements/:id', requireAuth, async (req, res) => {
             else {
                 const parsed = parseInt(req.body.height_cm, 10);
                 if (!Number.isInteger(parsed) || parsed < 120 || parsed > 220) {
-                    return res.status(400).json({ error: 'Height must be between 120 and 220 cm' });
+                    return res.status(400).json({ error: 'Height must be between 120 and 220 cm', code: 'measure_height_range' });
                 }
                 height = parsed;
             }
@@ -966,7 +966,7 @@ router.put('/measurements/:id', requireAuth, async (req, res) => {
         });
     } catch (err) {
         console.error('Update sheet error:', err.message);
-        res.status(500).json({ error: 'Could not save the sheet' });
+        res.status(500).json({ error: 'Could not save the sheet', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -982,7 +982,7 @@ router.post('/measurements/:id/analyse', requireAuth, async (req, res) => {
         await ensureSchemaOnce();
         connection = await pool.getConnection();
         const found = await ownSheet(connection, req.params.id, req.user.email, ['draft', 're_measure']);
-        if (found.error) return res.status(404).json({ error: found.error });
+        if (found.error) return res.status(404).json({ error: found.error, code: found.code });
         const sheet = found.sheet;
         const garment = garmentOrNull(sheet.garment_type);
         const entered = parseValues(sheet.values_json);
@@ -1014,7 +1014,7 @@ router.post('/measurements/:id/analyse', requireAuth, async (req, res) => {
         res.json({ confidence: confidence, dimensions: dimensions, questions: questions });
     } catch (err) {
         console.error('Analyse error:', err.message);
-        res.status(500).json({ error: 'Could not analyse the sheet' });
+        res.status(500).json({ error: 'Could not analyse the sheet', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -1028,11 +1028,11 @@ router.post('/measurements/:id/answer', requireAuth, async (req, res) => {
         await ensureSchemaOnce();
         connection = await pool.getConnection();
         const found = await ownSheet(connection, req.params.id, req.user.email, ['draft', 're_measure']);
-        if (found.error) return res.status(404).json({ error: found.error });
+        if (found.error) return res.status(404).json({ error: found.error, code: found.code });
         const sheet = found.sheet;
         const garment = garmentOrNull(sheet.garment_type);
         const field = garment.fields.find((f) => f.key === String(req.body.field || ''));
-        if (!field) return res.status(400).json({ error: 'Unknown measurement' });
+        if (!field) return res.status(400).json({ error: 'Unknown measurement', code: 'measure_answer_unknown' });
 
         const values = parseValues(sheet.values_json);
         const flags = sheet.flags_json
@@ -1045,7 +1045,7 @@ router.post('/measurements/:id/answer', requireAuth, async (req, res) => {
         } else {
             const number = Number(req.body.value);
             if (!Number.isFinite(number) || number < field.min || number > field.max) {
-                return res.status(400).json({ error: 'That number is outside the range for ' + field.label_en });
+                return res.status(400).json({ error: 'That number is outside the range for ' + field.label_en, code: 'measure_value_range', params: { field: field.label_ar || field.label_en, field_en: field.label_en, min: field.min, max: field.max } });
             }
             values[field.key] = Math.round(number * 10) / 10;
             flags.contested = flags.contested.filter((key) => key !== field.key);
@@ -1060,7 +1060,7 @@ router.post('/measurements/:id/answer', requireAuth, async (req, res) => {
         res.json({ values: values, contested: flags.contested });
     } catch (err) {
         console.error('Answer error:', err.message);
-        res.status(500).json({ error: 'Could not save the answer' });
+        res.status(500).json({ error: 'Could not save the answer', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -1075,15 +1075,15 @@ router.get('/measurements/:id/recheck', requireAuth, async (req, res) => {
         await ensureSchemaOnce();
         connection = await pool.getConnection();
         const sheetId = parseInt(req.params.id, 10);
-        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found' });
+        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
         const [rows] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [sheetId]);
         const sheet = rows[0];
-        if (!sheet) return res.status(404).json({ error: 'Sheet not found' });
+        if (!sheet) return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
         if (String(sheet.user_email).toLowerCase() !== String(req.user.email).toLowerCase()) {
-            return res.status(404).json({ error: 'Sheet not found' });
+            return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
         }
         if (sheet.status !== 're_measure') {
-            return res.status(409).json({ error: 'This sheet is not waiting for a re-measure' });
+            return res.status(409).json({ error: 'This sheet is not waiting for a re-measure', code: 'measure_not_waiting_recheck' });
         }
         const garment = garmentOrNull(sheet.garment_type);
         const asked = sheet.review_fields_json ? JSON.parse(sheet.review_fields_json) : [];
@@ -1110,7 +1110,7 @@ router.get('/measurements/:id/recheck', requireAuth, async (req, res) => {
         });
     } catch (err) {
         console.error('Recheck read error:', err.message);
-        res.status(500).json({ error: 'Could not read the re-measure request' });
+        res.status(500).json({ error: 'Could not read the re-measure request', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -1124,15 +1124,15 @@ router.post('/measurements/:id/recheck', requireAuth, async (req, res) => {
         await ensureSchemaOnce();
         connection = await pool.getConnection();
         const sheetId = parseInt(req.params.id, 10);
-        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found' });
+        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
         const [rows] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [sheetId]);
         const sheet = rows[0];
-        if (!sheet) return res.status(404).json({ error: 'Sheet not found' });
+        if (!sheet) return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
         if (String(sheet.user_email).toLowerCase() !== String(req.user.email).toLowerCase()) {
-            return res.status(404).json({ error: 'Sheet not found' });
+            return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
         }
         if (sheet.status !== 're_measure') {
-            return res.status(409).json({ error: 'This sheet is not waiting for a re-measure' });
+            return res.status(409).json({ error: 'This sheet is not waiting for a re-measure', code: 'measure_not_waiting_recheck' });
         }
         const garment = garmentOrNull(sheet.garment_type);
         const asked = sheet.review_fields_json ? JSON.parse(sheet.review_fields_json) : [];
@@ -1146,7 +1146,7 @@ router.post('/measurements/:id/recheck', requireAuth, async (req, res) => {
             if (raw === undefined || raw === null || raw === '') continue;
             const number = Number(raw);
             if (!Number.isFinite(number) || number < field.min || number > field.max) {
-                return res.status(400).json({ error: 'That number is outside the range for ' + field.label_en });
+                return res.status(400).json({ error: 'That number is outside the range for ' + field.label_en, code: 'measure_value_range', params: { field: field.label_ar || field.label_en, field_en: field.label_en, min: field.min, max: field.max } });
             }
             const before = values[key] === undefined ? null : Number(values[key]);
             const after = Math.round(number * 10) / 10;
@@ -1154,7 +1154,7 @@ router.post('/measurements/:id/recheck', requireAuth, async (req, res) => {
             values[key] = after;
         }
         if (changes.length === 0) {
-            return res.status(400).json({ error: 'No new number arrived for what was asked' });
+            return res.status(400).json({ error: 'No new number arrived for what was asked', code: 'measure_recheck_no_new' });
         }
         const nextVersion = Number(sheet.version || 1) + 1;
         await connection.execute(
@@ -1168,7 +1168,7 @@ router.post('/measurements/:id/recheck', requireAuth, async (req, res) => {
         res.json({ sheet_id: sheetId, version: nextVersion, status: 'submitted', changes: changes });
     } catch (err) {
         console.error('Recheck answer error:', err.message);
-        res.status(500).json({ error: 'Could not save the re-measured numbers' });
+        res.status(500).json({ error: 'Could not save the re-measured numbers', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -1222,13 +1222,13 @@ router.post('/measurements/:id/submit', requireAuth, async (req, res) => {
         await ensureSchemaOnce();
         connection = await pool.getConnection();
         const found = await ownSheet(connection, req.params.id, req.user.email, ['draft', 're_measure']);
-        if (found.error) return res.status(404).json({ error: found.error });
+        if (found.error) return res.status(404).json({ error: found.error, code: found.code });
         const sheet = found.sheet;
         const garment = garmentOrNull(sheet.garment_type);
         const checked = checkValues(garment, parseValues(sheet.values_json));
         if (checked.missing.length > 0 || checked.outOfRange.length > 0) {
             return res.status(400).json({
-                error: 'Some measurements are missing or out of range',
+                error: 'Some measurements are missing or out of range', code: 'measure_missing_or_out_of_range',
                 missing: checked.missing,
                 outOfRange: checked.outOfRange
             });
@@ -1254,7 +1254,7 @@ router.post('/measurements/:id/submit', requireAuth, async (req, res) => {
         res.json({ id: sheet.id, status: 'submitted', version: nextVersion, source: source, estimated_fields: estimatedKeys });
     } catch (err) {
         console.error('Submit sheet error:', err.message);
-        res.status(500).json({ error: 'Could not submit the sheet' });
+        res.status(500).json({ error: 'Could not submit the sheet', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -1276,7 +1276,7 @@ router.get('/measurements/me', requireAuth, async (req, res) => {
         res.json({ sheets: Object.values(latest), garments: garmentList(), fitOptions: FIT_OPTIONS, fitLabels: FIT_LABELS });
     } catch (err) {
         console.error('Read sheets error:', err.message);
-        res.status(500).json({ error: 'Could not read the sheets' });
+        res.status(500).json({ error: 'Could not read the sheets', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -1288,19 +1288,19 @@ router.get('/measurements/:id', requireAuth, async (req, res) => {
         await ensureSchemaOnce();
         connection = await pool.getConnection();
         const sheetId = parseInt(req.params.id, 10);
-        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found' });
+        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
         const [rows] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [sheetId]);
-        if (rows.length === 0) return res.status(404).json({ error: 'Sheet not found' });
+        if (rows.length === 0) return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
         const row = rows[0];
         const isOwner = String(row.user_email).toLowerCase() === String(req.user.email).toLowerCase();
-        if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Sheet not found' });
+        if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
         const payload = sheetWithConfidence(row);
         // Every number with its source, its confirmation date and its review state.
         payload.fields = await fieldsFor(connection, row);
         res.json(payload);
     } catch (err) {
         console.error('Read sheet error:', err.message);
-        res.status(500).json({ error: 'Could not read the sheet' });
+        res.status(500).json({ error: 'Could not read the sheet', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -1313,12 +1313,12 @@ router.get('/measurements/:id/versions', requireAuth, async (req, res) => {
         await ensureSchemaOnce();
         connection = await pool.getConnection();
         const sheetId = parseInt(req.params.id, 10);
-        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found' });
+        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
         const [sheets] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [sheetId]);
-        if (sheets.length === 0) return res.status(404).json({ error: 'Sheet not found' });
+        if (sheets.length === 0) return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
         const sheet = sheets[0];
         const isOwner = String(sheet.user_email).toLowerCase() === String(req.user.email).toLowerCase();
-        if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Sheet not found' });
+        if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
 
         const [rows] = await connection.execute(
             'SELECT version, values_json, fit_preference, height_cm, source, confirmed_at, created_at FROM measurement_versions WHERE profile_id = ? ORDER BY version DESC LIMIT 50',
@@ -1340,7 +1340,7 @@ router.get('/measurements/:id/versions', requireAuth, async (req, res) => {
         });
     } catch (err) {
         console.error('Version history error:', err.message);
-        res.status(500).json({ error: 'Could not read the version history' });
+        res.status(500).json({ error: 'Could not read the version history', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -1355,7 +1355,7 @@ router.post('/measurements/feedback', requireAuth, async (req, res) => {
         connection = await pool.getConnection();
         const itemId = parseInt(req.body.order_item_id, 10);
         if (!Number.isInteger(itemId) || itemId <= 0) {
-            return res.status(400).json({ error: 'An order item id is required' });
+            return res.status(400).json({ error: 'An order item id is required', code: 'measure_order_item_required' });
         }
 
         // The item has to be this customer's, and delivered: feedback about a piece
@@ -1366,20 +1366,20 @@ router.post('/measurements/feedback', requireAuth, async (req, res) => {
              WHERE i.id = ?`,
             [itemId]
         );
-        if (items.length === 0) return res.status(404).json({ error: 'Order item not found' });
+        if (items.length === 0) return res.status(404).json({ error: 'Order item not found', code: 'measure_order_item_not_found' });
         const item = items[0];
         if (String(item.user_email).toLowerCase() !== String(req.user.email).toLowerCase()) {
-            return res.status(404).json({ error: 'Order item not found' });
+            return res.status(404).json({ error: 'Order item not found', code: 'measure_order_item_not_found' });
         }
         if (item.order_status !== 'delivered') {
-            return res.status(409).json({ error: 'Feedback opens when the piece is marked delivered.' });
+            return res.status(409).json({ error: 'Feedback opens when the piece is marked delivered.', code: 'measure_feedback_needs_delivery' });
         }
         if (!item.measurement_profile_id) {
-            return res.status(409).json({ error: 'This item was not cut from a measurement sheet.' });
+            return res.status(409).json({ error: 'This item was not cut from a measurement sheet.', code: 'measure_feedback_not_cut' });
         }
 
         const [profiles] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [item.measurement_profile_id]);
-        if (profiles.length === 0) return res.status(409).json({ error: 'The measurement sheet behind this item is gone.' });
+        if (profiles.length === 0) return res.status(409).json({ error: 'The measurement sheet behind this item is gone.', code: 'measure_feedback_sheet_gone' });
         const profile = profiles[0];
         const garment = garmentOrNull(profile.garment_type);
 
@@ -1390,7 +1390,7 @@ router.post('/measurements/feedback', requireAuth, async (req, res) => {
 
         const [existing] = await connection.execute('SELECT id FROM measurement_feedback WHERE order_item_id = ?', [itemId]);
         if (existing.length > 0) {
-            return res.status(409).json({ error: 'Feedback for this piece is already recorded.' });
+            return res.status(409).json({ error: 'Feedback for this piece is already recorded.', code: 'measure_feedback_already', code: 'measure_feedback_already' });
         }
 
         await connection.execute(
@@ -1400,7 +1400,7 @@ router.post('/measurements/feedback', requireAuth, async (req, res) => {
         res.status(201).json({ success: true, order_item_id: itemId, profile_id: profile.id, profile_version: profile.version });
     } catch (err) {
         console.error('Feedback error:', err.message);
-        res.status(500).json({ error: 'Could not save the feedback' });
+        res.status(500).json({ error: 'Could not save the feedback', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -1414,12 +1414,12 @@ router.get('/measurements/:id/feedback', requireAuth, async (req, res) => {
         await ensureSchemaOnce();
         connection = await pool.getConnection();
         const sheetId = parseInt(req.params.id, 10);
-        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found' });
+        if (!Number.isInteger(sheetId)) return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
         const [sheets] = await connection.execute('SELECT * FROM measurement_profiles WHERE id = ?', [sheetId]);
-        if (sheets.length === 0) return res.status(404).json({ error: 'Sheet not found' });
+        if (sheets.length === 0) return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
         const sheet = sheets[0];
         const isOwner = String(sheet.user_email).toLowerCase() === String(req.user.email).toLowerCase();
-        if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Sheet not found' });
+        if (!isOwner && req.user.role !== 'admin') return res.status(404).json({ error: 'Sheet not found', code: 'measure_sheet_not_found' });
 
         const [rows] = await connection.execute(
             'SELECT order_item_id, profile_version, fit_result, areas_json, length_ok, would_repeat, note, created_at FROM measurement_feedback WHERE profile_id = ? ORDER BY created_at DESC LIMIT 20',
@@ -1453,7 +1453,7 @@ router.get('/measurements/:id/feedback', requireAuth, async (req, res) => {
         });
     } catch (err) {
         console.error('Read feedback error:', err.message);
-        res.status(500).json({ error: 'Could not read the feedback' });
+        res.status(500).json({ error: 'Could not read the feedback', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
