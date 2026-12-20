@@ -2114,14 +2114,14 @@ async function initFinance() {
         // Render Table
         const tableBody = document.getElementById('finance-table-body');
         if (myTransactions.length === 0) {
-            tableBody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-gray-500 text-[10px] font-black uppercase tracking-widest">No orders yet.</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-gray-500 text-[10px] font-black uppercase tracking-widest">${currentLang === 'ar' ? 'لا توجد حركات بعد.' : 'No orders yet.'}</td></tr>`;
         } else {
             tableBody.innerHTML = myTransactions.map(t => `
                 <tr class="group hover:bg-white/5 transition-all">
-                    <td class="py-6 text-xs font-bold text-white uppercase tracking-tighter">#${t.id}</td>
+                    <td class="py-6 text-xs font-bold text-white uppercase tracking-tighter"><span dir="ltr">#${t.id}</span></td>
                     <td class="py-6">
                         <span class="px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest ${t.transaction_type === 'subscription' ? 'bg-primary-gold/10 text-primary-gold border border-primary-gold/20' : 'bg-primary-cyan/10 text-primary-cyan border border-primary-cyan/20'}">
-                            ${t.transaction_type}
+${TRANSACTION_LABEL(t.transaction_type)}
                         </span>
                     </td>
                     <td class="py-6 text-sm font-black text-white">${formatPrice(t.amount)}</td>
@@ -3904,6 +3904,12 @@ const PRODUCTION_STAGE_LABELS_AR = {
     'quality_check': 'فحص الجودة',
     'delivery': 'خارج للتوصيل'
 };
+
+// A transaction row on the designer's finance table, in the reader's language.
+function TRANSACTION_LABEL(type) {
+    if (currentLang !== 'ar') return type;
+    return ({ subscription: 'اشتراك', sale: 'بيع', payout: 'تحويل' })[type] || type;
+}
 
 function stageLabel(stage) {
     return (currentLang === 'ar' ? PRODUCTION_STAGE_LABELS_AR : PRODUCTION_STAGE_LABELS)[stage || ''] || 'Not started';
