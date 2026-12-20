@@ -182,6 +182,15 @@ input:focus, textarea:focus {
 .rtl .tracking-widest {
     letter-spacing: 0;
 }
+/* The homepage headline is display type written for English: three short lines
+   around one accented word. Arabic says the same thing in one sentence, which is a
+   different shape in a different script, so it is its own element rather than a
+   translated line. Only the one for the current language is rendered, so the other
+   never takes up room in the hero. */
+.hero-title-ar { display: none; }
+html[lang="ar"] .hero-title-ar { display: block; }
+html[lang="ar"] .hero-title-en { display: none; }
+
 .ltr { direction: ltr; }
 
 /* Custom Scrollbar */
