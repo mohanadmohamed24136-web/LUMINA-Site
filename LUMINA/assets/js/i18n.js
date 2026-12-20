@@ -410,6 +410,7 @@
 "Order Tracking": "تتبّع الطلب",
 "Orders": "الطلبات",
 "Orders and payments": "الطلبات والمدفوعات",
+"Order History": "سجل الطلبات",
 "Orders that include your pieces": "الطلبات التي تشمل قطعك",
 "Orders, and the delivery details on them, after that as a record of what was sold and made.": "الطلبات وبيانات التوصيل عليها، بعد ذلك، كسجل لما بيع وصُنع.",
 "Original": "الأصلي",

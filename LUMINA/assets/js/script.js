@@ -4601,6 +4601,33 @@ async function renderFitHistory() {
         const garment = (sheet.garment_type || '').toString();
         let rows = '';
         const hasNumbers = !!(detail && detail.history && (detail.history.fields || []).some(function (f) { return f.latest !== null && f.latest !== undefined; }));
+        const unitFor = function (value) {
+            return currentLang === 'ar' ? String(value) + ' سم' : String(value) + ' cm';
+        };
+        // The server sends the source and the review as codes plus a date, so the page can
+        // say the same thing in Arabic instead of printing one English sentence with a
+        // date buried inside it.
+        const provenanceAr = function (field) {
+            const sourceAr = {
+                customer_entered: 'قيس وأُدخل من العميل',
+                ai_estimated: 'مقدّر من الصور، وليس مقيسًا',
+                camera_assisted: 'أدخلها العميل وراجعناها مقابل تقدير من صورة',
+                garment: 'مأخوذة من قطعة يملكها العميل',
+                recheck: 'أُعيد قياسها بطلب منّا',
+                studio_corrected: 'صحّحها الاستوديو'
+            };
+            const reviewAr = {
+                unreviewed: 'لم تُراجع بعد',
+                cleared: 'راجعناها واعتمدناها',
+                flagged: 'معلّمة لمراجعة',
+                held: 'موقوفة قبل القص',
+                re_measure: 'طُلب إعادة قياسها'
+            };
+            const src = sourceAr[field.source] || 'المصدر غير مسجّل';
+            const rev = reviewAr[field.review_status] || 'لم تُراجع بعد';
+            const when = field.confirmed_at ? LuminaDate.date(field.confirmed_at) : null;
+            return src + (when ? ' في ' + when : '') + '. ' + rev + '.';
+        };
         const fieldProvenance = (detail && detail.fields) || [];
         if (!hasNumbers && detail) {
             rows = '<p class="text-[10px] font-bold text-gray-500">' + (currentLang === 'ar' ? 'مفيش أرقام على الورقة دي لسه.' : 'No numbers on this sheet yet.') + '</p>';
@@ -4611,9 +4638,9 @@ async function renderFitHistory() {
                 const tone = field.estimated ? 'text-amber-400' : 'text-gray-300';
                 return '<div class="py-1">' +
                     '<div class="flex justify-between text-[10px] font-bold ' + tone + '">' +
-                    '<span>' + escapeHtml(field.label) + '</span>' +
-                    '<span>' + (field.value === null || field.value === undefined ? '—' : escapeHtml(String(field.value)) + ' cm') + '</span></div>' +
-                    '<p class="text-[9px] font-bold ' + (field.estimated ? 'text-amber-500' : 'text-gray-500') + '">' + escapeHtml(field.provenance) + '</p>' +
+                    '<span>' + escapeHtml(currentLang === 'ar' ? (field.label_ar || field.label) : field.label) + '</span>' +
+                    '<span>' + (field.value === null || field.value === undefined ? '—' : escapeHtml(unitFor(field.value))) + '</span></div>' +
+                    '<p class="text-[9px] font-bold ' + (field.estimated ? 'text-amber-500' : 'text-gray-500') + '">' + escapeHtml(currentLang === 'ar' ? provenanceAr(field) : field.provenance) + '</p>' +
                     '</div>';
             }).join('');
         } else if (detail && detail.history && (detail.history.fields || []).length) {
@@ -4622,8 +4649,8 @@ async function renderFitHistory() {
                     return c.delta === 0 ? 'no change at v' + c.to_version : (c.delta > 0 ? '+' : '') + c.delta + ' cm at v' + c.to_version;
                 }).join(', ');
                 return '<div class="flex justify-between text-[10px] font-bold text-gray-300 py-0.5">' +
-                    '<span>' + escapeHtml(field.label) + '</span>' +
-                    '<span>' + (field.latest === null || field.latest === undefined ? '—' : escapeHtml(String(field.latest)) + ' cm') +
+                    '<span>' + escapeHtml(currentLang === 'ar' ? (field.label_ar || field.label) : field.label) + '</span>' +
+                    '<span>' + (field.latest === null || field.latest === undefined ? '—' : escapeHtml(unitFor(field.latest))) +
                     (moves ? ' <span class="text-gray-500">(' + escapeHtml(moves) + ')</span>' : '') + '</span></div>';
             }).join('');
         }
