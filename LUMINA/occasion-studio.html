@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261221z"></script>
+    <script src="assets/js/i18n.js?v=20261222a"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -100,6 +100,15 @@
     // The page is written in both languages rather than run through the dictionary,
     // because most of this text is composed in JavaScript with numbers inside it.
     function isAr() { return document.documentElement.getAttribute('lang') === 'ar'; }
+    // The list and the open group are drawn by this page, not by the dictionary, so they
+    // are redrawn when the language changes: the dictionary can turn English into Arabic
+    // but it cannot turn Arabic back into English.
+    document.addEventListener('lumina:lang', function () {
+        try {
+            if (typeof renderGroups === 'function') renderGroups();
+            if (state.current) renderDetail();
+        } catch (err) { /* the page keeps the render it already has */ }
+    });
     function L(en, ar) { return isAr() ? ar : en; }
     function peopleLine(n) {
         if (!isAr()) return n + ' member' + (n === 1 ? '' : 's');

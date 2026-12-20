@@ -2049,6 +2049,17 @@
             try { toggleLang(); } catch (err) { /* its own state is not ours to fix */ }
         }
         apply();
+        // A page that builds content in code draws it once, in the language of that
+        // moment. The dictionary can turn English into Arabic but not back, so those
+        // pages have to redraw themselves. They listen for this and nothing else
+        // changes: a page that does not listen behaves exactly as it did before.
+        try {
+            document.dispatchEvent(new CustomEvent('lumina:lang', { detail: { lang: lang } }));
+        } catch (err) {
+            var legacy = document.createEvent('Event');
+            legacy.initEvent('lumina:lang', true, true);
+            document.dispatchEvent(legacy);
+        }
     }
 
     function start() {
