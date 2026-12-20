@@ -1012,6 +1012,9 @@ function showToast(message, type = 'success') {
     }
 
     const toast = document.createElement('div');
+    // The container shrink-wraps its child, so a long sentence in Arabic came out as a
+    // column seven words tall. Give the toast a readable measure instead.
+    toast.style.width = 'min(calc(100vw - 3rem), 26rem)';
     toast.className = `glass px-8 py-4 rounded-[2rem] border ${type === 'error' ? 'border-red-500/40' : 'border-primary-cyan/40'} flex items-center gap-4 animate-slide-up shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-2xl pointer-events-auto group/toast`;
     
     const icon = type === 'error' ? 'alert-circle' : 'check-circle';
@@ -2932,15 +2935,34 @@ async function placeOrder() {
         }
     } catch (err) {
         console.error('Checkout Error:', err);
-        // The server's reason (for example a piece that is already sold) is the
-        // useful part, so it is shown instead of a generic failure.
-        showToast(err.message || (currentLang === 'ar' ? 'فشل إرسال الطلب' : 'Could not place the order'), 'error');
+        // The server's reason (for example a piece that is already sold) is the useful
+        // part, but the server writes it in English. An Arabic customer reading
+        // "That request could not be accepted." is being told nothing at all, so the
+        // order path's own failures are said in Arabic here, and anything else falls
+        // back to a sentence that is true whatever went wrong.
+        showToast(currentLang === 'ar'
+            ? arabicOrderError(err.message || '')
+            : (err.message || 'Could not place the order'), 'error');
         if (btn) {
             btn.disabled = false;
             btn.innerHTML = `<i data-lucide="check-circle" class="w-5 h-5"></i> ${uiText('Place Order', 'تأكيد الطلب')}`;
             if (window.lucide) lucide.createIcons();
         }
     }
+}
+
+// What the order endpoint can refuse, said in Arabic. The product-name ones are built
+// from the message rather than translated word for word.
+function arabicOrderError(message) {
+    const text = String(message || '');
+    if (/Order has no items/i.test(text)) return 'سلتك فارغة، فلا يوجد ما يُطلب.';
+    if (/Order is missing shipping details/i.test(text)) return 'بيانات الشحن ناقصة، فأكملها ثم أرسل الطلب.';
+    let match = text.match(/^"(.+)" is no longer available$/i);
+    if (match) return '«' + match[1] + '» لم تعد متاحة، فاحذفها من السلة قبل الطلب.';
+    match = text.match(/^"(.+)" has only (\d+) left$/i);
+    if (match) return 'لم يتبقَّ من «' + match[1] + '» سوى ' + match[2] + '، فقلّل الكمية.';
+    if (/not found/i.test(text)) return 'إحدى القطع لم تعد موجودة، فاحذفها من السلة قبل الطلب.';
+    return 'تعذّر إرسال الطلب، ولم يُسجَّل شيء ولم يُخصم أي مبلغ. جرّب مرة أخرى، وإن تكرر الأمر كلّمنا.';
 }
 
 // The order is placed, with or without a payment provider behind it. Either way the
