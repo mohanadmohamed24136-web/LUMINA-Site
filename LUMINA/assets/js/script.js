@@ -3988,7 +3988,7 @@ async function openCutSheet(itemId) {
     overlay.innerHTML = '<section class="cut-sheet-panel" role="dialog" aria-modal="true" aria-label="Cut sheet">'
         + '<header><div><p class="cut-sheet-meta">' + sheetText('Cut sheet', 'ورقة القص') + '</p>'
         + '<h2>' + escapeHtml(data.product_name) + '</h2>'
-        + '<p class="cut-sheet-meta">#' + escapeHtml(data.order_id) + ' · ' + escapeHtml(garmentLabel(data.garment_type || '')) + ' · ' + sheetText('fit ', 'القَصّة ') + escapeHtml(sheetAr ? fitLabelAr(data.fit) : (data.fit || 'regular')) + '</p></div>'
+        + '<p class="cut-sheet-meta"><span dir="ltr">#' + escapeHtml(data.order_id) + '</span> · ' + escapeHtml(garmentLabel(data.garment_type || '')) + ' · ' + sheetText('fit ', 'القَصّة ') + escapeHtml(sheetAr ? fitLabelAr(data.fit) : (data.fit || 'regular')) + '</p></div>'
         + '<button type="button" data-close aria-label="' + sheetText('Close cut sheet', 'إغلاق ورقة القص') + '">&times;</button></header>'
         + '<dl>' + rows + '</dl>'
         + '<p class="cut-sheet-warning' + (data.can_cut ? ' is-ready' : '') + '">'
