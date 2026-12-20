@@ -343,7 +343,7 @@
 "Materials": "الخامات",
 "Measure myself with a tape": "أقيس نفسي بشريط قياس",
 "Measurements": "المقاسات",
-"Measurements, a colour note, a date you need it by": "المقاسات، وملاحظة عن اللون، والتاريخ الذي تحتاجه فيه",
+"Measurements, a colour note, a date you need it by": "اكتب ما يهمّك: مقاس معيّن، أو ملاحظة عن اللون، أو التاريخ الذي تحتاجه فيه.",
 "Measuring a piece you already own is the easiest if one fits you well.": "قياس قطعة تملكها بالفعل هو الأسهل إن كانت مناسبة لك.",
 "Message": "رسالة",
 "Message the designer": "راسل المصمم",
@@ -698,7 +698,7 @@
 "Your pieces, your prices, your storefront": "قطعك، وأسعارك، وواجهة متجرك",
 "Your profile photo is deleted when the account is closed.": "صورة ملفك تُحذف عند إغلاق الحساب.",
 "Your prompt": "الوصف الذي كتبته",
-"Your prompt is sent as written. The studio queues four images one at a time; each can take about 45 seconds to start.": "يُرسل وصفك كما هو. يصطف الاستوديو أربع صور واحدة تلو الأخرى؛ وكل صورة قد تستغرق نحو 45 ثانية للبدء.",
+"Your prompt is sent as written. The studio queues four images one at a time; each can take about 45 seconds to start.": "يُرسل وصفك كما هو. يولّد الاستوديو أربع صور واحدة تلو الأخرى؛ وكل صورة قد تستغرق نحو 45 ثانية للبدء.",
 "Your sales": "مبيعاتك",
 "Your state": "حالتك",
 "Your studio, from real orders": "استوديوك، من طلبات حقيقية",
@@ -1636,7 +1636,14 @@
             // at that size is unreadable and its taller letters are clipped by the strip.
             'html[dir="rtl"] .animate-marquee > div > span{font-size:11px !important;line-height:1.7 !important;}',
             'html[dir="rtl"] .animate-marquee > div > span > span{font-size:inherit !important;}',
-            'html[dir="rtl"] input[type="email"],html[dir="rtl"] input[type="url"]{direction:ltr;text-align:right;}'
+            'html[dir="rtl"] input[type="email"],html[dir="rtl"] input[type="url"]{direction:ltr;text-align:right;}',
+            // An ellipsis in the middle of an Arabic word reads as a misspelling: the cart
+            // cut "فستان" down to "فسان". Arabic wraps instead of clipping.
+            'html[dir="rtl"] .truncate{overflow:visible !important;text-overflow:clip !important;white-space:normal !important;}',
+            // At 8-10px in the ExtraBold weight, the teeth of ت and ب disappear and a correct
+            // word reads as a misspelling: "فستان" looked like "فسان". The name of a piece is
+            // the one line in the cart that has to be legible at a glance.
+            'html[dir="rtl"] #cart-items-list h4{font-size:14px !important;line-height:1.5 !important;font-weight:700 !important;}'
         ].join('\n');
         document.head.appendChild(style);
     }
@@ -1886,7 +1893,14 @@
         var bottom = CORNER_EDGE;
         for (var i = 0; i < heights.length; i++) bottom = Math.max(bottom, heights[i] + CORNER_GAP);
         setStyle(button, 'bottom', bottom + 'px');
-        publishStack(bottom + (button.offsetHeight || 34) + CORNER_GAP);
+        // The stack the page has to leave room for is the taller of the two corners, not
+        // just the one the switch sits in: in Arabic the switch moves to the left and the
+        // chat bubble stays on the right, and the page still has to clear the bubble.
+        var otherSide = side === 'left' ? 'right' : 'left';
+        var otherHeights = cornerOccupants(otherSide);
+        var tallest = 0;
+        for (var j = 0; j < otherHeights.length; j++) tallest = Math.max(tallest, otherHeights[j]);
+        publishStack(Math.max(bottom + (button.offsetHeight || 34) + CORNER_GAP, tallest ? tallest + CORNER_GAP : 0));
     }
 
     var layoutQueued = false;
@@ -1919,7 +1933,15 @@
         if (document.getElementById('lumina-corner-css')) return;
         var style = document.createElement('style');
         style.id = 'lumina-corner-css';
-        style.textContent = '@media (max-width:639px){#toast-container{bottom:calc(1rem + var(--lumina-corner-stack,0px)) !important;}}';
+        // The floating controls are drawn over the page, so the page has to leave room for
+        // them at the bottom or the last line of content sits under a button. The stack is
+        // measured and published by the switch, so this is the same number the toast uses.
+        // It applies to every width: a desktop window has the same two controls in the same
+        // corner, and a long page scrolls its last row under them just the same.
+        style.textContent = [
+            'body{padding-bottom:calc(var(--lumina-corner-stack, 0px) + 12px);}',
+            '@media (max-width:639px){#toast-container{bottom:calc(1rem + var(--lumina-corner-stack,0px)) !important;}}'
+        ].join('\n');
         document.head.appendChild(style);
     }
 
