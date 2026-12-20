@@ -259,11 +259,11 @@ router.post('/occasions', requireAuth, async (req, res) => {
         connection = await pool.getConnection();
         const body = req.body || {};
         const title = String(body.title || '').trim();
-        if (!title) return res.status(400).json({ error: 'A group needs a title' });
+        if (!title) return res.status(400).json({ error: 'A group needs a title', code: 'occasion_group_title_required' });
         const occasion = body.occasion ? String(body.occasion).trim().slice(0, 120) : null;
         const deadline = body.deadline ? String(body.deadline).slice(0, 10) : null;
         if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) {
-            return res.status(400).json({ error: 'The deadline must be a date, as YYYY-MM-DD' });
+            return res.status(400).json({ error: 'The deadline must be a date, as YYYY-MM-DD', code: 'occasion_deadline_format' });
         }
         const participants = Array.isArray(body.participants) ? body.participants : [];
         const organiser = rules.normaliseEmail(req.user.email);
@@ -338,13 +338,13 @@ router.post('/occasions/join', requireAuth, async (req, res) => {
         await ensureSchemaOnce();
         connection = await pool.getConnection();
         const code = String((req.body || {}).code || '').trim().toUpperCase();
-        if (!code) return res.status(400).json({ error: 'An invite code is required' });
+        if (!code) return res.status(400).json({ error: 'An invite code is required', code: 'occasion_invite_required' });
         const [rows] = await connection.execute('SELECT * FROM occasion_members WHERE invite_code = ?', [code]);
         const member = rows[0];
-        if (!member) return res.status(404).json({ error: 'That invite code does not match an invitation' });
+        if (!member) return res.status(404).json({ error: 'That invite code does not match an invitation', code: 'occasion_invite_unknown' });
         const email = rules.normaliseEmail(req.user.email);
         if (rules.normaliseEmail(member.email) !== email) {
-            return res.status(403).json({ error: 'That invitation is for a different address' });
+            return res.status(403).json({ error: 'That invitation is for a different address', code: 'occasion_invite_other_address' });
         }
         if (!member.joined_at) {
             await connection.execute('UPDATE occasion_members SET joined_at = NOW() WHERE id = ?', [member.id]);
@@ -366,18 +366,18 @@ router.post('/occasions/join', requireAuth, async (req, res) => {
 async function requireMember(connection, req, res) {
     const id = Number(req.params.id);
     if (!Number.isFinite(id)) {
-        res.status(400).json({ error: 'Unknown group' });
+        res.status(400).json({ error: 'Unknown group', code: 'occasion_group_unknown' });
         return null;
     }
     const group = await loadGroup(connection, id);
     if (!group) {
-        res.status(404).json({ error: 'Group not found' });
+        res.status(404).json({ error: 'Group not found', code: 'occasion_group_not_found' });
         return null;
     }
     const members = await loadMembers(connection, id);
     const me = membership(members, req.user.email);
     if (!me) {
-        res.status(404).json({ error: 'Group not found' });
+        res.status(404).json({ error: 'Group not found', code: 'occasion_group_not_found' });
         return null;
     }
     return { group, members, me };
@@ -417,7 +417,7 @@ router.put('/occasions/:id/me/measurements', requireAuth, async (req, res) => {
         const body = req.body || {};
         const cleaned = rules.cleanMeasurements(body.measurements || body);
         if (Object.keys(cleaned).length === 0) {
-            return res.status(400).json({ error: 'No measurements to record' });
+            return res.status(400).json({ error: 'No measurements to record', code: 'occasion_no_measurements' });
         }
         await connection.execute(
             'UPDATE occasion_members SET measurements = ?, measurements_updated_at = NOW() WHERE group_id = ? AND email = ?',
@@ -440,10 +440,10 @@ router.post('/occasions/:id/direction', requireAuth, async (req, res) => {
         const found = await requireMember(connection, req, res);
         if (!found) return;
         if (!rules.isOrganiser(found.group, req.user.email)) {
-            return res.status(403).json({ error: 'Only the organiser sets the design direction' });
+            return res.status(403).json({ error: 'Only the organiser sets the design direction', code: 'occasion_direction_organiser_only' });
         }
         const direction = String((req.body || {}).design_direction || '').trim();
-        if (!direction) return res.status(400).json({ error: 'A design direction is required' });
+        if (!direction) return res.status(400).json({ error: 'A design direction is required', code: 'occasion_direction_required' });
         await connection.execute(
             'UPDATE occasion_groups SET design_direction = ?, direction_set_at = NOW() WHERE id = ?',
             [direction.slice(0, 4000), found.group.id]
@@ -467,10 +467,10 @@ router.post('/occasions/:id/proposals', requireAuth, requireDesigner, async (req
         if (!found) return;
         const body = req.body || {};
         const title = String(body.title || '').trim();
-        if (!title) return res.status(400).json({ error: 'A proposal needs a title' });
+        if (!title) return res.status(400).json({ error: 'A proposal needs a title', code: 'occasion_proposal_title_required' });
         const amount = body.amount === undefined || body.amount === null || body.amount === '' ? null : Number(body.amount);
         if (amount !== null && (!Number.isFinite(amount) || amount < 0)) {
-            return res.status(400).json({ error: 'The amount must be a number' });
+            return res.status(400).json({ error: 'The amount must be a number', code: 'occasion_amount_number' });
         }
         await connection.execute(
             'INSERT INTO occasion_proposals (group_id, designer_email, title, description, amount, currency) VALUES (?, ?, ?, ?, ?, ?)',
@@ -495,12 +495,12 @@ router.post('/occasions/:id/quotations', requireAuth, async (req, res) => {
         const found = await requireMember(connection, req, res);
         if (!found) return;
         if (!rules.isOrganiser(found.group, req.user.email)) {
-            return res.status(403).json({ error: 'Only the organiser issues the group quotation' });
+            return res.status(403).json({ error: 'Only the organiser issues the group quotation', code: 'occasion_quote_organiser_only' });
         }
         const body = req.body || {};
         const total = Number(body.total_amount);
         if (!Number.isFinite(total) || total <= 0) {
-            return res.status(400).json({ error: 'A quotation needs a total above zero' });
+            return res.status(400).json({ error: 'A quotation needs a total above zero', code: 'occasion_quote_total_positive' });
         }
         const joined = found.members.filter((m) => m.joined_at);
         await connection.execute(
@@ -552,12 +552,12 @@ router.post('/occasions/:id/orders', requireAuth, async (req, res) => {
         const found = await requireMember(connection, req, res);
         if (!found) return;
         const orderId = Number((req.body || {}).order_id);
-        if (!Number.isFinite(orderId)) return res.status(400).json({ error: 'An order id is required' });
+        if (!Number.isFinite(orderId)) return res.status(400).json({ error: 'An order id is required', code: 'occasion_order_required' });
         const [rows] = await connection.execute('SELECT id, user_email FROM orders WHERE id = ?', [orderId]);
         const order = rows[0];
-        if (!order) return res.status(404).json({ error: 'Order not found' });
+        if (!order) return res.status(404).json({ error: 'Order not found', code: 'occasion_order_not_found' });
         if (rules.normaliseEmail(order.user_email) !== rules.normaliseEmail(req.user.email)) {
-            return res.status(403).json({ error: 'That order belongs to a different account' });
+            return res.status(403).json({ error: 'That order belongs to a different account', code: 'occasion_order_not_yours' });
         }
         await connection.execute('UPDATE orders SET occasion_group_id = ? WHERE id = ?', [found.group.id, orderId]);
         await respondWithGroup(connection, found, req.user.email, res);
@@ -578,9 +578,9 @@ router.delete('/admin/occasions/:id', requireAuth, requireAdmin, async (req, res
         await ensureSchemaOnce();
         connection = await pool.getConnection();
         const id = Number(req.params.id);
-        if (!Number.isFinite(id)) return res.status(400).json({ error: 'Unknown group' });
+        if (!Number.isFinite(id)) return res.status(400).json({ error: 'Unknown group', code: 'occasion_group_unknown' });
         const group = await loadGroup(connection, id);
-        if (!group) return res.status(404).json({ error: 'Group not found' });
+        if (!group) return res.status(404).json({ error: 'Group not found', code: 'occasion_group_not_found' });
         const [members] = await connection.execute('DELETE FROM occasion_members WHERE group_id = ?', [id]);
         const [proposals] = await connection.execute('DELETE FROM occasion_proposals WHERE group_id = ?', [id]);
         const [quotes] = await connection.execute('DELETE FROM occasion_quotations WHERE group_id = ?', [id]);
