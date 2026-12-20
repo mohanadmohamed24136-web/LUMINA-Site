@@ -94,3 +94,16 @@ test('every page loads the shared formatter', () => {
     });
     assert.deepEqual(missing, [], 'pages without date-format.js: ' + missing.join(', '));
 });
+
+test('Arabic names the month in Arabic and keeps Latin digits', () => {
+    // One digit set for the whole site: an Egyptian reader takes 20 faster than ٢٠,
+    // and a page that prints both looks like two hands wrote it.
+    const day = new Date(2026, 11, 20, 21, 1);
+    const long = formatter.dateLong(day, 'ar');
+    assert.equal(/[\u0660-\u0669\u06F0-\u06F9]/.test(long), false, 'no Arabic-Indic digits: ' + long);
+    assert.equal(/\d/.test(long), true, 'Latin digits are there: ' + long);
+    assert.equal(/[A-Za-z]/.test(long), false, 'no Latin month name: ' + long);
+    const stamp = formatter.dateTimeLong(day, 'ar');
+    assert.equal(/[\u0660-\u0669]/.test(stamp), false, 'the stamp keeps Latin digits: ' + stamp);
+    assert.equal(formatter.latinDigits('٢٠ ديسمبر ٢٠٢٦'), '20 ديسمبر 2026');
+});

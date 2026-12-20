@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <script src="assets/js/i18n.js?v=20261222a"></script>
-    <script src="assets/js/date-format.js?v=20261219a"></script>
+    <script src="assets/js/date-format.js?v=20261222b"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Occasion Studio | LUMINA</title>
@@ -270,21 +270,13 @@
                 .filter(function (k) { return o && o[k] !== undefined && o[k] !== null; })
                 .map(function (k) { return L(k, FIELD_AR[k] || k) + ' ' + o[k]; }).join(' · ');
         }
-        // One set of digits for the whole stamp. An evidence record that prints an
-        // Arabic-Indic date next to a Latin time looks careless at the exact place a
-        // person is reading the numbers.
+        // One set of digits for the whole site: Latin, in both languages, with the
+        // month named in the page's language. 20 ديسمبر 2026، 21:01
         function when(v) {
             if (!v) return '';
+            if (window.LuminaDate) return LuminaDate.dateTimeLong(v);
             var d = new Date(v);
-            if (isNaN(d.getTime())) return String(v);
-            try {
-                return d.toLocaleString(isAr() ? 'ar-EG' : 'en-GB', {
-                    day: 'numeric', month: 'short', year: 'numeric',
-                    hour: '2-digit', minute: '2-digit', hour12: false
-                });
-            } catch (err) {
-                return LuminaDate.dateLong(d) + ' · ' + LuminaDate.time(d);
-            }
+            return isNaN(d.getTime()) ? String(v) : String(v);
         }
         return '<div class="label mt-4">' + L('WHAT LUMINA RECORDED ABOUT YOUR NUMBERS', 'ما سجّلته LUMINA عن مقاساتك') + '</div>' +
             checks.map(function (c) {
