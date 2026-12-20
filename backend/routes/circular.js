@@ -192,7 +192,7 @@ router.post('/circular/requests', requireAuth, async (req, res) => {
         if (cleaned.errors.length) return res.status(400).json({ error: cleaned.errors[0], errors: cleaned.errors });
 
         const itemId = Number((req.body || {}).order_item_id);
-        if (!Number.isFinite(itemId)) return res.status(400).json({ error: 'Which piece is this about?' });
+        if (!Number.isFinite(itemId)) return res.status(400).json({ error: 'Which piece is this about?', code: 'circular_piece_required' });
         const [items] = await connection.execute(
             `SELECT i.*, o.user_email AS order_email, o.status AS order_status, p.name AS product_name
              FROM order_items i JOIN orders o ON o.id = i.order_id
@@ -201,12 +201,12 @@ router.post('/circular/requests', requireAuth, async (req, res) => {
             [itemId]
         );
         const item = items[0];
-        if (!item) return res.status(404).json({ error: 'Piece not found' });
+        if (!item) return res.status(404).json({ error: 'Piece not found', code: 'circular_piece_not_found' });
         if (String(item.order_email || '').toLowerCase() !== String(req.user.email || '').toLowerCase()) {
-            return res.status(404).json({ error: 'Piece not found' });
+            return res.status(404).json({ error: 'Piece not found', code: 'circular_piece_not_found' });
         }
         if (!rules.isReceived({ status: item.order_status }, item)) {
-            return res.status(409).json({ error: 'A request is for a piece you have received: this order is not delivered yet' });
+            return res.status(409).json({ error: 'A request is for a piece you have received: this order is not delivered yet', code: 'circular_not_delivered' });
         }
 
         // The sheet this piece was cut from, and the version whose numbers the snapshot
@@ -247,7 +247,7 @@ router.post('/circular/requests', requireAuth, async (req, res) => {
         res.status(201).json({ request: await loadWithEvents(connection, created.insertId) });
     } catch (err) {
         console.error('Circular request error:', err.message);
-        res.status(500).json({ error: 'Could not record the request' });
+        res.status(500).json({ error: 'Could not record the request', code: 'circular_save_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -274,7 +274,7 @@ router.get('/circular/requests', requireAuth, async (req, res) => {
         res.json({ requests });
     } catch (err) {
         console.error('Circular list error:', err.message);
-        res.status(500).json({ error: 'Could not read your requests' });
+        res.status(500).json({ error: 'Could not read your requests', code: 'circular_read_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -285,12 +285,12 @@ async function loadForViewer(connection, req, res) {
     const id = Number(req.params.id);
     const [rows] = await connection.execute('SELECT * FROM circular_requests WHERE id = ?', [id]);
     const row = rows[0];
-    if (!row) { res.status(404).json({ error: 'Request not found' }); return null; }
+    if (!row) { res.status(404).json({ error: 'Request not found', code: 'circular_not_found' }); return null; }
     const email = String(req.user.email || '').toLowerCase();
     const isOwner = String(row.user_email).toLowerCase() === email;
     const isDesigner = String(row.designer_email || '').toLowerCase() === email;
     if (!isOwner && !isDesigner && req.user.role !== 'admin') {
-        res.status(404).json({ error: 'Request not found' });
+        res.status(404).json({ error: 'Request not found', code: 'circular_not_found' });
         return null;
     }
     return row;
@@ -306,7 +306,7 @@ router.get('/circular/requests/:id', requireAuth, async (req, res) => {
         res.json({ request: await loadWithEvents(connection, row.id) });
     } catch (err) {
         console.error('Circular read error:', err.message);
-        res.status(500).json({ error: 'Could not read the request' });
+        res.status(500).json({ error: 'Could not read the request', code: 'circular_one_read_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -337,7 +337,7 @@ router.post('/circular/requests/:id/quote', requireAuth, requireDesigner, async 
         connection = await pool.getConnection();
         const row = await loadForViewer(connection, req, res);
         if (!row) return;
-        if (row.state !== 'requested') return res.status(409).json({ error: 'This request is not waiting for a quote' });
+        if (row.state !== 'requested') return res.status(409).json({ error: 'This request is not waiting for a quote', code: 'circular_not_awaiting_quote' });
         const cleaned = rules.cleanQuote(req.body || {});
         if (cleaned.errors.length) return res.status(400).json({ error: cleaned.errors[0], errors: cleaned.errors });
         await connection.execute(
@@ -350,7 +350,7 @@ router.post('/circular/requests/:id/quote', requireAuth, requireDesigner, async 
         res.json({ request: await loadWithEvents(connection, row.id) });
     } catch (err) {
         console.error('Circular quote error:', err.message);
-        res.status(500).json({ error: 'Could not record the quote' });
+        res.status(500).json({ error: 'Could not record the quote', code: 'circular_quote_save_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -364,14 +364,14 @@ router.post('/circular/requests/:id/accept', requireAuth, async (req, res) => {
         const row = await loadForViewer(connection, req, res);
         if (!row) return;
         if (String(row.user_email).toLowerCase() !== String(req.user.email || '').toLowerCase()) {
-            return res.status(403).json({ error: 'Only the customer who asked can accept the quote' });
+            return res.status(403).json({ error: 'Only the customer who asked can accept the quote', code: 'circular_accept_customer_only' });
         }
         const moved = await move(connection, row, 'accepted', req.user.email, 'customer', (req.body || {}).note);
         if (moved.error) return res.status(moved.status).json({ error: moved.error });
         res.json({ request: await loadWithEvents(connection, row.id) });
     } catch (err) {
         console.error('Circular accept error:', err.message);
-        res.status(500).json({ error: 'Could not accept the quote' });
+        res.status(500).json({ error: 'Could not accept the quote', code: 'circular_accept_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -393,7 +393,7 @@ router.post('/circular/requests/:id/work', requireAuth, requireDesigner, async (
             const moved = await move(connection, row, 'in_work', req.user.email, req.user.role === 'admin' ? 'admin' : 'designer', note);
             if (moved.error) return res.status(moved.status).json({ error: moved.error });
         } else if (row.state === 'in_work') {
-            if (note === null) return res.status(400).json({ error: 'Say what was done: the note is the record' });
+            if (note === null) return res.status(400).json({ error: 'Say what was done: the note is the record', code: 'circular_note_required' });
             await connection.execute('UPDATE circular_requests SET worked_by = ?, work_note = ? WHERE id = ?', [workedBy, note, row.id]);
             const moved = await move(connection, row, 'completed', req.user.email, req.user.role === 'admin' ? 'admin' : 'designer', note);
             if (moved.error) return res.status(moved.status).json({ error: moved.error });
@@ -403,7 +403,7 @@ router.post('/circular/requests/:id/work', requireAuth, requireDesigner, async (
         res.json({ request: await loadWithEvents(connection, row.id) });
     } catch (err) {
         console.error('Circular work error:', err.message);
-        res.status(500).json({ error: 'Could not record the work' });
+        res.status(500).json({ error: 'Could not record the work', code: 'circular_work_save_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -417,7 +417,7 @@ router.post('/circular/requests/:id/decline', requireAuth, async (req, res) => {
         const row = await loadForViewer(connection, req, res);
         if (!row) return;
         const note = String((req.body || {}).note || '').trim().slice(0, 500);
-        if (note.length < 10) return res.status(400).json({ error: 'Say why: a refusal with no reason is not an answer' });
+        if (note.length < 10) return res.status(400).json({ error: 'Say why: a refusal with no reason is not an answer', code: 'circular_refusal_reason_required' });
         const role = String(row.user_email).toLowerCase() === String(req.user.email || '').toLowerCase()
             ? 'customer'
             : (req.user.role === 'admin' ? 'admin' : 'designer');
@@ -426,7 +426,7 @@ router.post('/circular/requests/:id/decline', requireAuth, async (req, res) => {
         res.json({ request: await loadWithEvents(connection, row.id) });
     } catch (err) {
         console.error('Circular decline error:', err.message);
-        res.status(500).json({ error: 'Could not record the refusal' });
+        res.status(500).json({ error: 'Could not record the refusal', code: 'circular_refusal_save_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -440,13 +440,13 @@ router.delete('/admin/circular/requests/:id', requireAuth, requireAdmin, async (
         connection = await pool.getConnection();
         const id = Number(req.params.id);
         const [rows] = await connection.execute('SELECT * FROM circular_requests WHERE id = ?', [id]);
-        if (!rows[0]) return res.status(404).json({ error: 'Request not found' });
+        if (!rows[0]) return res.status(404).json({ error: 'Request not found', code: 'circular_not_found' });
         const [events] = await connection.execute('DELETE FROM circular_events WHERE request_id = ?', [id]);
         await connection.execute('DELETE FROM circular_requests WHERE id = ?', [id]);
         res.json({ removed: { request: { id, code: rows[0].code }, events: events.affectedRows } });
     } catch (err) {
         console.error('Circular delete error:', err.message);
-        res.status(500).json({ error: 'Could not remove the request' });
+        res.status(500).json({ error: 'Could not remove the request', code: 'circular_remove_failed' });
     } finally {
         if (connection) connection.release();
     }
