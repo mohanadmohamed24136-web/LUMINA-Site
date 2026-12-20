@@ -1429,6 +1429,7 @@ router.post('/auth/signup', signupLimit, signupEmailLimit, async (req, res) => {
             message: mailFailed
                 ? 'Account created, but the verification email could not be sent. Use "Send the verification email again" on the login page.'
                 : 'Signup successful. Please check your email to verify your account.',
+            code: mailFailed ? 'signup_created_no_mail' : 'signup_created',
             // Echoed back outside production only, so a public deployment cannot
             // be verified without reading the mailbox.
             devLink: process.env.NODE_ENV === 'production' ? undefined : verificationLink
@@ -1476,7 +1477,7 @@ router.post('/auth/forgot-password', forgotLimit, forgotAccountLimit, async (req
     const email = String(req.body.email || '').trim().toLowerCase();
     if (!email) return res.status(400).json({ error: 'Email is required', code: 'auth_email_required' });
 
-    const answer = { message: 'If that address has an account, a reset link is on its way.' };
+    const answer = { message: 'If that address has an account, a reset link is on its way.', code: 'reset_link_sent' };
     let connection;
     try {
         connection = await pool.getConnection();
@@ -1537,7 +1538,7 @@ router.post('/auth/reset-password', resetLimit, async (req, res) => {
             [hashed, users[0].id]
         );
 
-        res.json({ success: true, message: 'Password updated. You can sign in now.' });
+        res.json({ success: true, message: 'Password updated. You can sign in now.', code: 'password_updated' });
     } catch (err) {
         console.error('Reset Password Error:', err);
         fail(res, req, err);
@@ -1588,7 +1589,7 @@ router.post('/auth/resend-verification', resendLimit, resendAccountLimit, async 
 
         // Nothing to resend for an address that is not waiting on verification.
         if (users.length === 0 || users[0].isVerified) {
-            return res.json({ message: 'If that address is waiting for verification, a new link is on its way.' });
+            return res.json({ message: 'If that address is waiting for verification, a new link is on its way.', code: 'verification_resent' });
         }
 
         const token = uuidv4();
@@ -1602,7 +1603,7 @@ router.post('/auth/resend-verification', resendLimit, resendAccountLimit, async 
             return res.status(502).json({ error: 'The verification email could not be sent right now. Try again in a moment.', code: 'auth_mail_failed' });
         }
 
-        res.json({ message: 'If that address is waiting for verification, a new link is on its way.' });
+        res.json({ message: 'If that address is waiting for verification, a new link is on its way.', code: 'verification_resent' });
     } catch (err) {
         console.error('Resend Verification Error:', err);
         fail(res, req, err);
@@ -3795,7 +3796,7 @@ router.post('/feedbacks', requireAuth, async (req, res) => {
             [product_id, user_email, user_name || 'Anonymous', rating, comment]
         );
         
-        res.status(201).json({ success: true, message: 'Feedback manifested successfully' });
+        res.status(201).json({ success: true, message: 'Feedback manifested successfully', code: 'feedback_recorded' });
     } catch (err) {
         console.error('Submit Feedback Critical Error:', err);
         fail(res, req, err);

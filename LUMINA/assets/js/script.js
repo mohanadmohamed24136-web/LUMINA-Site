@@ -2950,7 +2950,7 @@ async function placeOrder() {
         } else {
             // The server names the failure with a stable code; the page decides how to say
             // it, so nothing here depends on the server's language.
-            const failure = new Error(serverMessage(data) || 'Order failed');
+            const failure = new Error(data.error || 'Order failed');
             failure.publicCode = data.code || null;
             failure.params = data.params || null;
             failure.reference = data.reference || null;
@@ -3007,6 +3007,14 @@ const SERVER_MESSAGES = {
     'checkout_product_unavailable': { en: 'A piece in your order is no longer available.', ar: 'إحدى القطع في طلبك لم تعد متاحة، فاحذفها من السلة ثم أعد المحاولة.' },
     'checkout_simulated_off': { en: 'Test payment is not switched on here.', ar: 'الدفع التجريبي غير مفعّل هنا، فلا يمكن إتمام الطلب بهذه الطريقة.' },
     'contact_requires_order': { en: 'Direct contact with this designer opens once you have an order for their work.', ar: 'المحادثة المباشرة مع هذا المصمم تُفتح بعد أن يصبح لك طلب من عمله.' },
+    'signup_created': { en: 'Your account is created. Check your email to verify it, then sign in.', ar: 'تم إنشاء حسابك. افتح رسالة التحقق في بريدك ثم سجّل الدخول.' },
+    'signup_created_no_mail': { en: 'Your account is created, but the verification email could not be sent. Use "Send the verification email again" on the login page.', ar: 'تم إنشاء حسابك، لكن رسالة التحقق لم تُرسل. استخدم زر إعادة إرسال رسالة التحقق في صفحة الدخول.' },
+    'verification_resent': { en: 'If that address is waiting for verification, a new link is on its way.', ar: 'إن كان هذا البريد في انتظار التحقق، فرابط جديد في طريقه إليه.' },
+    'reset_link_sent': { en: 'If that address has an account, a reset link is on its way.', ar: 'إن كان لهذا البريد حساب، فرابط استعادة كلمة المرور في طريقه إليه.' },
+    'password_updated': { en: 'Your password is updated. Sign in with it now.', ar: 'تم تحديث كلمة المرور. سجّل الدخول بها الآن.' },
+    'feedback_recorded': { en: 'Your review is posted. Thank you.', ar: 'نُشر تقييمك. شكراً لك.' },
+    'sheet_submitted': { en: 'Sheet {id} is submitted.', ar: 'أُرسلت ورقة القياس رقم {id}.' },
+    'request_malformed': { en: 'That request did not arrive in a shape we accept, and nothing was saved.', ar: 'لم يصل الطلب بالشكل المتوقع، ولم يُحفظ شيء. أعد المحاولة.' },
     'checkout_unavailable': { en: 'Card payment is not available yet.', ar: 'الدفع بالبطاقة غير متاح بعد. اختر طريقة أخرى لإتمام الطلب.' },
     'contact_no_number': { en: 'This designer has no contact number on file yet.', ar: 'هذا المصمم لم يضع رقم تواصل بعد، فلا يمكن فتح المحادثة الآن.' },
     'feedback_missing': { en: 'A review needs a rating and a comment.', ar: 'رأيك ناقص: نحتاج التقييم والتعليق معاً.' },
@@ -3050,7 +3058,7 @@ function serverMessage(payload) {
     const data = payload || {};
     const entry = data.code ? SERVER_MESSAGES[data.code] : null;
     if (entry) return fillMessage(currentLang === 'ar' ? entry.ar : entry.en, data.params);
-    return serverMessage(data) || '';
+    return data.error || data.message || '';
 }
 
 

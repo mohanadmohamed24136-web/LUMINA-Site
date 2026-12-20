@@ -912,7 +912,7 @@ router.put('/measurements/:id', requireAuth, async (req, res) => {
         if (found.error) return res.status(404).json({ error: found.error, code: found.code });
         const sheet = found.sheet;
         const garment = garmentOrNull(sheet.garment_type);
-        if (!garment) return res.status(400).json({ error: 'Unknown garment type', code: 'measure_garment_unknown', code: 'measure_garment_unknown' });
+        if (!garment) return res.status(400).json({ error: 'Unknown garment type', code: 'measure_garment_unknown' });
 
         const checked = checkValues(garment, req.body.values || {});
         const fit = req.body.fit_preference ? String(req.body.fit_preference) : sheet.fit_preference;
@@ -1251,7 +1251,7 @@ router.post('/measurements/:id/submit', requireAuth, async (req, res) => {
         for (const key of estimatedKeys) {
             await recordFieldMarks(connection, sheet.id, { [key]: checked.values[key] }, 'ai_estimated', new Date(), req.user.email, 'unreviewed');
         }
-        res.json({ id: sheet.id, status: 'submitted', version: nextVersion, source: source, estimated_fields: estimatedKeys });
+        res.json({ id: sheet.id, status: 'submitted', version: nextVersion, source: source, estimated_fields: estimatedKeys, code: 'sheet_submitted', params: { id: sheet.id } });
     } catch (err) {
         console.error('Submit sheet error:', err.message);
         res.status(500).json({ error: 'Could not submit the sheet', code: 'server_error' });
@@ -1385,12 +1385,12 @@ router.post('/measurements/feedback', requireAuth, async (req, res) => {
 
         const checked = validateFeedback(garment, req.body);
         if (checked.errors.length > 0) {
-            return res.status(400).json({ error: checked.errors[0], errors: checked.errors });
+            return res.status(400).json({ error: checked.errors[0], errors: checked.errors, code: 'request_malformed' });
         }
 
         const [existing] = await connection.execute('SELECT id FROM measurement_feedback WHERE order_item_id = ?', [itemId]);
         if (existing.length > 0) {
-            return res.status(409).json({ error: 'Feedback for this piece is already recorded.', code: 'measure_feedback_already', code: 'measure_feedback_already' });
+            return res.status(409).json({ error: 'Feedback for this piece is already recorded.', code: 'measure_feedback_already' });
         }
 
         await connection.execute(
