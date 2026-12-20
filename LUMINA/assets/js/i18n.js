@@ -670,7 +670,7 @@
 "YOUR GROUPS": "مجموعاتك",
 "YOUR REQUESTS": "طلباتك",
 "You are responsible for what happens under your account. Tell us straight away if you think someone else has got into it.": "أنت مسؤول عمّا يحدث تحت حسابك. أخبرنا فورًا إن ظننت أن أحدًا دخله.",
-"You can track your order in the tracking page": "يمكنك تتبّع طلبك من صفحة التتبّع",
+"This order is in your account, under My Orders, and you can follow it from there.": "تجد هذا الطلب في حسابك، في قسم طلباتي، ويمكنك متابعته من هناك.",
 "You confirm that you have the right to sell what you publish, and that it does not copy someone else's work.": "أنت تؤكد أنك تملك حق بيع ما تنشره، وأنه لا ينسخ عمل غيرك.",
 "You give LUMINA permission to show them on the site, in the catalogue and in the material that promotes the site, for as long as they are listed.": "أنت تمنح LUMINA إذنًا بعرضها على الموقع، وفي الكتالوج، وفي المواد التي تروّج للموقع، ما دامت معروضة.",
 "You keep ownership of the designs you publish.": "تبقى مالكًا للتصاميم التي تنشرها.",

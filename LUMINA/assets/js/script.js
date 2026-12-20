@@ -2922,18 +2922,11 @@ async function placeOrder() {
         if (response.ok) {
             await clearCart();
             closeCheckout();
-            if (simulated) {
-                showSimulatedPaymentResult(data);
-                return;
-            }
-            // No payment provider is connected yet, so the order is stored as pending
-            // and nothing has been charged. Say that plainly instead of "confirmed".
-            showToast(currentLang === 'ar'
-                ? 'تم استلام طلبك. الدفع غير متاح بعد، ولم يتم خصم أي مبلغ.'
-                : 'Order received. Payment is not available yet, so nothing has been charged.', 'success');
-            setTimeout(() => {
-                window.location.href = 'customer-dashboard.html';
-            }, 2600);
+            // Both paths end the same way: a box the customer can read and come back to,
+            // with the number on it. A toast that scrolls away leaves no record that they
+            // ordered anything, and the dashboard it used to jump to says nothing about the
+            // order just placed. Nothing navigates underneath the box: it ends the journey.
+            showOrderPlaced(data, simulated);
         } else {
             throw new Error(data.error || 'Order failed');
         }
@@ -2950,12 +2943,19 @@ async function placeOrder() {
     }
 }
 
-// A test payment is a real order in every respect except the money, so it gets a
-// box the customer has to dismiss rather than a toast that scrolls away.
-function showSimulatedPaymentResult(data) {
+// The order is placed, with or without a payment provider behind it. Either way the
+// customer gets the number, one sentence about what happens next, and the way back to
+// the order in their account. Nothing here may suggest money moved when it did not.
+function showOrderPlaced(data, simulated) {
     const modal = document.getElementById('order-success-modal');
     const idEl = document.getElementById('new-order-id');
-    if (idEl) idEl.textContent = '#' + (data.order_id || data.id || '');
+    if (idEl) {
+        idEl.textContent = '#' + (data.order_id || data.id || '');
+        // The number is Latin and the page may be Arabic: without isolation the hash
+        // jumps to the far end of the line and reads as part of the number's tail.
+        idEl.setAttribute('dir', 'ltr');
+        idEl.style.unicodeBidi = 'isolate';
+    }
     if (!modal) {
         showToast(currentLang === 'ar'
             ? 'دفعة تجريبية: تم تسجيل الطلب ولم يتم خصم أي مبلغ.'
@@ -2963,14 +2963,34 @@ function showSimulatedPaymentResult(data) {
         return;
     }
     const banner = document.getElementById('test-payment-banner');
-    if (banner) banner.classList.remove('hidden');
+    if (banner) banner.classList.toggle('hidden', !simulated);
     const title = document.getElementById('order-success-title');
-    if (title) title.textContent = currentLang === 'ar' ? 'تم تسجيل الطلب - دفعة تجريبية' : 'Order recorded - test payment';
+    if (title) {
+        title.textContent = simulated
+            ? (currentLang === 'ar' ? 'تم تسجيل الطلب - دفعة تجريبية' : 'Order recorded - test payment')
+            : (currentLang === 'ar' ? 'تم تسجيل طلبك' : 'Your order is recorded');
+    }
     const sub = document.getElementById('order-success-subtitle');
     if (sub) {
-        sub.textContent = currentLang === 'ar'
-            ? 'هذا طلب تجريبي: لم يتم دفع أي مبلغ، ولم يتم خصم أي مبلغ من أي كارت.'
-            : 'This is a test order. No money was taken and no card was charged.';
+        sub.className = currentLang === 'ar'
+            ? 'text-[13px] text-gray-400 font-bold leading-relaxed'
+            : 'text-gray-500 text-xs font-bold uppercase tracking-widest';
+        sub.textContent = simulated
+            ? (currentLang === 'ar'
+                ? 'هذا طلب تجريبي: لم يتم دفع أي مبلغ، ولم يتم خصم أي مبلغ من أي كارت.'
+                : 'This is a test order. No money was taken and no card was charged.')
+            : (currentLang === 'ar'
+                ? 'لم يُخصم أي مبلغ. الدفع غير مُفعَّل بعد، وسنراجع الطلب ونؤكّده معك قبل التنفيذ.'
+                : 'Nothing has been charged. Payment is not set up yet, so we will review the order and confirm it with you before it is made.');
+    }
+    const link = document.getElementById('order-success-link');
+    if (link) {
+        link.className = currentLang === 'ar'
+            ? 'text-[12px] text-gray-500 font-bold leading-relaxed mb-4'
+            : 'text-gray-500 text-[10px] font-bold uppercase tracking-widest mb-4';
+        link.textContent = currentLang === 'ar'
+            ? 'تجد هذا الطلب في حسابك، في قسم طلباتي، ويمكنك متابعته من هناك.'
+            : 'This order is in your account, under My Orders, and you can follow it from there.';
     }
     modal.classList.remove('hidden');
     if (window.lucide) lucide.createIcons();
