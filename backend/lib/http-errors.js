@@ -91,7 +91,13 @@ function fail(res, req, err, options) {
         error: opts.message || messageFor(status, err),
         reference: reference
     };
-    if (opts.code) body.code = opts.code;
+    // An error raised on purpose carries its own code, so the page can choose the
+    // wording instead of printing a sentence written for nobody in particular.
+    // Only a code set on purpose leaves the server. A database's own code names
+    // internals and stays in the log.
+    const raised = err && typeof err.publicCode === 'string' ? err.publicCode : null;
+    if (opts.code || raised) body.code = opts.code || raised;
+    if (err && err.params) body.params = err.params;
     if (opts.extra) Object.assign(body, opts.extra);
     res.status(status).json(body);
 }

@@ -102,9 +102,13 @@ function ownerEmail(req) {
 }
 
 // An order that fails its own checks is the caller's mistake, not a server fault.
-function badRequest(message) {
+function badRequest(message, code, params) {
     const error = new Error(message);
     error.status = 400;
+    // A stable code travels with the sentence. The page owns the wording, so a route
+    // never has to know what language the customer is reading in.
+    if (code) error.publicCode = code;
+    if (params) error.params = params;
     return error;
 }
 
@@ -2682,10 +2686,10 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
         // every unit price is read from the products table here, and the total is
         // recomputed from the shared shipping and tax constants.
         if (!Array.isArray(items) || items.length === 0) {
-            throw badRequest('Order has no items');
+            throw badRequest('Order has no items', 'order_empty_cart');
         }
         if (!shipping || !shipping.name || !shipping.phone || !shipping.address) {
-            throw badRequest('Order is missing shipping details');
+            throw badRequest('Order is missing shipping details', 'order_missing_shipping');
         }
 
         const resolvedItems = [];
@@ -2693,7 +2697,7 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
             const productId = parseInt(item.id, 10);
             const quantity = parseInt(item.quantity, 10);
             if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
-                throw badRequest('Invalid order item');
+                throw badRequest('Invalid order item', 'order_item_invalid');
             }
             // FOR UPDATE holds the row for the rest of this transaction, so a second
             // order for the same piece waits here and then sees isSold/quantity after
@@ -2702,17 +2706,17 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
                 'SELECT id, name, price, architect, designerEmail, status, isSold, quantity, product_type FROM products WHERE id = ? FOR UPDATE',
                 [productId]
             );
-            if (rows.length === 0) throw badRequest(`Product ${productId} not found`);
+            if (rows.length === 0) throw badRequest(`Product ${productId} not found`, 'order_product_gone');
             const product = rows[0];
             if (product.status !== 'approved' || product.isSold) {
-                throw badRequest(`"${product.name}" is no longer available`);
+                throw badRequest(`"${product.name}" is no longer available`, 'order_product_gone', { product: product.name });
             }
             // A NULL quantity comes from a row created before the column existed.
             // Those pieces were on sale as single items, so they count as one rather
             // than zero, which would make a migrated piece look sold on arrival.
             const availableQuantity = product.quantity === null ? 1 : Number(product.quantity);
             if (availableQuantity < quantity) {
-                throw badRequest(`"${product.name}" has only ${availableQuantity} left`);
+                throw badRequest(`"${product.name}" has only ${availableQuantity} left`, 'order_stock_short', { product: product.name, left: availableQuantity });
             }
             // Which garment this piece is decides which sheet the customer needs.
             // Read on its own so an order cannot fail in the moment before the
