@@ -2253,8 +2253,11 @@
                     var sample = r.sample_state
                         ? '<div class="adm-cell-main">' + esc(r.sample_state.state || '') + '</div><div class="adm-cell-sub">' + esc(r.sample_state.label || '') + '</div>'
                         : '<span class="adm-hint">none</span>';
+                    var codeLines = (r.batches || []).filter(function (b) { return b.unit_codes && b.unit_codes.count; }).map(function (b) {
+                        return '<div class="adm-cell-sub">batch ' + Number(b.batch_number) + ': ' + Number(b.unit_codes.count) + ' codes, ' + esc(b.unit_codes.first) + ' to ' + esc(b.unit_codes.last) + '</div>';
+                    }).join('');
                     var batch = r.batch_state
-                        ? '<div class="adm-cell-main">' + Number(r.batch_state.delivered || 0) + ' of ' + Number(r.batch_state.ordered || 0) + '</div><div class="adm-cell-sub">' + Number(r.batch_state.remaining || 0) + ' to go</div>'
+                        ? '<div class="adm-cell-main">' + Number(r.batch_state.delivered || 0) + ' of ' + Number(r.batch_state.ordered || 0) + '</div><div class="adm-cell-sub">' + Number(r.batch_state.remaining || 0) + ' to go · ' + Number(r.units_recorded || 0) + ' unit codes</div>' + codeLines
                         : '<span class="adm-hint">none</span>';
                     return '<tr>' +
                         '<td><div class="adm-cell-main">' + esc(r.company_name || 'unknown company') + '</div><div class="adm-cell-sub">' + esc(r.owner_email || '') + '</div></td>' +
@@ -2378,29 +2381,186 @@
         });
     }
 
+    var OCCASION_FIELDS = ['height', 'bust', 'waist', 'hips', 'shoulder', 'sleeve', 'inseam', 'neck'];
+    var OCCASION_STAGES = ['open', 'in production', 'delivered', 'closed'];
+
+    function reloadOccasions(thenOpen) {
+        return request('/admin/occasions').then(function (data) {
+            state.data.occasions = (data && data.groups) || [];
+            renderOccasions();
+            if (thenOpen) openOccasionGroup(thenOpen);
+        });
+    }
+
+    function occasionCheckLine(check) {
+        var when = check.checked_at ? dateTimeLabel(check.checked_at) : '';
+        if (check.kind === 'verified') {
+            return '<div class="adm-cell-sub">numbers verified by ' + esc(check.checked_by) + ' · ' + esc(when) + (check.note ? ' · ' + esc(check.note) : '') + '</div>';
+        }
+        var before = Object.keys(check.before || {}).map(function (k) { return k + ' ' + check.before[k]; }).join(', ');
+        var after = Object.keys(check.after || {}).map(function (k) { return k + ' ' + check.after[k]; }).join(', ');
+        return '<div class="adm-cell-sub">corrected by ' + esc(check.checked_by) + ' · ' + esc(when) + ' · was: ' + esc(before || 'nothing') + ' · now: ' + esc(after || 'nothing') + (check.note ? ' · reason: ' + esc(check.note) : '') + '</div>';
+    }
+
     function openOccasionGroup(id) {
         var group = ((state.data.occasions || []).filter(function (g) { return Number(g.id) === Number(id); })[0]) || null;
         if (!group) { toast('That group is not in the list any more', 'err'); return; }
-        // A narrow dialog: each member is a block rather than a table row, so the
-        // numbers never run off the edge of the panel.
+        var cancelled = group.status === 'cancelled';
         var rows = (group.members || []).map(function (m) {
             var numbers = m.measurements || {};
-            var keys = Object.keys(numbers);
+            var keys = OCCASION_FIELDS.filter(function (k) { return numbers[k] !== undefined && numbers[k] !== null; });
             var line = keys.length
                 ? keys.map(function (k) { return esc(k) + ' ' + esc(numbers[k]); }).join(' · ')
                 : '<span class="adm-hint">no numbers yet</span>';
+            var checks = (m.checks || []).slice(0, 3).map(occasionCheckLine).join('');
+            var buttons = m.measured && !cancelled
+                ? '<div class="adm-actions" style="margin-top:6px">' +
+                    '<button class="adm-btn adm-btn--sm" data-occ-verify="' + esc(m.email) + '" data-occ-group="' + Number(group.id) + '">Verify numbers</button>' +
+                    '<button class="adm-btn adm-btn--sm" data-occ-correct="' + esc(m.email) + '" data-occ-group="' + Number(group.id) + '">Correct</button>' +
+                    '</div>'
+                : '';
             return '<div style="border-top:1px solid rgba(255,255,255,.08);padding:10px 0">' +
                 '<div class="adm-cell-main">' + esc(m.email) + '</div>' +
                 '<div class="adm-cell-sub">' + esc(m.role || '') + (m.joined ? ' · joined' : ' · invited') + '</div>' +
                 '<div style="margin:6px 0">' + (m.measured ? pill('confirmed', 'measured') : pill('pending', 'not measured')) + ' ' + (m.approved ? pill('confirmed', 'approved') : pill('pending', 'not approved')) + '</div>' +
-                '<div class="adm-cell-sub" style="white-space:normal">' + line + '</div></div>';
+                '<div class="adm-cell-sub" style="white-space:normal">' + line + '</div>' +
+                checks + buttons + '</div>';
         }).join('');
+        var statusLine = 'status ' + esc(group.status || 'open') +
+            (group.status_updated_by ? ' · set by ' + esc(group.status_updated_by) + ' ' + esc(group.status_updated_at ? dateTimeLabel(group.status_updated_at) : '') : '') +
+            (cancelled ? ' · cancelled by ' + esc(group.cancelled_by || '') + (group.cancellation_note ? ' · ' + esc(group.cancellation_note) : '') : '');
+        var quoteLine = group.quotation
+            ? money(group.quotation.total_amount) + ' for ' + Number(group.quotation.participant_count || 0) + ' people · issued by ' + esc(group.quotation.issued_by || '') + (group.quotation.note ? ' · ' + esc(group.quotation.note) : '')
+            : 'not quoted yet';
+        var actions = [{ label: 'Close', onClick: function () { modal.close(); } }];
+        if (!cancelled) {
+            actions.unshift({ label: 'Cancel group', kind: 'danger', onClick: function () { openOccasionCancel(group.id); } });
+            actions.unshift({ label: 'Issue quotation', onClick: function () { openOccasionQuotation(group.id); } });
+            actions.unshift({ label: 'Set stage', onClick: function () { openOccasionStage(group.id); } });
+        }
         modal.show({
             title: group.title + ' · ' + (group.code || ''),
             body: '<div class="adm-hint">Organiser ' + esc(group.organiser_email || '') + ' · stage ' + esc(group.stage || '') + (group.design_direction ? ' · direction: ' + esc(group.design_direction) : '') + '</div>' +
+                '<div class="adm-cell-sub" style="margin-top:4px">' + statusLine + '</div>' +
+                '<div class="adm-cell-sub">Quotation: ' + quoteLine + '</div>' +
+                '<div class="adm-cell-sub">Deadline: ' + esc(group.deadline || 'not set') + ' · ' + esc((group.deadline_state && group.deadline_state.label) || '') + '</div>' +
                 (rows || emptyState('No members yet', '')) +
-                '<p class="adm-hint">The numbers are here because LUMINA cuts from them. They are never shown to another member of the group.</p>',
-            actions: [{ label: 'Close', onClick: function () { modal.close(); } }]
+                '<p class="adm-hint">The numbers are here because LUMINA cuts from them. They are never shown to another member of the group. A correction is recorded with the numbers before and after, who made it and when, and the member can read that record.</p>',
+            actions: actions
+        });
+    }
+
+    function openOccasionStage(id) {
+        var group = ((state.data.occasions || []).filter(function (g) { return Number(g.id) === Number(id); })[0]) || {};
+        var options = OCCASION_STAGES.map(function (s) {
+            return '<option value="' + s + '"' + (s === (group.status || 'open') ? ' selected' : '') + '>' + s + '</option>';
+        }).join('');
+        modal.show({
+            title: 'Set the stage',
+            body: '<div class="adm-field"><label class="adm-label" for="occ-stage">Where the group actually is</label>' +
+                '<select class="adm-input" id="occ-stage">' + options + '</select></div>' +
+                '<p class="adm-hint">This is the operator\'s record of the work. It does not change what the members see about their own numbers.</p>',
+            actions: [
+                { label: 'Back', onClick: function () { openOccasionGroup(id); } },
+                { label: 'Save', kind: 'primary', onClick: function (btn) {
+                    btn.disabled = true;
+                    request('/admin/occasions/' + id + '/status', { method: 'POST', body: { status: $('#occ-stage').value } })
+                        .then(function () { modal.close(); toast('Stage set', 'ok'); reloadOccasions(id); })
+                        .catch(function (err) { btn.disabled = false; toast(err.message || 'The stage was not set', 'err'); });
+                } }
+            ]
+        });
+    }
+
+    function openOccasionQuotation(id) {
+        var group = ((state.data.occasions || []).filter(function (g) { return Number(g.id) === Number(id); })[0]) || {};
+        var current = group.quotation ? Number(group.quotation.total_amount) : '';
+        modal.show({
+            title: 'Issue the group quotation',
+            body: '<div class="adm-field"><label class="adm-label" for="occ-total">Total for the group, in EGP</label>' +
+                '<input class="adm-input" id="occ-total" inputmode="decimal" value="' + (current || '') + '"></div>' +
+                '<div class="adm-field"><label class="adm-label" for="occ-note">What it covers</label>' +
+                '<input class="adm-input" id="occ-note" value="' + esc((group.quotation && group.quotation.note) || '') + '"></div>' +
+                '<p class="adm-hint">One quotation for the whole group, split evenly across the ' + Number(group.member_count || 0) + ' people in it. The organiser accepts it from their own page.</p>',
+            actions: [
+                { label: 'Back', onClick: function () { openOccasionGroup(id); } },
+                { label: 'Issue it', kind: 'primary', onClick: function (btn) {
+                    var total = Number($('#occ-total').value);
+                    if (!Number.isFinite(total) || total <= 0) { toast('A quotation needs a total above zero', 'err'); return; }
+                    btn.disabled = true;
+                    request('/admin/occasions/' + id + '/quotation', { method: 'POST', body: { total_amount: total, note: $('#occ-note').value } })
+                        .then(function () { modal.close(); toast('Quotation issued', 'ok'); reloadOccasions(id); })
+                        .catch(function (err) { btn.disabled = false; toast(err.message || 'The quotation was not issued', 'err'); });
+                } }
+            ]
+        });
+    }
+
+    function openOccasionCancel(id) {
+        modal.show({
+            title: 'Cancel this group',
+            body: '<div class="adm-field"><label class="adm-label" for="occ-cancel-note">Why</label>' +
+                '<input class="adm-input" id="occ-cancel-note" placeholder="what happened"></div>' +
+                '<p class="adm-hint">The group stays on record with its members and numbers, marked cancelled. It is not deleted, and nothing is charged here.</p>',
+            actions: [
+                { label: 'Back', onClick: function () { openOccasionGroup(id); } },
+                { label: 'Cancel the group', kind: 'danger', onClick: function (btn) {
+                    btn.disabled = true;
+                    request('/admin/occasions/' + id + '/cancel', { method: 'POST', body: { note: $('#occ-cancel-note').value } })
+                        .then(function () { modal.close(); toast('Group cancelled', 'ok'); reloadOccasions(id); })
+                        .catch(function (err) { btn.disabled = false; toast(err.message || 'The group was not cancelled', 'err'); });
+                } }
+            ]
+        });
+    }
+
+    function openOccasionCheck(id, email, kind) {
+        var group = ((state.data.occasions || []).filter(function (g) { return Number(g.id) === Number(id); })[0]) || {};
+        var member = (group.members || []).filter(function (m) { return m.email === email; })[0] || {};
+        var numbers = member.measurements || {};
+        if (kind === 'verified') {
+            modal.show({
+                title: 'Verify ' + email + "'s numbers",
+                body: '<div class="adm-cell-sub" style="white-space:normal">' + OCCASION_FIELDS.filter(function (k) { return numbers[k]; }).map(function (k) { return esc(k) + ' ' + esc(numbers[k]); }).join(' · ') + '</div>' +
+                    '<div class="adm-field" style="margin-top:10px"><label class="adm-label" for="occ-check-note">Note <span class="adm-hint">optional</span></label>' +
+                    '<input class="adm-input" id="occ-check-note" placeholder="how you checked them"></div>' +
+                    '<p class="adm-hint">Nothing changes. The record says LUMINA checked these numbers, and the member can see who did and when.</p>',
+                actions: [
+                    { label: 'Back', onClick: function () { openOccasionGroup(id); } },
+                    { label: 'Record the check', kind: 'primary', onClick: function (btn) {
+                        btn.disabled = true;
+                        request('/admin/occasions/' + id + '/members/' + encodeURIComponent(email) + '/measurements', { method: 'POST', body: { kind: 'verified', note: $('#occ-check-note').value } })
+                            .then(function () { modal.close(); toast('Numbers verified', 'ok'); reloadOccasions(id); })
+                            .catch(function (err) { btn.disabled = false; toast(err.message || 'The check was not recorded', 'err'); });
+                    } }
+                ]
+            });
+            return;
+        }
+        var fields = OCCASION_FIELDS.map(function (k) {
+            return '<div class="adm-field" style="display:inline-block;width:48%;margin-right:2%"><label class="adm-label" for="occ-m-' + k + '">' + k + '</label>' +
+                '<input class="adm-input" id="occ-m-' + k + '" inputmode="decimal" value="' + (numbers[k] !== undefined ? esc(numbers[k]) : '') + '"></div>';
+        }).join('');
+        modal.show({
+            title: 'Correct ' + email + "'s numbers",
+            body: fields +
+                '<div class="adm-field"><label class="adm-label" for="occ-correct-note">Why the numbers change <span class="adm-hint">required</span></label>' +
+                '<input class="adm-input" id="occ-correct-note" placeholder="what was wrong and how it was settled"></div>' +
+                '<p class="adm-hint">The numbers before and after are kept with your name and the time, and the member can read that record. A correction without a reason is refused.</p>',
+            actions: [
+                { label: 'Back', onClick: function () { openOccasionGroup(id); } },
+                { label: 'Save the correction', kind: 'danger', onClick: function (btn) {
+                    var body = { kind: 'corrected', note: $('#occ-correct-note').value, measurements: {} };
+                    OCCASION_FIELDS.forEach(function (k) {
+                        var v = $('#occ-m-' + k).value;
+                        if (String(v).trim() !== '') body.measurements[k] = Number(v);
+                    });
+                    btn.disabled = true;
+                    request('/admin/occasions/' + id + '/members/' + encodeURIComponent(email) + '/measurements', { method: 'POST', body: body })
+                        .then(function () { modal.close(); toast('Correction recorded', 'ok'); reloadOccasions(id); })
+                        .catch(function (err) { btn.disabled = false; toast(err.message || 'The correction was not saved', 'err'); });
+                } }
+            ]
         });
     }
 
@@ -3142,7 +3302,7 @@
             if (target) openDesignerThread(target.getAttribute('data-message-designer'), target.getAttribute('data-name'));
         });
         document.addEventListener('click', function (event) {
-            var target = event.target.closest('[data-view], [data-goto], [data-page], [data-order], [data-rename], [data-product-status], [data-delete-product], [data-designer], [data-delete-user], [data-verify-user], [data-delete-feedback], [data-action], [data-retry], [data-sheet-clear], [data-sheet-flag], [data-sheet-hold], [data-sheet-delete], [data-monitor-order], [data-fit-history], [data-partner-capacity], [data-biz-quote], [data-biz-sample], [data-biz-batch], [data-biz-refresh], [data-occ-open], [data-occ-refresh]');
+            var target = event.target.closest('[data-view], [data-goto], [data-page], [data-order], [data-rename], [data-product-status], [data-delete-product], [data-designer], [data-delete-user], [data-verify-user], [data-delete-feedback], [data-action], [data-retry], [data-sheet-clear], [data-sheet-flag], [data-sheet-hold], [data-sheet-delete], [data-monitor-order], [data-fit-history], [data-partner-capacity], [data-biz-quote], [data-biz-sample], [data-biz-batch], [data-biz-refresh], [data-occ-open], [data-occ-refresh], [data-occ-verify], [data-occ-correct], [data-occ-stage], [data-occ-quote], [data-occ-cancel]');
             if (!target) return;
 
             if (target.hasAttribute('data-view')) { navigate(target.getAttribute('data-view')); return; }
@@ -3174,6 +3334,8 @@
             if (target.hasAttribute('data-biz-sample')) { openBusinessSample(Number(target.getAttribute('data-biz-sample'))); return; }
             if (target.hasAttribute('data-biz-batch')) { openBusinessBatch(Number(target.getAttribute('data-biz-batch')), Number(target.getAttribute('data-biz-qty'))); return; }
             if (target.hasAttribute('data-occ-open')) { openOccasionGroup(Number(target.getAttribute('data-occ-open'))); return; }
+            if (target.hasAttribute('data-occ-verify')) { openOccasionCheck(Number(target.getAttribute('data-occ-group')), target.getAttribute('data-occ-verify'), 'verified'); return; }
+            if (target.hasAttribute('data-occ-correct')) { openOccasionCheck(Number(target.getAttribute('data-occ-group')), target.getAttribute('data-occ-correct'), 'corrected'); return; }
             if (target.hasAttribute('data-supplier-new')) { openSupplierDialog(null); return; }
             if (target.hasAttribute('data-supplier-edit')) {
                 request('/admin/suppliers/' + target.getAttribute('data-supplier-edit')).then(function (data) { openSupplierDialog(data.supplier); }).catch(function (err) { toast(err.message || 'Could not read the supplier', 'err'); });

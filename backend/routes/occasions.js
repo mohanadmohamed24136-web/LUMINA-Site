@@ -60,6 +60,18 @@ const TABLES = [
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_group (group_id)
     )`,
+    `CREATE TABLE IF NOT EXISTS occasion_measurement_checks (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        group_id INT NOT NULL,
+        email VARCHAR(255) NOT NULL,
+        kind VARCHAR(16) NOT NULL,
+        before_json TEXT,
+        after_json TEXT,
+        note VARCHAR(500) DEFAULT NULL,
+        checked_by VARCHAR(255) NOT NULL,
+        checked_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_group_member (group_id, email)
+    )`,
     `CREATE TABLE IF NOT EXISTS occasion_quotations (
         id INT AUTO_INCREMENT PRIMARY KEY,
         group_id INT NOT NULL,
@@ -75,7 +87,12 @@ const TABLES = [
 ];
 
 const COLUMNS = [
-    ['orders', 'occasion_group_id', 'INT DEFAULT NULL']
+    ['orders', 'occasion_group_id', 'INT DEFAULT NULL'],
+    ['occasion_groups', 'status_updated_at', 'DATETIME DEFAULT NULL'],
+    ['occasion_groups', 'status_updated_by', 'VARCHAR(255) DEFAULT NULL'],
+    ['occasion_groups', 'cancelled_at', 'DATETIME DEFAULT NULL'],
+    ['occasion_groups', 'cancelled_by', 'VARCHAR(255) DEFAULT NULL'],
+    ['occasion_groups', 'cancellation_note', 'VARCHAR(500) DEFAULT NULL']
 ];
 
 async function ensureSchema(connection) {
@@ -586,6 +603,7 @@ router.get('/admin/occasions', requireAuth, requireAdmin, async (req, res) => {
             const members = await loadMembers(connection, group.id);
             const [proposals] = await connection.execute('SELECT * FROM occasion_proposals WHERE group_id = ? ORDER BY id ASC', [group.id]);
             const [quotes] = await connection.execute('SELECT * FROM occasion_quotations WHERE group_id = ? ORDER BY id DESC LIMIT 1', [group.id]);
+            const [checks] = await connection.execute('SELECT * FROM occasion_measurement_checks WHERE group_id = ? ORDER BY id DESC', [group.id]);
             const [orders] = await connection.execute('SELECT id, order_id, status FROM orders WHERE occasion_group_id = ? ORDER BY id DESC', [group.id]);
             out.push({
                 id: group.id,
@@ -596,6 +614,11 @@ router.get('/admin/occasions', requireAuth, requireAdmin, async (req, res) => {
                 deadline_state: rules.deadlineState(group.deadline),
                 design_direction: group.design_direction || null,
                 status: group.status,
+                status_updated_at: group.status_updated_at || null,
+                status_updated_by: group.status_updated_by || null,
+                cancelled_at: group.cancelled_at || null,
+                cancelled_by: group.cancelled_by || null,
+                cancellation_note: group.cancellation_note || null,
                 organiser_email: group.organiser_email,
                 created_at: group.created_at || null,
                 stage: rules.groupStage(group, members, proposals, quotes[0] || null, orders),
@@ -606,7 +629,9 @@ router.get('/admin/occasions', requireAuth, requireAdmin, async (req, res) => {
                     total_amount: Number(quotes[0].total_amount),
                     currency: quotes[0].currency || 'EGP',
                     note: quotes[0].note || null,
-                    issued_at: quotes[0].created_at || null
+                    participant_count: Number(quotes[0].participant_count || 0),
+                    issued_by: quotes[0].issued_by || null,
+                    issued_at: quotes[0].issued_at || null
                 } : null,
                 orders: orders.map((o) => ({ id: o.id, order_id: o.order_id, status: o.status })),
                 proposals: proposals.map((p) => ({ id: p.id, title: p.title, amount: p.amount === null ? null : Number(p.amount), designer_email: p.designer_email || null })),
@@ -620,7 +645,11 @@ router.get('/admin/occasions', requireAuth, requireAdmin, async (req, res) => {
                         measured: rules.measurementCount(m.measurements) > 0,
                         approved: !!m.approved_at,
                         approved_note: m.approval_note || null,
-                        measurements: numbers
+                        measurements: numbers,
+                        measurements_updated_at: m.measurements_updated_at || null,
+                        checks: checks
+                            .filter((c) => rules.normaliseEmail(c.email) === rules.normaliseEmail(m.email))
+                            .map(measurementRecord)
                     };
                 })
             });
@@ -654,6 +683,180 @@ router.delete('/admin/occasions/:id', requireAuth, requireAdmin, async (req, res
     } catch (err) {
         console.error('Occasion delete error:', err.message);
         res.status(500).json({ error: 'Could not remove the group' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// LUMINA runs the order, so the console carries the organiser's powers and more: it can
+// confirm or correct a member's numbers, move the group's status, issue the group
+// quotation and cancel the group.
+//
+// The numbers are what the piece is cut from, so the console never changes them
+// quietly. A correction writes the numbers before and after, who made it and when, and
+// the member can see that record: it is their defence if a piece comes out wrong. A
+// verification writes the same kind of row with nothing changed.
+const OPERATOR_STATUSES = ['open', 'in production', 'delivered', 'closed'];
+
+function measurementRecord(row) {
+    return {
+        kind: row.kind,
+        note: row.note || null,
+        checked_by: row.checked_by,
+        checked_at: row.checked_at || null,
+        before: rules.parseMeasurements(row.before_json),
+        after: rules.parseMeasurements(row.after_json)
+    };
+}
+
+router.post('/admin/occasions/:id/members/:email/measurements', requireAuth, requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const id = Number(req.params.id);
+        const group = await loadGroup(connection, id);
+        if (!group) return res.status(404).json({ error: 'Group not found', code: 'occasion_group_not_found' });
+        const email = rules.normaliseEmail(req.params.email);
+        const members = await loadMembers(connection, id);
+        const member = members.filter((m) => rules.normaliseEmail(m.email) === email)[0];
+        if (!member) return res.status(404).json({ error: 'That person is not in the group', code: 'occasion_member_not_found' });
+        const body = req.body || {};
+        const kind = String(body.kind || '').trim().toLowerCase();
+        if (kind !== 'verified' && kind !== 'corrected') {
+            return res.status(400).json({ error: 'A check is either a verification or a correction', code: 'occasion_check_kind' });
+        }
+        const before = rules.parseMeasurements(member.measurements);
+        let after = before;
+        if (kind === 'verified') {
+            if (rules.measurementCount(before) === 0) {
+                return res.status(400).json({ error: 'There are no numbers to verify yet', code: 'occasion_nothing_to_verify' });
+            }
+        } else {
+            after = rules.cleanMeasurements(body.measurements || {});
+            if (Object.keys(after).length === 0) {
+                return res.status(400).json({ error: 'A correction needs the numbers as they should read', code: 'occasion_no_measurements' });
+            }
+        }
+        const note = String(body.note || '').trim().slice(0, 500) || null;
+        if (kind === 'corrected' && !note) {
+            return res.status(400).json({ error: 'A correction needs a reason, so the member can see why their numbers changed', code: 'occasion_correction_note_required' });
+        }
+        await connection.execute(
+            'UPDATE occasion_members SET measurements = ?, measurements_updated_at = NOW() WHERE group_id = ? AND email = ?',
+            [JSON.stringify(after), id, member.email]
+        );
+        const [created] = await connection.execute(
+            'INSERT INTO occasion_measurement_checks (group_id, email, kind, before_json, after_json, note, checked_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [id, member.email, kind, JSON.stringify(before), JSON.stringify(after), note, req.user.email]
+        );
+        const [rows] = await connection.execute('SELECT * FROM occasion_measurement_checks WHERE id = ?', [created.insertId]);
+        res.json({
+            member: { email: member.email },
+            measurements: after,
+            record: measurementRecord(rows[0])
+        });
+    } catch (err) {
+        console.error('Admin occasion measurement check error:', err.message);
+        res.status(500).json({ error: 'Could not record the check' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+router.post('/admin/occasions/:id/status', requireAuth, requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const id = Number(req.params.id);
+        const group = await loadGroup(connection, id);
+        if (!group) return res.status(404).json({ error: 'Group not found', code: 'occasion_group_not_found' });
+        if (group.status === 'cancelled') {
+            return res.status(409).json({ error: 'A cancelled group does not move on', code: 'occasion_group_cancelled' });
+        }
+        const status = String((req.body || {}).status || '').trim().toLowerCase();
+        if (OPERATOR_STATUSES.indexOf(status) === -1) {
+            return res.status(400).json({ error: 'Unknown stage: ' + status, code: 'occasion_status_unknown' });
+        }
+        await connection.execute(
+            'UPDATE occasion_groups SET status = ?, status_updated_at = NOW(), status_updated_by = ? WHERE id = ?',
+            [status, req.user.email, id]
+        );
+        res.json({ group: { id, status, updated_by: req.user.email } });
+    } catch (err) {
+        console.error('Admin occasion status error:', err.message);
+        res.status(500).json({ error: 'Could not move the group' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+router.post('/admin/occasions/:id/cancel', requireAuth, requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const id = Number(req.params.id);
+        const group = await loadGroup(connection, id);
+        if (!group) return res.status(404).json({ error: 'Group not found', code: 'occasion_group_not_found' });
+        if (group.status === 'cancelled') return res.json({ group: { id, status: 'cancelled', already: true } });
+        const note = String((req.body || {}).note || '').trim().slice(0, 500) || null;
+        await connection.execute(
+            'UPDATE occasion_groups SET status = ?, cancelled_at = NOW(), cancelled_by = ?, cancellation_note = ? WHERE id = ?',
+            ['cancelled', req.user.email, note, id]
+        );
+        res.json({ group: { id, status: 'cancelled', cancelled_by: req.user.email, note } });
+    } catch (err) {
+        console.error('Admin occasion cancel error:', err.message);
+        res.status(500).json({ error: 'Could not cancel the group' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
+// The group quotation, issued from the console. Same shape as the organiser's: one
+// quotation for the whole group, split evenly across the people who joined.
+router.post('/admin/occasions/:id/quotation', requireAuth, requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const id = Number(req.params.id);
+        const group = await loadGroup(connection, id);
+        if (!group) return res.status(404).json({ error: 'Group not found', code: 'occasion_group_not_found' });
+        if (group.status === 'cancelled') {
+            return res.status(409).json({ error: 'A cancelled group is not quoted', code: 'occasion_group_cancelled' });
+        }
+        const body = req.body || {};
+        const total = Number(body.total_amount);
+        if (!Number.isFinite(total) || total <= 0) {
+            return res.status(400).json({ error: 'A quotation needs a total above zero', code: 'occasion_quote_total_positive' });
+        }
+        const members = await loadMembers(connection, id);
+        const joined = members.filter((m) => m.joined_at);
+        await connection.execute(
+            `INSERT INTO occasion_quotations (group_id, proposal_id, total_amount, currency, participant_count, note, issued_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE proposal_id = VALUES(proposal_id), total_amount = VALUES(total_amount),
+                 currency = VALUES(currency), participant_count = VALUES(participant_count),
+                 note = VALUES(note), issued_by = VALUES(issued_by), issued_at = NOW()`,
+            [id, body.proposal_id || null, total, String(body.currency || 'EGP').slice(0, 8), joined.length, String(body.note || '').slice(0, 500) || null, req.user.email]
+        );
+        const [quotes] = await connection.execute('SELECT * FROM occasion_quotations WHERE group_id = ? ORDER BY id DESC LIMIT 1', [id]);
+        res.json({
+            quotation: {
+                total_amount: Number(quotes[0].total_amount),
+                currency: quotes[0].currency || 'EGP',
+                participant_count: Number(quotes[0].participant_count || 0),
+                note: quotes[0].note || null,
+                issued_by: quotes[0].issued_by || null,
+                issued_at: quotes[0].issued_at || null
+            }
+        });
+    } catch (err) {
+        console.error('Admin occasion quotation error:', err.message);
+        res.status(500).json({ error: 'Could not issue the quotation' });
     } finally {
         if (connection) connection.release();
     }

@@ -234,6 +234,12 @@ async function requestDetail(connection, request) {
     const [samples] = await connection.execute('SELECT * FROM business_samples WHERE request_id = ?', [request.id]);
     const [batches] = await connection.execute('SELECT * FROM business_batches WHERE request_id = ? ORDER BY batch_number ASC', [request.id]);
     const [units] = await connection.execute('SELECT COUNT(*) AS n FROM business_units WHERE request_id = ?', [request.id]);
+    // Each unit of a recorded batch carries a code back to its run, so a piece can be
+    // traced to the batch it was cut in. The console shows the codes, not just a count.
+    const [unitRanges] = await connection.execute(
+        'SELECT batch_id, COUNT(*) AS n, MIN(unit_code) AS first_code, MAX(unit_code) AS last_code FROM business_units WHERE request_id = ? GROUP BY batch_id',
+        [request.id]
+    );
     const quotation = quotes[0] || null;
     const sample = samples[0] || null;
     return {
@@ -259,7 +265,17 @@ async function requestDetail(connection, request) {
         } : null,
         sample: sample ? { id: sample.id, status: sample.status, note: sample.note, requested_at: sample.requested_at, decided_at: sample.decided_at } : null,
         sample_state: rules.sampleState(sample),
-        batches: batches.map((b) => ({ id: b.id, batch_number: b.batch_number, units: Number(b.units), note: b.note, delivered_at: b.delivered_at })),
+        batches: batches.map((b) => {
+            const range = unitRanges.filter((u) => Number(u.batch_id) === Number(b.id))[0];
+            return {
+                id: b.id,
+                batch_number: b.batch_number,
+                units: Number(b.units),
+                note: b.note,
+                delivered_at: b.delivered_at,
+                unit_codes: range ? { count: Number(range.n), first: range.first_code, last: range.last_code } : { count: 0, first: null, last: null }
+            };
+        }),
         batch_state: rules.batchState(request, batches),
         units_recorded: Number(units[0].n) || 0,
         stage: rules.requestStage(request, quotation, sample, batches)
