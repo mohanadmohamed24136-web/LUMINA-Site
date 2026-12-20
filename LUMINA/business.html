@@ -214,7 +214,10 @@
         });
         return total;
     }
-    $('r-sizes').addEventListener('input', function () { $('r-size-total').textContent = sizeTotal() + (window.LuminaI18n ? window.LuminaI18n.text(' units across sizes', ' وحدة موزعة على المقاسات') : ' units across sizes'); });
+    function updateSizeTotal() {
+        $('r-size-total').textContent = sizeTotal() + (window.LuminaI18n ? window.LuminaI18n.text(' units across sizes', ' وحدة موزعة على المقاسات') : ' units across sizes');
+    }
+    $('r-sizes').addEventListener('input', updateSizeTotal);
 
     function fillProfile() {
         var b = state.business || {};
@@ -230,6 +233,8 @@
     // language changes: the dictionary turns English into Arabic, never back.
     document.addEventListener('lumina:lang', function () {
         try {
+            if (typeof fillProfile === 'function') fillProfile();
+            if (typeof updateSizeTotal === 'function') updateSizeTotal();
             if (typeof renderRequests === 'function') renderRequests();
             if (state && state.current) renderDetail();
         } catch (err) { /* the page keeps the render it already has */ }
