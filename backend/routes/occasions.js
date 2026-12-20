@@ -403,7 +403,21 @@ async function requireMember(connection, req, res) {
 async function respondWithGroup(connection, found, email, res, extra) {
     const members = await loadMembers(connection, found.group.id);
     const extras = await groupExtras(connection, found.group, email);
-    res.json(Object.assign({ group: groupView(found.group, members, email, extras) }, extra || {}));
+    const payload = { group: groupView(found.group, members, email, extras) };
+    // A member reads the record of every check on their own numbers. The numbers are
+    // what their piece is cut from, so a correction is their defence if something comes
+    // out wrong: it cannot live only on our side of the wall.
+    const viewer = rules.normaliseEmail(email);
+    try {
+        const [checks] = await connection.execute(
+            'SELECT * FROM occasion_measurement_checks WHERE group_id = ? AND email = ? ORDER BY id DESC LIMIT 10',
+            [found.group.id, viewer]
+        );
+        if (payload.group.you) payload.group.you.checks = checks.map(measurementRecord);
+    } catch (err) {
+        if (payload.group.you) payload.group.you.checks = [];
+    }
+    res.json(Object.assign(payload, extra || {}));
 }
 
 router.get('/occasions/:id', requireAuth, async (req, res) => {
