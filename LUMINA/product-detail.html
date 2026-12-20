@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261219f"></script>
+    <script src="assets/js/i18n.js?v=20261220a"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <script src="assets/js/auth-return.js"></script>
     <meta charset="UTF-8">
@@ -421,7 +421,7 @@
         <a id="modal-designer-link" class="inline-flex items-center min-h-[44px] mt-5 px-5 glass rounded-xl text-sm" href="index.html#designer-spotlight-grid">See all pieces</a>
     </dialog>
 
-    <script src="assets/js/script.js?v=20261219b"></script>
+    <script src="assets/js/script.js?v=20261220a"></script>
     <script src="assets/js/tour.js" defer></script>
     <script>
         // Emergency icon initialization
@@ -925,7 +925,7 @@
                                 return `
                                     <button onclick="selectColor('${c}')" data-color="${c}" class="color-btn px-4 py-2.5 rounded-xl glass border border-white/10 text-[9px] font-black uppercase tracking-widest hover:border-primary-cyan transition-all flex items-center gap-2">
                                         ${swatchHtml}
-                                        <span>${c}</span>
+                                        <span>${typeof colourName === 'function' ? colourName(c) : c}</span>
                                     </button>
                                 `;
                             }).join('');
@@ -1022,7 +1022,12 @@
                     var chipName = document.getElementById('contact-designer-chip-name');
                     if (chip) {
                         if (product.designer_id || currentDesignerId) {
-                            if (chipName) chipName.textContent = 'Message ' + (product.architect || 'the designer');
+                            if (chipName) {
+            // A label with a designer's name inside it, so it is built here, not looked up.
+            var chipArabic = window.LuminaI18n && window.LuminaI18n.getLang && window.LuminaI18n.getLang() === 'ar';
+            var who = product.architect || (chipArabic ? 'المصمم' : 'the designer');
+            chipName.textContent = chipArabic ? 'راسل ' + who : 'Message ' + who;
+        }
                             chip.classList.remove('hidden');
                             chip.classList.add('inline-flex');
                         } else {
@@ -1079,24 +1084,50 @@
         var spec = data.spec;
         var fields = spec.fields || {};
         var approved = data.my_approval && Number(data.my_approval.version) === Number(spec.current_version);
+        // The card is built here, sentence by sentence, so its words are chosen here too.
+        // The values under the labels are the designer's own text and stay as written.
+        var specArabic = window.LuminaI18n && window.LuminaI18n.getLang && window.LuminaI18n.getLang() === 'ar';
+        var SPEC_LABELS_AR = {
+            'Fabric': 'القماش', 'Colour': 'اللون', 'Construction': 'التنفيذ',
+            'Stitching and finishing': 'الحياكة والتشطيب', 'Fit notes': 'ملاحظات المقاس',
+            'Production complexity': 'درجة التعقيد', 'Care': 'العناية', 'Your instructions': 'تعليماتك'
+        };
+        function specLabel(english) { return specArabic ? (SPEC_LABELS_AR[english] || english) : english; }
         var rows = [
             ['Fabric', fields.fabric], ['Colour', fields.colour], ['Construction', fields.construction],
             ['Stitching and finishing', fields.finishing], ['Fit notes', fields.fit_notes],
             ['Production complexity', fields.complexity], ['Care', fields.care], ['Your instructions', fields.customer_notes]
         ].filter(function (pair) { return pair[1]; }).map(function (pair) {
-            return '<div style="margin-bottom:10px"><div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#8a8a8a">' + pair[0] + '</div>'
-                + '<div style="font-size:13px;color:#e8e8e8;line-height:1.5">' + String(pair[1]).replace(/[<>&]/g, '') + '</div></div>';
+            // Two of these values are a controlled vocabulary rather than the designer's prose:
+            // a colour and a complexity band. Those are translated; everything else in the card
+            // is what the designer wrote and stays as written.
+            var value = String(pair[1]).replace(/[<>&]/g, '');
+            if (specArabic && pair[0] === 'Colour' && typeof colourName === 'function') value = colourName(value);
+            if (specArabic && pair[0] === 'Production complexity') {
+                var bands = { simple: 'بسيط', moderate: 'متوسط', complex: 'معقد' };
+                value = bands[String(value).trim().toLowerCase()] || value;
+            }
+            return '<div style="margin-bottom:10px"><div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#8a8a8a">' + specLabel(pair[0]) + '</div>'
+                + '<div style="font-size:13px;color:#e8e8e8;line-height:1.5">' + value + '</div></div>';
         }).join('');
         var head = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">'
-            + '<div style="font-size:13px;font-weight:900;color:#fff;letter-spacing:.04em">Production specification</div>'
+            + '<div style="font-size:13px;font-weight:900;color:#fff;letter-spacing:.04em">' + (specArabic ? 'مواصفات التنفيذ' : 'Production specification') + '</div>'
             + '<div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:' + (approved ? '#00F0C8' : '#c9b39c') + '">'
-            + (approved ? 'You approved version ' + spec.current_version : (spec.status === 'published' ? 'Version ' + spec.current_version + ' needs your approval' : 'Designer is still writing version ' + spec.current_version))
+            + (approved
+                ? (specArabic ? 'وافقت على النسخة ' : 'You approved version ') + spec.current_version
+                : (spec.status === 'published'
+                    ? (specArabic ? 'النسخة ' + spec.current_version + ' تحتاج موافقتك' : 'Version ' + spec.current_version + ' needs your approval')
+                    : (specArabic ? 'المصمم يكتب النسخة ' + spec.current_version + ' حتى الآن' : 'Designer is still writing version ' + spec.current_version)))
             + '</div></div>';
         var body = spec.status === 'draft'
-            ? '<p style="font-size:12px;color:#9a9a9a">The designer is still writing this specification. You will be able to review it before it goes to production.</p>'
-            : '<p style="font-size:12px;color:#9a9a9a;margin-bottom:12px">This is what the workshop will be told to make. Approve it before you order, and you will be asked again if the designer changes it.</p>' + rows;
+            ? '<p style="font-size:12px;color:#9a9a9a">' + (specArabic
+                ? 'المصمم ما زال يكتب هذه المواصفات. ستتمكن من مراجعتها قبل أن تذهب إلى التنفيذ.'
+                : 'The designer is still writing this specification. You will be able to review it before it goes to production.') + '</p>'
+            : '<p style="font-size:12px;color:#9a9a9a;margin-bottom:12px">' + (specArabic
+                ? 'هذا ما سيُقال للورشة لتنفيذه. وافق عليه قبل أن تطلب، وسنسألك مرة أخرى إذا غيّره المصمم.'
+                : 'This is what the workshop will be told to make. Approve it before you order, and you will be asked again if the designer changes it.') + '</p>' + rows;
         var button = (spec.status === 'published' && !approved)
-            ? '<button type="button" id="design-spec-approve" style="margin-top:8px;width:100%;padding:12px;border-radius:14px;background:#00F0C8;color:#000;font-weight:900;font-size:11px;letter-spacing:.12em;text-transform:uppercase">Approve version ' + spec.current_version + '</button>'
+            ? '<button type="button" id="design-spec-approve" style="margin-top:8px;width:100%;padding:12px;border-radius:14px;background:#00F0C8;color:#000;font-weight:900;font-size:11px;letter-spacing:.12em;text-transform:uppercase">' + (specArabic ? 'وافق على النسخة ' : 'Approve version ') + spec.current_version + '</button>'
             : '';
         card.innerHTML = head + body + button;
         card.classList.remove('hidden');
@@ -1110,7 +1141,7 @@
                 var answer = await out.json().catch(function () { return {}; });
                 if (!out.ok) {
                     btn.disabled = false;
-                    btn.textContent = answer.error || 'Could not record the approval';
+                    btn.textContent = answer.error || (specArabic ? 'تعذّر تسجيل الموافقة' : 'Could not record the approval');
                     return;
                 }
                 // Read the card back from the server so the line above the button

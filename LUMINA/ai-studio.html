@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261219f"></script>
+    <script src="assets/js/i18n.js?v=20261220a"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <script src="assets/js/auth-return.js"></script>
     <meta charset="UTF-8">
@@ -407,7 +407,7 @@
     </div>
 
     <script src="assets/js/ai-image-generator.js" defer></script>
-    <script src="assets/js/script.js?v=20261219b"></script>
+    <script src="assets/js/script.js?v=20261220a"></script>
     <script>
         // Emergency icon initialization
         if (window.lucide) {
@@ -657,12 +657,22 @@
                 if (!res.ok) throw new Error(data.error || 'Could not read your history');
                 const usage = data.usage || {};
                 if (usageEl) {
-                    usageEl.textContent = (usage.used_today || 0) + ' of ' + (usage.limit || 0) + ' used today · ' +
-                        (usage.remaining || 0) + ' left · ' + (usage.cost_today_egp ? 'EGP ' + usage.cost_today_egp + ' spent' : 'no cost so far');
+                    // A sentence assembled from three numbers cannot be a dictionary row, so
+                    // both halves are written here. Arabic keeps the numbers in Latin digits,
+                    // which is what an Egyptian reader expects on a screen, and says the cost in
+                    // pounds the way a price tag does.
+                    const studioArabic = window.LuminaI18n && window.LuminaI18n.getLang && window.LuminaI18n.getLang() === 'ar';
+                    usageEl.textContent = studioArabic
+                        ? 'استخدمت ' + (usage.used_today || 0) + ' من ' + (usage.limit || 0) + ' اليوم · بقي ' + (usage.remaining || 0) + ' · ' +
+                            (usage.cost_today_egp ? 'أنفقت ' + usage.cost_today_egp + ' ج.م' : 'بلا تكلفة حتى الآن')
+                        : (usage.used_today || 0) + ' of ' + (usage.limit || 0) + ' used today · ' +
+                            (usage.remaining || 0) + ' left · ' + (usage.cost_today_egp ? 'EGP ' + usage.cost_today_egp + ' spent' : 'no cost so far');
                 }
                 const rows = data.generations || [];
                 if (!rows.length) {
-                    grid.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-gray-500">Nothing generated yet.</p>';
+                    grid.innerHTML = '<p class="text-[10px] font-black uppercase tracking-widest text-gray-500">' +
+                        (window.LuminaI18n && window.LuminaI18n.getLang && window.LuminaI18n.getLang() === 'ar' ? 'لم تُنشئ شيئًا بعد.' : 'Nothing generated yet.') +
+                        '</p>';
                     return;
                 }
                 grid.innerHTML = rows.map(function (g) {

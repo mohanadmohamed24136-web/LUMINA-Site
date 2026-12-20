@@ -298,7 +298,7 @@ async function renderDesignerSpotlight() {
             return `<a href="designer.html?id=${encodeURIComponent(d.id)}" class="glass block p-8 rounded-[2rem] border border-white/5 text-center hover:border-primary-gold/40 transition-colors">
                 ${photo ? `<img src="${escapeHtml(photo)}" alt="" class="w-24 h-24 mx-auto mb-6 rounded-2xl object-cover" loading="lazy">` : ''}
                 <h3 class="luxury-title text-2xl text-white">${escapeHtml(d.username)}</h3>
-                <p class="mt-3 text-sm text-gray-400">${count} ${count === 1 ? 'piece' : 'pieces'}</p>
+                <p class="mt-3 text-sm text-gray-400">${count} ${uiLang() === 'ar' ? arabicPieces(count) : (count === 1 ? 'piece' : 'pieces')}</p>
             </a>`;
         }).join('');
         grid.querySelectorAll('img').forEach(img => img.addEventListener('error', () => img.remove(), { once: true }));
@@ -395,7 +395,7 @@ async function renderAIProducts() {
                     </a>
                     ${p.product_type === 'made_to_measure'
                         ? `<a href="measure.html?product=${p.id}" class="btn-premium flex-1 bg-white text-black py-3.5 rounded-xl md:rounded-2xl text-[8px] md:text-[10px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all flex items-center justify-center">Check your fit</a>`
-                        : `<button ${addToCartAttr} class="btn-premium flex-1 bg-white text-black py-3.5 rounded-xl md:rounded-2xl text-[8px] md:text-[10px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all">Add to cart</button>`}
+                        : `<button ${addToCartAttr} class="btn-premium flex-1 bg-white text-black py-3.5 rounded-xl md:rounded-2xl text-[8px] md:text-[10px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all">${uiText('Add to cart', 'أضف إلى السلة')}</button>`}
                 </div>
             </div>`;
         }).join('');
@@ -1174,7 +1174,9 @@ async function renderHomeProducts() {
     const filteredProducts = products.filter(p => !p.isAI &&
         (!fit || (p.product_type || 'stock') === fit) &&
         (!query || [p.name, p.architect, p.location].some(value => String(value || '').toLowerCase().includes(query))));
-    if (results) results.textContent = filteredProducts.length === 1 ? '1 piece' : `${filteredProducts.length} pieces`;
+    if (results) results.textContent = uiLang() === 'ar'
+        ? `${filteredProducts.length} ${arabicPieces(filteredProducts.length)}`
+        : (filteredProducts.length === 1 ? '1 piece' : `${filteredProducts.length} pieces`);
 
     if (filteredProducts.length === 0) {
         if (query || fit) {
@@ -1262,7 +1264,7 @@ async function renderHomeProducts() {
                 </a>
                 ${p.product_type === 'made_to_measure'
                     ? `<a href="measure.html?product=${p.id}" class="btn-premium flex-1 bg-white text-black py-2.5 md:py-3.5 rounded-xl md:rounded-2xl text-[8px] md:text-[10px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all flex items-center justify-center">Check your fit</a>`
-                    : `<button ${addToCartAttr} class="btn-premium flex-1 bg-white text-black py-2.5 md:py-3.5 rounded-xl md:rounded-2xl text-[8px] md:text-[10px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all">Add to cart</button>`}
+                    : `<button ${addToCartAttr} class="btn-premium flex-1 bg-white text-black py-2.5 md:py-3.5 rounded-xl md:rounded-2xl text-[8px] md:text-[10px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all">${uiText('Add to cart', 'أضف إلى السلة')}</button>`}
             </div>
         </div>`;
     }).join('');

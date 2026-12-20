@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261219f"></script>
+    <script src="assets/js/i18n.js?v=20261220a"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <script src="assets/js/auth-return.js"></script>
     <meta charset="UTF-8">
@@ -630,13 +630,36 @@
         if (event.target && event.target.id === 'msr-photo-file') onPhotoChosen(event);
     });
 
+    // Arabic counts in three bands, not two: one, two, a few, and the singular again from
+    // eleven up. "2 قياسات" is the shape a two-form rule produces, and it reads wrong.
+    function arabicCount(n, one, two, few, many) {
+        var count = Number(n) || 0;
+        if (count === 1) return one;
+        if (count === 2) return two;
+        if (count >= 3 && count <= 10) return few;
+        return many;
+    }
+
+    // The four garments the sheet knows, in the words an Egyptian customer uses. The key is
+    // what the server stores; the label is what a person reads.
+    var GARMENTS_IN_ARABIC = { tshirt: 'تي شيرت', shirt: 'قميص', trousers: 'بنطال', dress: 'فستان' };
+
+    function garmentNameArabic(key, fallback) {
+        return GARMENTS_IN_ARABIC[key] || fallback || key;
+    }
+
     // --- Fit Passport: garment picker, confidence, feedback ------------------
     function renderGarmentPicker() {
         var host = $('msr-garment');
         var tapeHint = $('msr-tape-hint');
         if (tapeHint) {
             // The count is the garment's own, so a trousers sheet never claims six.
-            tapeHint.textContent = state.fields.length + ' numbers around the body. Best with someone helping with the shoulder and the sleeve.';
+            // The count is the sheet's own, and Arabic counts in three bands, so the
+            // sentence is written here rather than looked up.
+            var msrArabic = window.LuminaI18n && window.LuminaI18n.getLang && window.LuminaI18n.getLang() === 'ar';
+            tapeHint.textContent = msrArabic
+                ? arabicCount(state.fields.length, 'رقم', 'رقمان', 'أرقام', 'رقمًا') + ' حول الجسم. الأفضل أن يساعدك أحد في قياس الكتف والكم.'
+                : state.fields.length + ' numbers around the body. Best with someone helping with the shoulder and the sleeve.';
         }
         if (!host) return;
         host.innerHTML = '';
@@ -646,8 +669,11 @@
             btn.type = 'button';
             var active = g.key === state.garment;
             btn.className = 'msr-card px-4 py-3 text-left ' + (active ? 'border-primary-cyan' : '');
-            btn.innerHTML = '<span class="block text-sm font-bold ' + (active ? 'text-primary-cyan' : 'text-white') + '">' + g.label_en + '</span>'
-                + '<span class="block text-[10px] text-gray-500">' + (g.fields || '') + ' measurements</span>';
+            var garmentArabic = window.LuminaI18n && window.LuminaI18n.getLang && window.LuminaI18n.getLang() === 'ar';
+            btn.innerHTML = '<span class="block text-sm font-bold ' + (active ? 'text-primary-cyan' : 'text-white') + '">' + (garmentArabic ? garmentNameArabic(g.key, g.label_en) : g.label_en) + '</span>'
+                + '<span class="block text-[10px] text-gray-500">' + (garmentArabic
+                    ? arabicCount(Number(g.fields) || 0, 'قياس', 'قياسان', 'قياسات', 'قياسًا')
+                    : (g.fields || '') + ' measurements') + '</span>';
             btn.addEventListener('click', function () { switchGarment(g.key); });
             host.appendChild(btn);
         });
