@@ -108,6 +108,18 @@
         return LuminaDate.dateLong(d) + ', ' + LuminaDate.time(d);
     }
 
+    // The operator views are English whatever the site language is, so their dates are
+    // English too: a month name in the middle of an English sentence reads as a bug.
+    function operatorStamp(value) {
+        var d = parseDate(value);
+        if (!d) return '';
+        try {
+            return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+        } catch (err) {
+            return d.toISOString().slice(0, 16).replace('T', ' ');
+        }
+    }
+
     function ago(value) {
         var d = parseDate(value);
         if (!d) return '—';
@@ -2393,7 +2405,7 @@
     }
 
     function occasionCheckLine(check) {
-        var when = check.checked_at ? dateTimeLabel(check.checked_at) : '';
+        var when = check.checked_at ? operatorStamp(check.checked_at) : '';
         if (check.kind === 'verified') {
             return '<div class="adm-cell-sub">numbers verified by ' + esc(check.checked_by) + ' · ' + esc(when) + (check.note ? ' · ' + esc(check.note) : '') + '</div>';
         }
@@ -2427,7 +2439,7 @@
                 checks + buttons + '</div>';
         }).join('');
         var statusLine = 'status ' + esc(group.status || 'open') +
-            (group.status_updated_by ? ' · set by ' + esc(group.status_updated_by) + ' ' + esc(group.status_updated_at ? dateTimeLabel(group.status_updated_at) : '') : '') +
+            (group.status_updated_by ? ' · set by ' + esc(group.status_updated_by) + ' ' + esc(group.status_updated_at ? operatorStamp(group.status_updated_at) : '') : '') +
             (cancelled ? ' · cancelled by ' + esc(group.cancelled_by || '') + (group.cancellation_note ? ' · ' + esc(group.cancellation_note) : '') : '');
         var quoteLine = group.quotation
             ? money(group.quotation.total_amount) + ' for ' + Number(group.quotation.participant_count || 0) + ' people · issued by ' + esc(group.quotation.issued_by || '') + (group.quotation.note ? ' · ' + esc(group.quotation.note) : '')
