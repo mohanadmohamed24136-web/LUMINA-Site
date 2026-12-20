@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261221y"></script>
+    <script src="assets/js/i18n.js?v=20261221z"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -232,7 +232,7 @@
                 '<div class="muted text-sm mt-1">' + unitsLine(r.quantity) + ' · ' + esc(r.deadline || L('no deadline', 'بلا موعد')) + '</div>' +
                 '<div class="text-sm mt-2">' + esc(stageText(r.stage)) + '</div>' +
                 '<div class="muted text-xs mt-1">' + (isAr()
-                    ? countOf(r.batch_state.delivered, 'واحدة سُلّمت', 'اثنتان سُلّمتا', 'وحدات سُلّمت', 'وحدة سُلّمت', 'وحدة سُلّمت') + ' · ' + countOf(r.batch_state.remaining, 'واحدة متبقية', 'اثنتان متبقيتان', 'وحدات متبقية', 'وحدة متبقية', 'وحدة متبقية') + ' متبقية'
+                    ? countOf(r.batch_state.delivered, 'واحدة سُلّمت', 'اثنتان سُلّمتا', 'وحدات سُلّمت', 'وحدة سُلّمت', 'وحدة سُلّمت') + ' · ' + countOf(r.batch_state.remaining, 'واحدة متبقية', 'اثنتان متبقيتان', 'وحدات متبقية', 'وحدة متبقية', 'وحدة متبقية')
                     : r.batch_state.delivered + ' delivered · ' + r.batch_state.remaining + ' to go') + '</div>' +
                 '</button>';
         }).join('');
@@ -279,7 +279,7 @@
             '<p class="muted text-[11px] mt-2">' + L('Nothing goes into production until you approve the sample.', 'لا شيء يدخل التنفيذ قبل أن تعتمد العينة.') + '</p></div>';
 
         html += '<div class="mt-5"><div class="label">' + L('DELIVERY', 'التسليم') + '</div><div class="text-sm mt-1">' + (isAr()
-            ? countOf(r.batch_state.delivered, 'واحدة سُلّمت', 'اثنتان سُلّمتا', 'وحدات سُلّمت', 'وحدة سُلّمت', 'وحدة سُلّمت') + ' من ' + unitsLine(r.batch_state.ordered) + ' · ' + countOf(r.batch_state.remaining, 'واحدة متبقية', 'اثنتان متبقيتان', 'وحدات متبقية', 'وحدة متبقية', 'وحدة متبقية') + ' متبقية'
+            ? countOf(r.batch_state.delivered, 'واحدة سُلّمت', 'اثنتان سُلّمتا', 'وحدات سُلّمت', 'وحدة سُلّمت', 'وحدة سُلّمت') + ' من ' + unitsLine(r.batch_state.ordered) + ' · ' + countOf(r.batch_state.remaining, 'واحدة متبقية', 'اثنتان متبقيتان', 'وحدات متبقية', 'وحدة متبقية', 'وحدة متبقية')
             : r.batch_state.delivered + ' of ' + r.batch_state.ordered + ' units delivered · ' + r.batch_state.remaining + ' remaining') + '</div>';
         html += (r.batches || []).length ? '<div class="mt-2 text-sm">' + r.batches.map(function (b) {
             return '<div class="border-b border-[#26262e] py-2 flex justify-between"><span>' + L('Batch ', 'الدفعة ') + b.batch_number + '</span><span class="muted">' + unitsLine(b.units) + ' · ' + (b.delivered_at ? L('delivered ', 'سُلّمت في ') + esc(String(b.delivered_at).slice(0, 10)) : L('not delivered yet', 'لم تُسلَّم بعد')) + '</span></div>';
