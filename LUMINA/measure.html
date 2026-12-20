@@ -658,7 +658,7 @@
             // sentence is written here rather than looked up.
             var msrArabic = window.LuminaI18n && window.LuminaI18n.getLang && window.LuminaI18n.getLang() === 'ar';
             tapeHint.textContent = msrArabic
-                ? arabicCount(state.fields.length, 'رقم', 'رقمان', 'أرقام', 'رقمًا') + ' حول الجسم. الأفضل أن يساعدك أحد في قياس الكتف والكم.'
+                ? (state.fields.length + ' ' + arabicCount(state.fields.length, 'رقم', 'رقمان', 'أرقام', 'رقمًا')) + ' حول الجسم. الأفضل أن يساعدك أحد في قياس الكتف والكم.'
                 : state.fields.length + ' numbers around the body. Best with someone helping with the shoulder and the sleeve.';
         }
         if (!host) return;
@@ -672,7 +672,9 @@
             var garmentArabic = window.LuminaI18n && window.LuminaI18n.getLang && window.LuminaI18n.getLang() === 'ar';
             btn.innerHTML = '<span class="block text-sm font-bold ' + (active ? 'text-primary-cyan' : 'text-white') + '">' + (garmentArabic ? garmentNameArabic(g.key, g.label_en) : g.label_en) + '</span>'
                 + '<span class="block text-[10px] text-gray-500">' + (garmentArabic
-                    ? arabicCount(Number(g.fields) || 0, 'قياس', 'قياسان', 'قياسات', 'قياسًا')
+                    // The number belongs in the label: "قياسات" alone tells a customer the
+                    // sheet has some, not how many, and the English said "6 measurements".
+                    ? ((Number(g.fields) ? Number(g.fields) + ' ' : '') + arabicCount(Number(g.fields) || 0, 'قياس', 'قياسان', 'قياسات', 'قياسًا'))
                     : (g.fields || '') + ' measurements') + '</span>';
             btn.addEventListener('click', function () { switchGarment(g.key); });
             host.appendChild(btn);
