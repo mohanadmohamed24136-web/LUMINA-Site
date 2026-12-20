@@ -142,14 +142,14 @@ router.get('/order-items/:id/substitution', requireAuth, async (req, res) => {
     try {
         await ensureSchemaOnce();
         const itemId = parseInt(req.params.id, 10);
-        if (!Number.isInteger(itemId)) return res.status(400).json({ error: 'An order item id is required' });
+        if (!Number.isInteger(itemId)) return res.status(400).json({ error: 'An order item id is required', code: 'substitution_item_required' });
         connection = await pool.getConnection();
         const ctx = await itemContext(connection, itemId);
-        if (!ctx) return res.status(404).json({ error: 'Order item not found' });
+        if (!ctx) return res.status(404).json({ error: 'Order item not found', code: 'substitution_item_not_found' });
         const isCustomer = String(ctx.item.user_email || '').toLowerCase() === String(req.user.email || '').toLowerCase();
         const isDesigner = String(ctx.item.designerEmail || '').toLowerCase() === String(req.user.email || '').toLowerCase();
         if (!isCustomer && !isDesigner && req.user.role !== 'admin') {
-            return res.status(403).json({ error: 'That piece belongs to somebody else.' });
+            return res.status(403).json({ error: 'That piece belongs to somebody else.', code: 'substitution_item_not_yours' });
         }
         const [rows] = await connection.execute(
             'SELECT * FROM order_substitutions WHERE order_item_id = ? ORDER BY proposed_at DESC, id DESC',
@@ -167,7 +167,7 @@ router.get('/order-items/:id/substitution', requireAuth, async (req, res) => {
         });
     } catch (err) {
         console.error('Substitution read error:', err.message);
-        res.status(500).json({ error: 'Could not read the substitutions' });
+        res.status(500).json({ error: 'Could not read the substitutions', code: 'substitution_read_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -180,19 +180,19 @@ router.post('/order-items/:id/substitution', requireAuth, async (req, res) => {
     try {
         await ensureSchemaOnce();
         const itemId = parseInt(req.params.id, 10);
-        if (!Number.isInteger(itemId)) return res.status(400).json({ error: 'An order item id is required' });
+        if (!Number.isInteger(itemId)) return res.status(400).json({ error: 'An order item id is required', code: 'substitution_item_required' });
         const cleaned = rules.cleanProposal(req.body || {});
         if (cleaned.errors.length) return res.status(400).json({ error: cleaned.errors[0], errors: cleaned.errors });
 
         connection = await pool.getConnection();
         const ctx = await itemContext(connection, itemId);
-        if (!ctx) return res.status(404).json({ error: 'Order item not found' });
+        if (!ctx) return res.status(404).json({ error: 'Order item not found', code: 'substitution_item_not_found' });
         const isDesigner = String(ctx.item.designerEmail || '').toLowerCase() === String(req.user.email || '').toLowerCase();
         if (!isDesigner && req.user.role !== 'admin') {
-            return res.status(403).json({ error: 'Only the designer of this piece can propose a substitute' });
+            return res.status(403).json({ error: 'Only the designer of this piece can propose a substitute', code: 'substitution_designer_only' });
         }
         const to = await materialRow(connection, cleaned.materialId);
-        if (!to) return res.status(404).json({ error: 'That fabric is not in the library' });
+        if (!to) return res.status(404).json({ error: 'That fabric is not in the library', code: 'substitution_fabric_unknown' });
         let from = null;
         if (ctx.agreement && ctx.agreement.material_id) from = await materialRow(connection, ctx.agreement.material_id);
         if (!from && ctx.agreement) {
@@ -219,7 +219,7 @@ router.post('/order-items/:id/substitution', requireAuth, async (req, res) => {
         res.status(201).json({ success: true, substitution: rules.view(rows[0]), impact: impact });
     } catch (err) {
         console.error('Substitution propose error:', err.message);
-        res.status(500).json({ error: 'Could not record the substitution' });
+        res.status(500).json({ error: 'Could not record the substitution', code: 'substitution_save_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -234,20 +234,20 @@ router.post('/substitutions/:id/decide', requireAuth, async (req, res) => {
         const id = parseInt(req.params.id, 10);
         const decision = String((req.body && req.body.decision) || '').toLowerCase();
         const note = req.body && req.body.note ? String(req.body.note).trim().slice(0, 500) : null;
-        if (!Number.isInteger(id)) return res.status(400).json({ error: 'A substitution id is required' });
-        if (!['approve', 'decline'].includes(decision)) return res.status(400).json({ error: 'Say approve or decline' });
+        if (!Number.isInteger(id)) return res.status(400).json({ error: 'A substitution id is required', code: 'substitution_id_required' });
+        if (!['approve', 'decline'].includes(decision)) return res.status(400).json({ error: 'Say approve or decline', code: 'substitution_decision_invalid' });
 
         connection = await pool.getConnection();
         await connection.beginTransaction();
         const [rows] = await connection.execute('SELECT * FROM order_substitutions WHERE id = ? FOR UPDATE', [id]);
-        if (rows.length === 0) { await connection.rollback(); return res.status(404).json({ error: 'Substitution not found' }); }
+        if (rows.length === 0) { await connection.rollback(); return res.status(404).json({ error: 'Substitution not found', code: 'substitution_not_found' }); }
         const sub = rows[0];
         const ctx = await itemContext(connection, sub.order_item_id);
-        if (!ctx) { await connection.rollback(); return res.status(404).json({ error: 'Order item not found' }); }
+        if (!ctx) { await connection.rollback(); return res.status(404).json({ error: 'Order item not found', code: 'substitution_item_not_found' }); }
         const isCustomer = String(ctx.item.user_email || '').toLowerCase() === String(req.user.email || '').toLowerCase();
         if (!isCustomer && req.user.role !== 'admin') {
             await connection.rollback();
-            return res.status(403).json({ error: 'Only the customer on this order can decide this' });
+            return res.status(403).json({ error: 'Only the customer on this order can decide this', code: 'substitution_customer_only' });
         }
         if (sub.state !== 'proposed') {
             await connection.rollback();
@@ -255,11 +255,11 @@ router.post('/substitutions/:id/decide', requireAuth, async (req, res) => {
         }
         if (String(ctx.item.order_status) === 'cancelled') {
             await connection.rollback();
-            return res.status(409).json({ error: 'This order is cancelled; there is nothing to make.' });
+            return res.status(409).json({ error: 'This order is cancelled; there is nothing to make.', code: 'substitution_order_cancelled' });
         }
         if (rules.TOO_LATE_STAGES.includes(String(ctx.item.production_stage || ''))) {
             await connection.rollback();
-            return res.status(409).json({ error: 'This piece is already in production; the fabric is cut.' });
+            return res.status(409).json({ error: 'This piece is already in production; the fabric is cut.', code: 'substitution_in_production' });
         }
 
         await connection.execute(
@@ -300,7 +300,7 @@ router.post('/substitutions/:id/decide', requireAuth, async (req, res) => {
     } catch (err) {
         if (connection) await connection.rollback();
         console.error('Substitution decide error:', err.message);
-        res.status(500).json({ error: 'Could not save the decision' });
+        res.status(500).json({ error: 'Could not save the decision', code: 'substitution_decision_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -312,20 +312,20 @@ router.post('/substitutions/:id/withdraw', requireAuth, async (req, res) => {
     try {
         await ensureSchemaOnce();
         const id = parseInt(req.params.id, 10);
-        if (!Number.isInteger(id)) return res.status(400).json({ error: 'A substitution id is required' });
+        if (!Number.isInteger(id)) return res.status(400).json({ error: 'A substitution id is required', code: 'substitution_id_required' });
         connection = await pool.getConnection();
         const [rows] = await connection.execute('SELECT * FROM order_substitutions WHERE id = ?', [id]);
-        if (rows.length === 0) return res.status(404).json({ error: 'Substitution not found' });
+        if (rows.length === 0) return res.status(404).json({ error: 'Substitution not found', code: 'substitution_not_found' });
         if (String(rows[0].proposed_by || '').toLowerCase() !== String(req.user.email || '').toLowerCase() && req.user.role !== 'admin') {
-            return res.status(403).json({ error: 'That proposal is not yours to withdraw' });
+            return res.status(403).json({ error: 'That proposal is not yours to withdraw', code: 'substitution_withdraw_not_owner' });
         }
-        if (rows[0].state !== 'proposed') return res.status(409).json({ error: 'That proposal is already decided' });
+        if (rows[0].state !== 'proposed') return res.status(409).json({ error: 'That proposal is already decided', code: 'substitution_withdraw_decided' });
         await connection.execute('UPDATE order_substitutions SET state = ?, decided_at = NOW() WHERE id = ?', ['withdrawn', id]);
         const [updated] = await connection.execute('SELECT * FROM order_substitutions WHERE id = ?', [id]);
         res.json({ success: true, substitution: rules.view(updated[0]) });
     } catch (err) {
         console.error('Substitution withdraw error:', err.message);
-        res.status(500).json({ error: 'Could not withdraw the proposal' });
+        res.status(500).json({ error: 'Could not withdraw the proposal', code: 'substitution_withdraw_failed' });
     } finally {
         if (connection) connection.release();
     }

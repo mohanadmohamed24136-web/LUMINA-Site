@@ -2130,6 +2130,23 @@ const SERVER_MESSAGES = {
     'quote_question_send_failed': { en: "Could not send the question", ar: "تعذّر إرسال السؤال." },
     'measure_value_range': { en: 'That number is outside the range for {field_en} ({min} to {max} cm).', ar: 'الرقم الذي أدخلته لـ«{field}» خارج المدى المسموح ({min} إلى {max} سم).' },
     'server_error': { en: 'That did not go through on our side, and nothing was saved.', ar: 'تعذّر إتمام الطلب عندنا، ولم يُحفظ شيء. جرّب مرة أخرى، وإن تكرر الأمر كلّمنا.' },
+    'substitution_item_required': { en: "An order item id is required", ar: "رقم القطعة مطلوب." },
+    'substitution_item_not_found': { en: "Order item not found", ar: "لم نجد هذه القطعة في الطلب." },
+    'substitution_item_not_yours': { en: "That piece belongs to somebody else.", ar: "هذه القطعة تخص حسابًا آخر." },
+    'substitution_read_failed': { en: "Could not read the substitutions", ar: "تعذّر قراءة طلبات تغيير القماش." },
+    'substitution_designer_only': { en: "Only the designer of this piece can propose a substitute", ar: "المصمم الذي يعمل على هذه القطعة وحده من يقترح قماشًا بديلًا." },
+    'substitution_fabric_unknown': { en: "That fabric is not in the library", ar: "هذا القماش ليس في مكتبة الأقمشة." },
+    'substitution_save_failed': { en: "Could not record the substitution", ar: "تعذّر تسجيل تغيير القماش." },
+    'substitution_id_required': { en: "A substitution id is required", ar: "رقم طلب التغيير مطلوب." },
+    'substitution_decision_invalid': { en: "Say approve or decline", ar: "اختر الموافقة أو الرفض." },
+    'substitution_not_found': { en: "Substitution not found", ar: "لم نجد طلب تغيير القماش هذا." },
+    'substitution_customer_only': { en: "Only the customer on this order can decide this", ar: "صاحب هذا الطلب وحده من يقرر." },
+    'substitution_order_cancelled': { en: "This order is cancelled; there is nothing to make.", ar: "هذا الطلب ملغى، فلا شيء ليُصنع." },
+    'substitution_in_production': { en: "This piece is already in production; the fabric is cut.", ar: "هذه القطعة دخلت التنفيذ والقماش مقصوص، فلا يمكن تغييره." },
+    'substitution_decision_failed': { en: "Could not save the decision", ar: "تعذّر حفظ قرارك." },
+    'substitution_withdraw_not_owner': { en: "That proposal is not yours to withdraw", ar: "هذا الاقتراح ليس لك كي تسحبه." },
+    'substitution_withdraw_decided': { en: "That proposal is already decided", ar: "هذا الاقتراح حُسم، فلا يُسحب." },
+    'substitution_withdraw_failed': { en: "Could not withdraw the proposal", ar: "تعذّر سحب الاقتراح." },
 };
 
 // Fills the values a refusal carries: a stock count, a field name, its limits.
