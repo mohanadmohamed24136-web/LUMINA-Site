@@ -2173,6 +2173,8 @@ const SERVER_MESSAGES = {
     'quote_question_send_failed': { en: "Could not send the question", ar: "تعذّر إرسال السؤال." },
     'measure_value_range': { en: 'That number is outside the range for {field_en} ({min} to {max} cm).', ar: 'الرقم الذي أدخلته لـ«{field}» خارج المدى المسموح ({min} إلى {max} سم).' },
     'server_error': { en: 'That did not go through on our side, and nothing was saved.', ar: 'تعذّر إتمام الطلب عندنا، ولم يُحفظ شيء. جرّب مرة أخرى، وإن تكرر الأمر كلّمنا.' },
+    'substitution_fabric_choice_required': { en: "Choose the fabric you want to use instead.", ar: "اختر القماش الذي تريده بدلًا منه." },
+    'substitution_reason_required': { en: "Say what changed and why: the customer reads this.", ar: "اكتب ما تغيّر ولماذا: العميل يقرأ هذا." },
     'circular_service_required': { en: "Choose what this is: an alteration, a repair or a redesign.", ar: "اختر نوع الطلب: تعديل، أو إصلاح، أو إعادة تصميم." },
     'circular_reason_required': { en: "Say what is wrong or what you want changed, in a sentence.", ar: "اكتب في جملة ما الخطأ أو ما تريد تغييره." },
     'circular_quote_amount': { en: "A quote needs an amount above zero.", ar: "عرض السعر يحتاج مبلغًا أكبر من صفر." },

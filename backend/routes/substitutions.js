@@ -182,7 +182,7 @@ router.post('/order-items/:id/substitution', requireAuth, async (req, res) => {
         const itemId = parseInt(req.params.id, 10);
         if (!Number.isInteger(itemId)) return res.status(400).json({ error: 'An order item id is required', code: 'substitution_item_required' });
         const cleaned = rules.cleanProposal(req.body || {});
-        if (cleaned.errors.length) return res.status(400).json({ error: cleaned.errors[0], errors: cleaned.errors });
+        if (cleaned.errors.length) return res.status(400).json({ error: cleaned.errors[0], errors: cleaned.errors, code: (cleaned.codes || [])[0] });
 
         connection = await pool.getConnection();
         const ctx = await itemContext(connection, itemId);

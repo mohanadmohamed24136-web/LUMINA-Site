@@ -88,9 +88,10 @@ function cleanProposal(body) {
     const reason = String((body && body.reason) || '').trim().slice(0, 500);
     const materialId = parseInt(body && body.to_material_id, 10);
     const errors = [];
-    if (!Number.isInteger(materialId)) errors.push('Choose the fabric you want to use instead.');
-    if (reason.length < 10) errors.push('Say what changed and why: the customer reads this.');
-    return { materialId: Number.isInteger(materialId) ? materialId : null, reason: reason, errors: errors };
+    const codes = [];
+    if (!Number.isInteger(materialId)) { errors.push('Choose the fabric you want to use instead.'); codes.push('substitution_fabric_choice_required'); }
+    if (reason.length < 10) { errors.push('Say what changed and why: the customer reads this.'); codes.push('substitution_reason_required'); }
+    return { materialId: Number.isInteger(materialId) ? materialId : null, reason: reason, errors: errors, codes: codes };
 }
 
 function view(row) {
