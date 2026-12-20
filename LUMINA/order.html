@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261220s"></script>
+    <script src="assets/js/i18n.js?v=20261220w"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,7 +9,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
-    <link rel="stylesheet" href="assets/css/style.css?v=20261220s">
+    <link rel="stylesheet" href="assets/css/style.css?v=20261220w">
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -104,12 +104,45 @@
             confirmed: ['Confirmed', 'مؤكد'],
             cancelled: ['Cancelled', 'ملغي']
         };
+        // Colour is ours to name, not the vendor's: a colour value is stored in English
+        // and shown in the language the page is in. A value that is not in this list is
+        // shown as it was written, because a made-up translation is worse than a foreign
+        // word the customer can still read.
+        var COLOURS = {
+            black: ['Black', 'الأسود'],
+            white: ['White', 'الأبيض'],
+            ivory: ['Ivory', 'العاجي'],
+            blue: ['Blue', 'الأزرق'],
+            'dark blue': ['Dark blue', 'الأزرق الغامق'],
+            darkblue: ['Dark blue', 'الأزرق الغامق'],
+            navy: ['Navy', 'الكحلي'],
+            teal: ['Teal', 'الأزرق المخضر'],
+            green: ['Green', 'الأخضر'],
+            olive: ['Olive', 'الزيتي'],
+            red: ['Red', 'الأحمر'],
+            burgundy: ['Burgundy', 'النبيتي'],
+            pink: ['Pink', 'الوردي'],
+            purple: ['Purple', 'البنفسجي'],
+            gold: ['Gold', 'الذهبي'],
+            beige: ['Beige', 'البيج'],
+            brown: ['Brown', 'البني'],
+            // The catalogue carries this spelling in the data; it is the same colour.
+            browm: ['Brown', 'البني'],
+            grey: ['Grey', 'الرمادي'],
+            gray: ['Grey', 'الرمادي']
+        };
         var FIT = {
             slim: ['Slim', 'ضيق'],
             regular: ['Regular', 'عادي'],
             relaxed: ['Relaxed', 'واسع']
         };
 
+        function colour(value) {
+            if (!value) return '';
+            var pair = COLOURS[String(value).trim().toLowerCase().replace(/\s+/g, ' ')];
+            if (!pair) return String(value);
+            return lang() === 'ar' ? pair[1] : pair[0];
+        }
         function label(map, key) {
             var pair = map[key];
             if (!pair) return key || '';
@@ -176,7 +209,7 @@
             var itemBodies = items.map(function (item) {
                 var lines = row(t('Quantity', 'الكمية'), esc(item.quantity));
                 if (item.size) lines += row(t('Size', 'المقاس'), esc(item.size));
-                if (item.colour) lines += row(t('Colour', 'اللون'), esc(item.colour));
+                if (item.colour) lines += row(t('Colour', 'اللون'), esc(colour(item.colour)));
                 if (item.unit_price !== null && item.unit_price !== undefined) lines += row(t('Price of one', 'سعر القطعة'), price(item.unit_price));
                 lines += row(t('Stage now', 'المرحلة الحالية'), esc(label(STAGE, item.stage) || t('not started', 'لم تبدأ')));
                 if (item.stage_updated_at) lines += row(t('Stage last moved', 'آخر حركة على المرحلة'), whenTime(item.stage_updated_at));

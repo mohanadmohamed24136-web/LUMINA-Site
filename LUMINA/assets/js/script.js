@@ -3161,7 +3161,7 @@ async function renderOrdersList() {
                                         <span class="break-words text-[11px] font-black uppercase tracking-tight">${escapeHtml(garmentLabel(item.product_name))}</span>
                                         <div class="flex flex-wrap items-center gap-3">
                                             ${item.selected_size ? `<span class="text-[8px] font-black text-primary-cyan uppercase tracking-widest flex items-center gap-1"><i data-lucide="ruler" class="w-2.5 h-2.5"></i> ${escapeHtml(item.selected_size)}</span>` : ''}
-                                            ${item.selected_color ? `<span class="text-[8px] font-black text-primary-gold uppercase tracking-widest flex items-center gap-1"><i data-lucide="palette" class="w-2.5 h-2.5"></i> ${escapeHtml(item.selected_color)}</span>` : ''}
+                                            ${item.selected_color ? `<span class="text-[8px] font-black text-primary-gold uppercase tracking-widest flex items-center gap-1"><i data-lucide="palette" class="w-2.5 h-2.5"></i> ${escapeHtml(colourName(item.selected_color))}</span>` : ''}
                                         </div>
                                     </div>
                                     <div class="w-px h-6 shrink-0 border-l"></div>
@@ -3637,7 +3637,7 @@ async function renderOrdersInDashboard() {
             <div class="glass p-8 rounded-[3rem] border border-white/5 space-y-6">
                 <div class="flex justify-between items-start">
                     <div>
-                        <a href="order.html?id=${order.id}" class="block text-xl font-black uppercase tracking-tighter text-white hover:text-primary-cyan transition-colors" dir="ltr">#${order.order_id}</a>
+                        <a href="order.html?id=${order.id}" class="block text-lg md:text-xl font-black uppercase tracking-tighter text-white hover:text-primary-cyan transition-colors break-all" dir="ltr">#${order.order_id}</a>
                         <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">${LuminaDate.date(order.created_at)}</p>
                     </div>
                     <div class="text-right">
@@ -3667,7 +3667,7 @@ async function renderOrdersInDashboard() {
                             </div>
                             <div class="flex items-center gap-3">
                                 ${item.selected_size ? `<span class="text-[7px] font-black text-primary-magenta uppercase tracking-widest flex items-center gap-1"><i data-lucide="ruler" class="w-2.5 h-2.5"></i> ${item.selected_size}</span>` : ''}
-                                ${item.selected_color ? `<span class="text-[7px] font-black text-primary-gold uppercase tracking-widest flex items-center gap-1"><i data-lucide="palette" class="w-2.5 h-2.5"></i> ${item.selected_color}</span>` : ''}
+                                ${item.selected_color ? `<span class="text-[7px] font-black text-primary-gold uppercase tracking-widest flex items-center gap-1"><i data-lucide="palette" class="w-2.5 h-2.5"></i> ${escapeHtml(colourName(item.selected_color))}</span>` : ''}
                             </div>
                             <p class="text-[8px] font-black uppercase tracking-widest ${item.production_stage === 'shipped' ? 'text-green-400' : 'text-gray-400'}">${escapeHtml(typeof stageLabel === 'function' ? stageLabel(item.production_stage) : '')}</p>
                         </div>
@@ -4014,7 +4014,7 @@ async function renderDesignerOrders() {
                                 <div class="min-w-0">
                                     <p class="text-[11px] font-black uppercase text-white tracking-tighter truncate">${escapeHtml(garmentLabel(item.product_name))}</p>
                                     <p class="text-[8px] font-bold text-gray-500 uppercase tracking-widest">
-                                        x${escapeHtml(item.quantity)}${item.selected_size ? ' | ' + escapeHtml(item.selected_size) : ''}${item.selected_color ? ' | ' + escapeHtml(item.selected_color) : ''}
+                                        x${escapeHtml(item.quantity)}${item.selected_size ? ' | ' + escapeHtml(item.selected_size) : ''}${item.selected_color ? ' | ' + escapeHtml(colourName(item.selected_color)) : ''}
                                     </p>
                                 </div>
                                 <span class="text-[11px] font-black text-primary-cyan">${formatPrice((parseFloat(item.price) * (item.quantity || 1)).toFixed(2))}</span>
