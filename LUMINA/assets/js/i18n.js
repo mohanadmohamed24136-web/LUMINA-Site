@@ -22,6 +22,8 @@
     'use strict';
 
     var DICT = {
+    "Current policy · Updated 20 December 2026": "سياسة سارية · آخر تحديث 20 ديسمبر 2026",
+    "Current policy · Updated 19 December 2026": "سياسة سارية · آخر تحديث 19 ديسمبر 2026",
     "LUMINA is a managed custom-clothing service run from Egypt. LUMINA sets the price of every piece, takes the order, and sees it through: an independent designer makes the piece, a workshop cuts it, and LUMINA checks it before it ships. You deal with LUMINA, not with the designer. Orders placed today complete as test payments, so nothing is charged and nothing is shipped.": "LUMINA خدمة مُدارة للملابس على المقاس، تعمل من مصر. LUMINA هي التي تحدد سعر كل قطعة، وتستلم الطلب، وتتابعه حتى النهاية: مصمم مستقل يصنع القطعة، وورشة تقصّها، وLUMINA تراجعها قبل الشحن. تعاملك مع LUMINA لا مع المصمم. والطلبات اليوم تُكمل كدفع تجريبي، فلا يُحصَّل مبلغ ولا يُشحن شيء.",
     "Designers are independent makers who work with LUMINA. LUMINA sets the price of every piece; the designer does not set it.": "المصممون صنّاع مستقلون يعملون مع LUMINA. وLUMINA هي التي تحدد سعر كل قطعة، لا المصمم.",
     "LUMINA runs the site, the order and the check before shipping. The piece itself is made by the designer who listed it, and LUMINA is the one you deal with.": "LUMINA تدير الموقع والطلب والمراجعة قبل الشحن. والقطعة نفسها يصنعها المصمم الذي عرضها، والتعامل مع LUMINA.",
