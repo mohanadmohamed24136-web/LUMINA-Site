@@ -3956,6 +3956,12 @@ async function advanceItemStage(itemId, stage, button) {
 // The numbers a piece is cut from, shown to the designer who makes it. Numbers
 // only: the customer's photos are never sent here, and the sheet is the frozen copy
 // taken when the order was placed.
+function fitLabelAr(fit) {
+    const key = String(fit || 'regular');
+    const ar = { regular: 'عادي', slim: 'ضيقة', loose: 'واسعة', relaxed: 'مريحة' };
+    return ar[key] || key;
+}
+
 async function openCutSheet(itemId) {
     let data;
     try {
@@ -3968,22 +3974,30 @@ async function openCutSheet(itemId) {
         return;
     }
 
+    // The sheet is read by the designer who cuts the piece, so it says its own words in
+    // the reader's language rather than printing an English dialog at an Arabic reader.
+    const sheetAr = currentLang === 'ar';
+    const sheetText = function (en, ar) { return sheetAr ? ar : en; };
     const rows = (data.rows || []).map(function (row) {
         return '<div class="cut-sheet-row">'
-            + '<dt>' + escapeHtml(row.label) + '</dt>'
-            + '<dd>' + escapeHtml(String(row.value)) + ' cm</dd></div>';
+            + '<dt>' + escapeHtml(sheetAr ? (row.label_ar || row.label) : row.label) + '</dt>'
+            + '<dd>' + escapeHtml(String(row.value)) + sheetText(' cm', ' سم') + '</dd></div>';
     }).join('');
     const overlay = document.createElement('div');
     overlay.className = 'cut-sheet-overlay';
     overlay.innerHTML = '<section class="cut-sheet-panel" role="dialog" aria-modal="true" aria-label="Cut sheet">'
-        + '<header><div><p class="cut-sheet-meta">Cut sheet</p>'
+        + '<header><div><p class="cut-sheet-meta">' + sheetText('Cut sheet', 'ورقة القص') + '</p>'
         + '<h2>' + escapeHtml(data.product_name) + '</h2>'
-        + '<p class="cut-sheet-meta">#' + escapeHtml(data.order_id) + ' · ' + escapeHtml(garmentLabel(data.garment_type || '')) + ' · fit ' + escapeHtml(data.fit || 'regular') + '</p></div>'
-        + '<button type="button" data-close aria-label="Close cut sheet">&times;</button></header>'
+        + '<p class="cut-sheet-meta">#' + escapeHtml(data.order_id) + ' · ' + escapeHtml(garmentLabel(data.garment_type || '')) + ' · ' + sheetText('fit ', 'القَصّة ') + escapeHtml(sheetAr ? fitLabelAr(data.fit) : (data.fit || 'regular')) + '</p></div>'
+        + '<button type="button" data-close aria-label="' + sheetText('Close cut sheet', 'إغلاق ورقة القص') + '">&times;</button></header>'
         + '<dl>' + rows + '</dl>'
         + '<p class="cut-sheet-warning' + (data.can_cut ? ' is-ready' : '') + '">'
-        + (data.can_cut ? 'Cleared and deposit paid. Safe to cut.' : (data.sheet_status !== 'cleared' ? 'Sheet not cleared yet: do not cut.' : 'Deposit not paid yet: do not cut.')) + '</p>'
-        + '<p class="cut-sheet-meta">Frozen ' + (data.frozen_at ? escapeHtml(LuminaDate.dateTime(data.frozen_at)) : 'at order') + (Number(data.lead_time_days) > 0 ? ' · ' + Number(data.lead_time_days) + ' day lead time' : '') + '</p>'
+        + (data.can_cut
+            ? sheetText('Cleared and deposit paid. Safe to cut.', 'الورقة معتمدة والعربون مدفوع. القص آمن.')
+            : (data.sheet_status !== 'cleared'
+                ? sheetText('Sheet not cleared yet: do not cut.', 'الورقة لم تُعتمد بعد: لا تقص.')
+                : sheetText('Deposit not paid yet: do not cut.', 'العربون لم يُدفع بعد: لا تقص.'))) + '</p>'
+        + '<p class="cut-sheet-meta">' + sheetText('Frozen ', 'مُجمّدة ') + (data.frozen_at ? escapeHtml(LuminaDate.dateTime(data.frozen_at)) : sheetText('at order', 'عند الطلب')) + (Number(data.lead_time_days) > 0 ? ' · ' + sheetText(Number(data.lead_time_days) + ' day lead time', Number(data.lead_time_days) + ' يومًا للتنفيذ') : '') + '</p>'
         + '</section>';
     overlay.addEventListener('click', function (event) {
         if (event.target === overlay || event.target.hasAttribute('data-close')) overlay.remove();

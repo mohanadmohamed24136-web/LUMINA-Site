@@ -466,6 +466,9 @@ router.get('/designer/order-items/:id/cutsheet', requireAuth, async (req, res) =
         const cutRows = (garment ? garment.fields : []).map((field) => ({
             key: field.key,
             label: field.label_en,
+            // The designer cutting the piece may read Arabic, so the sheet carries the
+            // field's Arabic name beside the English one rather than one or the other.
+            label_ar: field.label_ar,
             value: values[field.key]
         }));
         Object.keys(values).forEach((key) => {
