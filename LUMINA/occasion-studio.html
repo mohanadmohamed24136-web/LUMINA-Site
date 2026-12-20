@@ -100,22 +100,6 @@
     // The page is written in both languages rather than run through the dictionary,
     // because most of this text is composed in JavaScript with numbers inside it.
     function isAr() { return document.documentElement.getAttribute('lang') === 'ar'; }
-    // Everything on this page that is built in code is built in the language of the
-    // moment. The switch rewrites text nodes through the dictionary, which cannot turn
-    // Arabic back into English, so a list rendered before the switch would stay in the
-    // language it was built in. Re-render when the language actually changes.
-    (function watchLanguage() {
-        var last = document.documentElement.getAttribute('lang');
-        try {
-            new MutationObserver(function () {
-                var now = document.documentElement.getAttribute('lang');
-                if (now === last) return;
-                last = now;
-                if (typeof refreshList === 'function') refreshList();
-                if (state.current) renderDetail();
-            }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-        } catch (err) { /* an old browser keeps the first render, which is still correct */ }
-    })();
     function L(en, ar) { return isAr() ? ar : en; }
     function peopleLine(n) {
         if (!isAr()) return n + ' member' + (n === 1 ? '' : 's');
