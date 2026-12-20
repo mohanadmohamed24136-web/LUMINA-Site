@@ -226,6 +226,15 @@
         $('b-logo-state').textContent = b.logo_url ? L('Logo on file', 'الشعار محفوظ') : L('No logo uploaded yet', 'لم يُرفع شعار بعد');
     }
 
+    // The list and the open request are drawn by this page, so they are redrawn when the
+    // language changes: the dictionary turns English into Arabic, never back.
+    document.addEventListener('lumina:lang', function () {
+        try {
+            if (typeof renderRequests === 'function') renderRequests();
+            if (state && state.current) renderDetail();
+        } catch (err) { /* the page keeps the render it already has */ }
+    });
+
     function renderRequests() {
         var host = $('requests');
         if (!state.requests.length) {
