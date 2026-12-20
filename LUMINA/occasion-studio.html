@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261221u"></script>
+    <script src="assets/js/i18n.js?v=20261221v"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -107,8 +107,9 @@
         if (n === 2) return 'عضوان';
         return n <= 10 ? n + ' أعضاء' : n + ' عضوًا';
     }
-    function countLine(n, one, two, few, many) {
+    function countLine(n, one, two, few, many, zero) {
         if (!isAr()) return String(n);
+        if (n === 0) return '0 ' + (zero || many);
         if (n === 1) return one;
         if (n === 2) return two;
         return n <= 10 ? n + ' ' + few : n + ' ' + many;
@@ -188,7 +189,7 @@
                 '<span class="chip rounded px-2 py-1 text-[11px]">' + esc(you.role === 'organiser' ? L('ORGANISER', 'منظِّم') : L('PARTICIPANT', 'مشارك')) + '</span></div>' +
                 '<div class="muted text-sm mt-1">' + esc(g.occasion || L('Occasion not set', 'لم تُحدد المناسبة')) + ' · ' + esc(g.deadline || L('no deadline', 'بلا موعد')) + ' · ' + esc(deadlineText(g.deadline_state)) + '</div>' +
                 '<div class="text-sm mt-3">' + esc(stageLabel(g.stage)) + '</div>' +
-                '<div class="muted text-xs mt-2">' + peopleLine(g.member_count) + ' · ' + countLine(g.approved_count, 'موافقة واحدة', 'موافقتان', 'موافقات', 'موافقة') + ' ' + L('approved', '') + '</div>' +
+                '<div class="muted text-xs mt-2">' + peopleLine(g.member_count) + ' · ' + countLine(g.approved_count, 'موافقة واحدة', 'موافقتان', 'موافقات', 'موافقة', 'موافقة') + ' ' + L('approved', '') + '</div>' +
                 '</button>';
         }).join('');
         Array.prototype.forEach.call(host.querySelectorAll('[data-group]'), function (b) {
@@ -207,7 +208,7 @@
             '<div class="muted text-sm mt-1">' + esc(g.occasion || L('Occasion not set', 'لم تُحدد المناسبة')) + ' · ' + esc(g.deadline || L('no deadline', 'بلا موعد')) + ' · ' + esc(deadlineText(g.deadline_state)) + '</div></div>' +
             '<button id="close-detail" class="btn-ghost rounded px-3 py-1 text-xs">' + L('CLOSE', 'إغلاق') + '</button></div>';
         html += '<div class="mt-4 text-sm flex items-center gap-3 flex-wrap"><span class="chip rounded px-2 py-1">' + esc(stageLabel(g.stage)) + '</span>' +
-            '<span class="muted">' + peopleLine(g.member_count) + ' · ' + countLine(g.measured_count, 'قياس واحد', 'قياسان', 'قياسات', 'قياسًا') + L(' measured', '') + ' · ' + countLine(g.approved_count, 'موافقة واحدة', 'موافقتان', 'موافقات', 'موافقة') + L(' approved', '') + '</span></div>';
+            '<span class="muted">' + peopleLine(g.member_count) + ' · ' + countLine(g.measured_count, 'قياس واحد', 'قياسان', 'قياسات', 'قياسًا', 'قياس') + L(' measured', '') + ' · ' + countLine(g.approved_count, 'موافقة واحدة', 'موافقتان', 'موافقات', 'موافقة', 'موافقة') + L(' approved', '') + '</span></div>';
         html += '<div class="mt-5"><div class="label">' + L('DESIGN DIRECTION', 'الاتجاه التصميمي') + '</div><div class="text-sm mt-1">' + esc(g.design_direction || L('Not set yet', 'لم يُحدد بعد')) + '</div></div>';
         if (organiser) {
             html += '<form id="direction-form" class="mt-3 flex gap-2"><input id="d-direction" class="field rounded px-3 py-2 text-sm flex-1" placeholder="' + L('Set or change the direction the group is working towards', 'حدّد أو غيّر الاتجاه الذي تعمل عليه المجموعة') + '">' +
@@ -225,7 +226,7 @@
 
         if (g.quotation) {
             html += '<div class="mt-6"><div class="label">' + L('GROUP QUOTATION', 'عرض السعر الجماعي') + '</div><div class="text-sm mt-1">' + money(g.quotation.total_amount, g.quotation.currency) +
-                L(' across ', ' لـ ') + countLine(g.quotation.participant_count, 'مشارك واحد', 'مشاركين', 'مشاركين', 'مشاركًا') + ' · ' +
+                L(' across ', ' لـ ') + countLine(g.quotation.participant_count, 'مشارك واحد', 'مشاركين', 'مشاركين', 'مشاركًا', 'مشارك') + ' · ' +
                 (g.quotation.per_participant || []).map(function (p) { return money(p, g.quotation.currency); }).join(' + ') + '</div>' +
                 (g.quotation.note ? '<div class="muted text-xs mt-1">' + esc(g.quotation.note) + '</div>' : '') + '</div>';
         } else if (organiser) {
