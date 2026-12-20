@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261220z9"></script>
+    <script src="assets/js/i18n.js?v=20261221b"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <script src="assets/js/auth-return.js"></script>
     <meta charset="UTF-8">
@@ -15,13 +15,17 @@
             theme: { extend: { colors: { primary: { cyan: "#8A6A52", magenta: "#5B4636", gold: "#C9B79C" }, dark: { bg: "#14110E", card: "rgba(20, 20, 20, 0.7)", border: "rgba(255, 255, 255, 0.1)" } } } }
         };
     </script>
-    <link rel="stylesheet" href="assets/css/style.css?v=20261220z9">
+    <link rel="stylesheet" href="assets/css/style.css?v=20261221b">
     <style>
         .msr-step[hidden] { display: none; }
-        .msr-input { width: 100%; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 18px; padding: 22px 24px; font-size: 30px; font-weight: 800; color: #fff; outline: none; }
-        .msr-input:focus { border-color: rgba(201, 179, 156, 0.12 ); }
-        /* The unit is a hint, not a number: it must not read as a value already typed. */
-        .msr-input::placeholder { color: rgba(255,255,255,0.22); font-size: 18px; font-weight: 700; }
+        /* The number and its unit are one field: the input shrinks to what is typed and
+           the unit sits a hair to its left, where an Arabic sentence puts it. */
+        .msr-value-row { display: flex; align-items: baseline; gap: 8px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 18px; padding: 22px 24px; }
+        .msr-value-row:focus-within { border-color: rgba(201, 179, 156, 0.35); }
+        /* The site-wide input rule carries !important, so this one has to as well. */
+        .msr-value-row input { flex: 0 0 auto; field-sizing: content; min-width: 3ch; max-width: 70%; background: transparent !important; border: 0 !important; box-shadow: none !important; outline: none; color: #fff !important; font-size: 30px; font-weight: 800; text-align: right; padding: 0; }
+        .msr-value-row input::-webkit-outer-spin-button, .msr-value-row input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .msr-unit { font-size: 16px; font-weight: 800; color: rgba(255,255,255,0.5); }
         #msr-height::placeholder { color: rgba(255,255,255,0.22); }
         .msr-card { background: rgba(20,20,20,0.7); border: 1px solid rgba(255,255,255,0.08); border-radius: 24px; }
     </style>
@@ -60,7 +64,10 @@
         </div>
         <p class="text-sm text-gray-500 mb-1" id="msr-field-hint"></p>
         <p class="text-sm text-gray-600 mb-6" dir="rtl" id="msr-field-hint-ar"></p>
-        <input class="msr-input" id="msr-value" type="number" inputmode="decimal" step="0.5" placeholder="cm" autocomplete="off">
+        <div class="msr-value-row">
+            <input id="msr-value" type="number" inputmode="decimal" step="0.5" autocomplete="off">
+            <span class="msr-unit" id="msr-value-unit">cm</span>
+        </div>
         <p class="text-xs text-gray-600 mt-3" id="msr-field-range"></p>
         <p class="text-xs text-amber-400 mt-2" id="msr-field-error" hidden></p>
         <div class="flex gap-3 mt-8">
@@ -81,7 +88,7 @@
             <button type="button" data-fit="oversized" class="py-3 rounded-xl bg-white/5 text-white text-xs font-bold">Oversized</button>
         </div>
         <label class="block text-xs font-black uppercase tracking-widest text-gray-500 mb-2">Your height in cm (optional)</label>
-        <input class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm mb-8" id="msr-height" type="number" inputmode="numeric" placeholder="178" autocomplete="off">
+        <input class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm mb-8" id="msr-height" type="number" inputmode="numeric" placeholder="e.g. 178" autocomplete="off">
         <p class="text-xs text-gray-600 mb-6" id="msr-flag-note" hidden></p>
         <div class="msr-card p-5 mb-6">
             <p class="text-white font-bold text-sm mb-1">Check it with a photo (optional)</p>
@@ -141,18 +148,23 @@
     // A sentence built in code cannot be a dictionary row, so it asks for both halves.
     function AR() { return !!(window.LuminaI18n && window.LuminaI18n.getLang && window.LuminaI18n.getLang() === 'ar'); }
     function t(en, ar) { return AR() ? ar : en; }
+    // The bar counts the same thing the counter counts: the numbers on this sheet. One
+    // scale in both places, so a customer never reads two different fractions at once.
+    function filledCount() {
+        return state.fields.filter(function (f) { return effective(f) !== undefined; }).length;
+    }
     function show(step) {
         if (step !== 'review') stopCamera();
         document.querySelectorAll('.msr-step').forEach(function (el) { el.hidden = el.getAttribute('data-step') !== step; });
-        var order = ['method', 'numbers', 'review', 'done'];
-        var at = order.indexOf(step);
+        var total = state.fields.length || 6;
+        var done = step === 'method' ? 0 : (step === 'review' || step === 'done' ? total : filledCount());
         var bar = $('msr-progress');
         bar.innerHTML = '';
-        order.slice(0, 3).forEach(function (name, i) {
+        for (var i = 0; i < total; i++) {
             var d = document.createElement('div');
-            d.className = 'h-1 flex-1 rounded-full ' + (i <= at ? 'bg-primary-cyan' : 'bg-white/10');
+            d.className = 'h-1 flex-1 rounded-full ' + (i < done ? 'bg-primary-cyan' : 'bg-white/10');
             bar.appendChild(d);
-        });
+        }
     }
     function note(text, bad) {
         var el = $('msr-status');
@@ -203,6 +215,8 @@
                     : 'Lay the T-shirt flat and measure straight. ' + field.hint_en)
                 : field.hint_en;
         }
+        var unit = $('msr-value-unit');
+        if (unit) unit.textContent = AR() ? 'سم' : 'cm';
         var hintAr = $('msr-field-hint-ar');
         hintAr.textContent = AR() ? '' : (field.hint_ar || '');
         hintAr.hidden = AR();
@@ -964,7 +978,7 @@
         if (fit) { state.fit = fit.getAttribute('data-fit'); renderSummary(); return; }
         if (event.target.closest('#msr-next')) {
             if (!commitField()) return;
-            if (state.index < state.fields.length - 1) { state.index += 1; renderField(); }
+            if (state.index < state.fields.length - 1) { state.index += 1; renderField(); show('numbers'); }
             else { renderSummary(); renderEstimateOffers(); show('review'); }
             return;
         }

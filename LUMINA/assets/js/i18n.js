@@ -687,7 +687,7 @@
 "Your fit": "مقاسك",
 "Your generations": "صورك المولَّدة",
 "Your height in cm (optional)": "طولك بالسنتيمتر (اختياري)",
-"Your measurement sheet is visible to you and to the LUMINA administrator who reviews it. It is not shown to the designer of the piece.": "ورقة مقاساتك يراها أنت والمسؤول في LUMINA الذي يراجعها. ولا تُعرض لمصمم القطعة.",
+"e.g. 178": "مثال: 178","Your measurement sheet is visible to you and to the LUMINA administrator who reviews it. It is not shown to the designer of the piece.": "ورقة مقاساتك يراها أنت والمسؤول في LUMINA الذي يراجعها. ولا تُعرض لمصمم القطعة.",
 "Your measurement sheets, their version history and the fit feedback on them while the account exists. When an account is closed, all of it is deleted within 30 days.": "أوراق مقاساتك وسجل نسخها وتقييمات المقاس عليها، ما دام الحساب قائمًا. وعند إغلاق الحساب يُحذف ذلك كله في خلال 30 يومًا.",
 "Your measurements": "مقاساتك",
 "Your measurements are with us. We check every sheet before it goes to the workshop, and we will come back to you within 24 hours if anything needs a second look.": "مقاساتك معنا. نراجع كل ورقة قبل أن تذهب إلى الورشة، ونعود إليك خلال 24 ساعة إن احتاج شيء نظرة ثانية.",
