@@ -1721,7 +1721,10 @@ function handleMultipleImages(input) {
     const files = Array.from(input.files).slice(0, 5); // Limit to 5
     
     if (files.length > 0) {
-        status.textContent = `${files.length} images selected`;
+        status.textContent = uiText(
+            files.length + (files.length === 1 ? ' image selected' : ' images selected'),
+            files.length === 1 ? 'تم اختيار صورة واحدة' : 'تم اختيار ' + files.length + ' صور'
+        );
         files.forEach((file, index) => {
             const reader = new FileReader();
             reader.onload = (e) => {
@@ -1749,19 +1752,33 @@ function handleMultipleImages(input) {
 function assetGateMissing() {
     const value = (id) => (document.getElementById(id)?.value || '').trim();
     const files = document.getElementById('prod-image')?.files;
+    // Both languages, because the line under the button prints this list inside an
+    // Arabic sentence: "مطلوب: at least one image" was what a designer saw.
     const missing = [];
-    if (!value('prod-name')) missing.push('product name');
+    if (!value('prod-name')) missing.push({ en: 'product name', ar: 'اسم المنتج' });
     const price = parseFloat(value('prod-price'));
-    if (!Number.isFinite(price) || price <= 0) missing.push('a price above zero');
-    if (!files || files.length === 0) missing.push('at least one image');
+    if (!Number.isFinite(price) || price <= 0) missing.push({ en: 'a price above zero', ar: 'سعر أكبر من صفر' });
+    if (!files || files.length === 0) missing.push({ en: 'at least one image', ar: 'صورة واحدة على الأقل' });
     const description = value('prod-description');
-    if (description.length < 20) missing.push(`a description of at least 20 characters (${description.length}/20)`);
+    if (description.length < 20) {
+        missing.push({
+            en: `a description of at least 20 characters (${description.length}/20)`,
+            ar: `وصف من 20 حرفًا على الأقل (${description.length}/20)`
+        });
+    }
     // A made-to-measure piece is cut from the customer's sheet, so it has no sizes
     // to pick and no size to demand from the designer.
     const isMtm = value('prod-type') === 'made_to_measure';
     const sizes = ['size-s', 'size-m', 'size-l', 'size-xl', 'size-xxl'].map(value);
-    if (!isMtm && !sizes.some(v => v && v.toLowerCase() !== '-' && v.toLowerCase() !== 'n/a')) missing.push('at least one size');
+    if (!isMtm && !sizes.some(v => v && v.toLowerCase() !== '-' && v.toLowerCase() !== 'n/a')) {
+        missing.push({ en: 'at least one size', ar: 'مقاس واحد متاح على الأقل' });
+    }
     return missing;
+}
+
+// The words of a missing-field list in the language the page is read in.
+function gateWords(list) {
+    return list.map(item => (typeof item === 'string' ? item : (uiLang() === 'ar' ? item.ar : item.en)));
 }
 
 // The size fields belong to a stock piece. Choosing made to measure hides them,
@@ -1791,16 +1808,20 @@ function refreshAssetGate() {
         message.textContent = currentLang === 'ar' ? 'جاهز للرفع' : 'Ready to upload';
         message.className = 'mt-3 text-center text-[9px] font-black uppercase tracking-widest text-primary-cyan';
     } else {
+        const words = gateWords(missing);
         message.textContent = currentLang === 'ar'
-            ? `مطلوب: ${missing.join('، ')}`
-            : `Still needed: ${missing.join(', ')}`;
+            ? `مطلوب: ${words.join('، ')}`
+            : `Still needed: ${words.join(', ')}`;
         message.className = 'mt-3 text-center text-[9px] font-black uppercase tracking-widest text-amber-200/80';
     }
 
     const descriptionHint = document.getElementById('desc-hint');
     if (descriptionHint) {
         const typed = (document.getElementById('prod-description')?.value || '').trim().length;
-        descriptionHint.textContent = typed >= 20 ? `${typed} characters` : `At least 20 characters (${typed}/20)`;
+        descriptionHint.textContent = uiText(
+            typed >= 20 ? `${typed} characters` : `At least 20 characters (${typed}/20)`,
+            typed >= 20 ? `${typed} حرفًا` : `20 حرفًا على الأقل (${typed}/20)`
+        );
         descriptionHint.classList.toggle('text-primary-cyan', typed >= 20);
     }
 }
@@ -1851,9 +1872,10 @@ async function initializeAsset() {
 
     const gateMissing = typeof assetGateMissing === 'function' ? assetGateMissing() : [];
     if (gateMissing.length > 0) {
+        const words = gateWords(gateMissing);
         showToast(currentLang === 'ar'
-            ? `البيانات ناقصة: ${gateMissing.join('، ')}`
-            : `Missing data: ${gateMissing.join(', ')}`, 'error');
+            ? `البيانات ناقصة: ${words.join('، ')}`
+            : `Missing data: ${words.join(', ')}`, 'error');
         refreshAssetGate();
         return;
     }
