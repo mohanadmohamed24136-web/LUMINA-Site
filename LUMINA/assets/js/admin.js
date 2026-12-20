@@ -2381,20 +2381,24 @@
     function openOccasionGroup(id) {
         var group = ((state.data.occasions || []).filter(function (g) { return Number(g.id) === Number(id); })[0]) || null;
         if (!group) { toast('That group is not in the list any more', 'err'); return; }
+        // A narrow dialog: each member is a block rather than a table row, so the
+        // numbers never run off the edge of the panel.
         var rows = (group.members || []).map(function (m) {
             var numbers = m.measurements || {};
             var keys = Object.keys(numbers);
             var line = keys.length
                 ? keys.map(function (k) { return esc(k) + ' ' + esc(numbers[k]); }).join(' · ')
                 : '<span class="adm-hint">no numbers yet</span>';
-            return '<tr><td><div class="adm-cell-main">' + esc(m.email) + '</div><div class="adm-cell-sub">' + esc(m.role || '') + (m.joined ? ' · joined' : ' · invited') + '</div></td>' +
-                '<td>' + (m.measured ? pill('confirmed', 'measured') : pill('pending', 'not measured')) + ' ' + (m.approved ? pill('confirmed', 'approved') : pill('pending', 'not approved')) + '</td>' +
-                '<td>' + line + '</td></tr>';
+            return '<div style="border-top:1px solid rgba(255,255,255,.08);padding:10px 0">' +
+                '<div class="adm-cell-main">' + esc(m.email) + '</div>' +
+                '<div class="adm-cell-sub">' + esc(m.role || '') + (m.joined ? ' · joined' : ' · invited') + '</div>' +
+                '<div style="margin:6px 0">' + (m.measured ? pill('confirmed', 'measured') : pill('pending', 'not measured')) + ' ' + (m.approved ? pill('confirmed', 'approved') : pill('pending', 'not approved')) + '</div>' +
+                '<div class="adm-cell-sub" style="white-space:normal">' + line + '</div></div>';
         }).join('');
         modal.show({
             title: group.title + ' · ' + (group.code || ''),
             body: '<div class="adm-hint">Organiser ' + esc(group.organiser_email || '') + ' · stage ' + esc(group.stage || '') + (group.design_direction ? ' · direction: ' + esc(group.design_direction) : '') + '</div>' +
-                table('<th>Member</th><th>State</th><th>Measurements (cm)</th>', rows, emptyState('No members yet', '')) +
+                (rows || emptyState('No members yet', '')) +
                 '<p class="adm-hint">The numbers are here because LUMINA cuts from them. They are never shown to another member of the group.</p>',
             actions: [{ label: 'Close', onClick: function () { modal.close(); } }]
         });
