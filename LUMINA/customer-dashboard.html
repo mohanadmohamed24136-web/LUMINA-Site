@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
 <head>
     <script src="assets/js/i18n.js?v=20261222a"></script>
-    <script src="assets/js/date-format.js?v=20261219a"></script>
+    <script src="assets/js/date-format.js?v=20261222b"></script>
     <script src="assets/js/auth-return.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -451,6 +451,10 @@
 
     <script src="assets/js/script.js?v=20261221d"></script>
     <script>
+        // The share panel is drawn here, so it is drawn again when the language changes.
+        function L(en, ar) { return document.documentElement.lang === 'ar' ? ar : en; }
+        document.addEventListener('lumina:lang', function () { loadSharePieces(); });
+
         // Delivered pieces and the customer's answer on showing each one.
         // The default is not shown; only a clear yes here makes a piece eligible.
         function loadSharePieces() {
@@ -464,28 +468,28 @@
                 var badge = document.getElementById('share-badge');
                 if (badge) { badge.textContent = open; badge.classList.toggle('hidden', !open); }
                 if (!pieces.length) {
-                    host.innerHTML = '<p class="text-sm text-gray-400 leading-relaxed">Nothing to share yet. A piece shows up here once its order is delivered.</p>';
+                    host.innerHTML = '<p class="text-sm text-gray-400 leading-relaxed">' + L('Nothing to share yet. A piece shows up here once its order is delivered.', 'لا شيء للمشاركة بعد. تظهر القطعة هنا بعد تسليم طلبها.') + '</p>';
                     return;
                 }
                 host.innerHTML = pieces.map(function (p) {
                     var img = designerMediaUrl(p.img);
-                    var state = p.shown ? 'Shown on the finished pieces page'
-                        : (p.waiting_review ? 'You said yes. Waiting for LUMINA to check it' : (p.consent === 'unasked' ? 'Not shown until you answer' : 'Not shown'));
+                    var state = p.shown ? L('Shown on the finished pieces page', 'معروضة على صفحة القطع المنتهية')
+                        : (p.waiting_review ? L('You said yes. Waiting for LUMINA to check it', 'وافقت. بانتظار مراجعة LUMINA') : (p.consent === 'unasked' ? L('Not shown until you answer', 'لا تُعرض قبل أن تجيب') : L('Not shown', 'غير معروضة')));
                     return '<div class="glass rounded-[2rem] overflow-hidden border border-white/5">' +
                         '<div class="aspect-[4/3] bg-white/5 overflow-hidden">' + (img ? '<img src="' + escapeHtml(img) + '" alt="' + escapeHtml(p.name || '') + '" onerror="this.onerror=null;this.src=\'assets/img/product-placeholder.svg\'" class="w-full h-full object-cover">' : '') + '</div>' +
                         '<div class="p-6 space-y-4">' +
                         '<div><h3 class="text-sm font-black uppercase tracking-widest text-white">' + escapeHtml(p.name || '') + '</h3>' +
-                        '<p class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 mt-2">' + (document.documentElement.lang === 'ar' ? 'بواسطة ' : 'By ') + escapeHtml(p.designer_name || (document.documentElement.lang === 'ar' ? 'المصمم' : 'the designer')) + '</p></div>' +
+                        '<p class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 mt-2">' + (L('By ', 'بواسطة ')) + escapeHtml(p.designer_name || L('the designer', 'المصمم')) + '</p></div>' +
                         '<p class="text-xs text-gray-400" data-share-state="' + p.id + '">' + state + '</p>' +
-                        (p.consent === 'unasked' ? '<p class="text-sm font-bold text-white">Show this piece on the finished pieces page?</p>' : '') +
+                        (p.consent === 'unasked' ? '<p class="text-sm font-bold text-white">' + L('Show this piece on the finished pieces page?', 'أتعرض هذه القطعة على صفحة القطع المنتهية؟') + '</p>' : '') +
                         '<div class="flex flex-wrap gap-3">' +
-                        (p.consent !== 'yes' ? '<button type="button" data-share="' + p.id + '" data-answer="yes" class="btn-premium glass border border-white/10 px-5 py-3 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em]">Yes, show it</button>' : '') +
-                        (p.consent !== 'no' ? '<button type="button" data-share="' + p.id + '" data-answer="no" class="btn-premium glass border border-white/10 px-5 py-3 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em]">' + (p.consent === 'yes' ? 'Stop showing it' : 'No, keep it private') + '</button>' : '') +
+                        (p.consent !== 'yes' ? '<button type="button" data-share="' + p.id + '" data-answer="yes" class="btn-premium glass border border-white/10 px-5 py-3 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em]">' + L('Yes, show it', 'نعم، اعرضها') + '</button>' : '') +
+                        (p.consent !== 'no' ? '<button type="button" data-share="' + p.id + '" data-answer="no" class="btn-premium glass border border-white/10 px-5 py-3 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em]">' + (p.consent === 'yes' ? L('Stop showing it', 'أوقف عرضها') : L('No, keep it private', 'لا، أبقِها خاصة')) + '</button>' : '') +
                         '</div></div></div>';
                 }).join('');
                 if (window.lucide) lucide.createIcons();
             }).catch(function () {
-                host.innerHTML = '<p class="text-sm text-gray-400 leading-relaxed">Your delivered pieces could not be loaded. Please try again in a moment.</p>';
+                host.innerHTML = '<p class="text-sm text-gray-400 leading-relaxed">' + L('Your delivered pieces could not be loaded. Please try again in a moment.', 'تعذّر تحميل قطعك المسلَّمة. أعد المحاولة بعد قليل.') + '</p>';
             });
         }
         document.addEventListener('click', function (event) {
@@ -496,7 +500,7 @@
                 method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ consent: b.getAttribute('data-answer') })
             }).then(function (r) { if (!r.ok) throw new Error('failed'); return loadSharePieces(); })
-              .catch(function () { b.disabled = false; if (typeof showToast === 'function') showToast('Could not save your answer. Please try again.', 'error'); });
+              .catch(function () { b.disabled = false; if (typeof showToast === 'function') showToast(L('Could not save your answer. Please try again.', 'تعذّر حفظ إجابتك. أعد المحاولة.'), 'error'); });
         });
         // The count of unanswered pieces shows on the menu as soon as the page opens.
         window.addEventListener('load', function () { setTimeout(function () { if (document.getElementById('share-badge')) loadSharePieces(); }, 600); });
