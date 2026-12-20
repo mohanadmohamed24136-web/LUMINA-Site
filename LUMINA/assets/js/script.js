@@ -3171,7 +3171,7 @@ async function renderOrdersList() {
                     <div class="flex flex-col md:flex-row justify-between gap-6 mb-6">
                         <div class="space-y-2">
                             <div class="flex min-w-0 flex-wrap items-center gap-2">
-                                <h3 class="w-full break-words text-xl font-black uppercase tracking-tighter">#${escapeHtml(order.order_id)}</h3>
+                                <h3 class="w-full break-words text-xl font-black uppercase tracking-tighter"><span dir="ltr">#${escapeHtml(order.order_id)}</span></h3>
                                 <span class="px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${statusColors[order.status]}">
                                     ${statusLabels[order.status]}
                                 </span>
@@ -4019,10 +4019,21 @@ async function renderDesignerOrders() {
         const orders = await response.json();
 
         if (!Array.isArray(orders) || orders.length === 0) {
-            container.innerHTML = '<div class="py-20 text-center text-gray-500 font-black uppercase text-[10px] tracking-widest">No orders include your pieces yet.</div>';
+            container.innerHTML = '<div class="py-20 text-center text-gray-500 font-black uppercase text-[10px] tracking-widest">' + (currentLang === 'ar' ? 'لا توجد طلبات تشمل قطعك بعد.' : 'No orders include your pieces yet.') + '</div>';
             return;
         }
 
+        // The designer's screen is Arabic for an Arabic designer: every label on this
+        // card is written once in both languages rather than left in English.
+        const tx = function (en, ar) { return currentLang === 'ar' ? ar : en; };
+        const statusNames = {
+            pending: tx('Pending', 'قيد الانتظار'),
+            processing: tx('Processing', 'قيد التنفيذ'),
+            confirmed: tx('Confirmed', 'مؤكد'),
+            shipped: tx('Shipped', 'تم الشحن'),
+            delivered: tx('Delivered', 'تم التسليم'),
+            cancelled: tx('Cancelled', 'ملغي')
+        };
         const statusColors = {
             'pending': 'bg-gray-500/10 text-gray-400 border border-gray-500/20',
             'processing': 'bg-yellow-500/10 text-yellow-400 border border-yellow-500/20',
@@ -4052,23 +4063,23 @@ async function renderDesignerOrders() {
             <div class="glass p-6 md:p-8 rounded-2xl md:rounded-[2.5rem] border border-white/5 space-y-4 md:space-y-6">
                 <div class="flex flex-wrap justify-between items-start gap-3">
                     <div>
-                        <h4 class="text-lg md:text-xl font-black uppercase tracking-tighter text-white">#${escapeHtml(order.order_id)}</h4>
+                        <h4 class="text-lg md:text-xl font-black uppercase tracking-tighter text-white"><span dir="ltr">#${escapeHtml(order.order_id)}</span></h4>
                         <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">${LuminaDate.date(order.created_at)}</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        ${Number(order.payment_simulated) === 1 ? `<span class="px-3 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/30">Test order</span>` : ''}
+                        ${Number(order.payment_simulated) === 1 ? `<span class="px-3 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/30">${tx('Test order', 'طلب تجريبي')}</span>` : ''}
                         <span class="px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest ${statusColors[order.status] || 'bg-primary-cyan/10 text-primary-cyan border border-primary-cyan/20'}">
-                            ${escapeHtml(String(order.status || '').toUpperCase())}
+                            ${escapeHtml(statusNames[order.status] || String(order.status || ''))}
                         </span>
                     </div>
                 </div>
                 ${order.workshop_name || order.workshop_note ? `<div class="px-4 py-3 rounded-xl bg-white/5 border border-white/10">
-                    <p class="text-[8px] font-black text-primary-cyan uppercase tracking-widest">Workshop</p>
+                    <p class="text-[8px] font-black text-primary-cyan uppercase tracking-widest">${tx('Workshop', 'الورشة')}</p>
                     ${order.workshop_name ? `<p class="text-[11px] font-black text-white uppercase tracking-widest">${escapeHtml(order.workshop_name)}</p>` : ''}
                     ${order.workshop_note ? `<p class="text-[11px] font-bold text-gray-300 leading-relaxed">${escapeHtml(order.workshop_note)}</p>` : ''}
                 </div>` : ''}
                 ${order.customer_note ? `<div class="px-4 py-3 rounded-xl bg-primary-gold/5 border border-primary-gold/20">
-                    <p class="text-[8px] font-black text-primary-gold uppercase tracking-widest">Customer note</p>
+                    <p class="text-[8px] font-black text-primary-gold uppercase tracking-widest">${tx('Customer note', 'ملاحظة العميل')}</p>
                     <p class="text-[11px] font-bold text-gray-200 leading-relaxed">${escapeHtml(order.customer_note)}</p>
                 </div>` : ''}
                 <div class="space-y-2 pt-4 border-t border-white/5">
@@ -4095,25 +4106,25 @@ async function renderDesignerOrders() {
                             <div id="sub-host-${item.id}" class="hidden"></div>
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <span class="px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest ${stageTone}">${escapeHtml(stageText)}</span>
-                                <button onclick="openQuoteForm(${item.id})" class="px-4 py-2 rounded-xl bg-white/10 text-white border border-white/15 text-[9px] font-black uppercase tracking-widest hover:border-primary-gold transition-all">Quotation</button>
-                                ${order.status !== 'cancelled' ? `<button onclick="openSubstitutionForm(${item.id})" class="px-4 py-2 rounded-xl bg-white/10 text-white border border-white/15 text-[9px] font-black uppercase tracking-widest hover:border-primary-cyan transition-all">Substitute fabric</button>` : ''}
+                                <button onclick="openQuoteForm(${item.id})" class="px-4 py-2 rounded-xl bg-white/10 text-white border border-white/15 text-[9px] font-black uppercase tracking-widest hover:border-primary-gold transition-all">${tx('Quotation', 'عرض سعر')}</button>
+                                ${order.status !== 'cancelled' ? `<button onclick="openSubstitutionForm(${item.id})" class="px-4 py-2 rounded-xl bg-white/10 text-white border border-white/15 text-[9px] font-black uppercase tracking-widest hover:border-primary-cyan transition-all">${tx('Substitute fabric', 'استبدال القماش')}</button>` : ''}
                                 ${item.measurement_profile_id ? `<button onclick="openCutSheet(${item.id})" class="px-4 py-2 rounded-xl bg-white/10 text-white border border-white/15 text-[9px] font-black uppercase tracking-widest hover:border-primary-cyan transition-all">${currentLang === 'ar' ? 'ورقة القص' : 'Cut sheet'}</button>` : ''}
-                                ${next && order.status !== 'cancelled' ? `<button onclick="advanceItemStage(${item.id}, '${next}', this)" class="px-4 py-2 rounded-xl bg-white text-black text-[9px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all">Mark ${escapeHtml(stageLabel(next).toLowerCase())}</button>` : ''}
+                                ${next && order.status !== 'cancelled' ? `<button onclick="advanceItemStage(${item.id}, '${next}', this)" class="px-4 py-2 rounded-xl bg-white text-black text-[9px] font-black uppercase tracking-widest hover:bg-primary-cyan transition-all">${currentLang === 'ar' ? 'سجّل: ' + escapeHtml(stageLabel(next)) : 'Mark ' + escapeHtml(stageLabel(next).toLowerCase())}</button>` : ''}
                             </div>
                         </div>`;
                     }).join('')}
                 </div>
                 <div class="flex flex-wrap justify-between items-end gap-3 pt-4 border-t border-white/5">
                     <div class="min-w-0">
-                        <p class="text-[8px] font-black text-gray-500 uppercase tracking-widest">Ship to</p>
+                        <p class="text-[8px] font-black text-gray-500 uppercase tracking-widest">${tx('Ship to', 'الشحن إلى')}</p>
                         <p class="text-[10px] font-bold text-gray-300 uppercase tracking-widest truncate">${escapeHtml(order.shipping_name)}</p>
                         <p class="text-[10px] font-bold text-gray-400 truncate">${escapeHtml(order.shipping_address)}</p>
                         <p class="text-[10px] font-bold text-gray-400">${escapeHtml(order.shipping_phone)}</p>
                     </div>
                     <div class="space-y-1 text-end">
-                        <p class="text-lg font-black text-white">${formatPrice(order.total_amount)} <span class="text-[8px] font-black text-gray-500 uppercase tracking-widest">Order total</span></p>
-                        ${Number(order.deposit_amount) > 0 ? `<p class="text-xs font-bold text-white">${Number(order.deposit_paid) ? 'Deposit paid' : 'Deposit due'} · ${formatPrice(order.deposit_amount)}</p>
-                        <p class="text-xs text-gray-400">Balance before shipping · ${formatPrice(order.balance_amount)}</p>` : ''}
+                        <p class="text-lg font-black text-white">${formatPrice(order.total_amount)} <span class="text-[8px] font-black text-gray-500 uppercase tracking-widest">${tx('Order total', 'إجمالي الطلب')}</span></p>
+                        ${Number(order.deposit_amount) > 0 ? `<p class="text-xs font-bold text-white">${Number(order.deposit_paid) ? tx('Deposit paid', 'العربون مدفوع') : tx('Deposit due', 'العربون مستحق')} · ${formatPrice(order.deposit_amount)}</p>
+                        <p class="text-xs text-gray-400">${tx('Balance before shipping', 'الباقي قبل الشحن')} · ${formatPrice(order.balance_amount)}</p>` : ''}
                     </div>
                 </div>
             </div>
@@ -4121,7 +4132,7 @@ async function renderDesignerOrders() {
         if (window.lucide) lucide.createIcons();
     } catch (err) {
         console.error('Designer Orders Error:', err);
-        container.innerHTML = '<div class="py-20 text-center text-red-500 font-black uppercase text-[10px] tracking-widest">Could not load your orders.</div>';
+        container.innerHTML = '<div class="py-20 text-center text-red-500 font-black uppercase text-[10px] tracking-widest">' + (currentLang === 'ar' ? 'تعذّر تحميل طلباتك.' : 'Could not load your orders.') + '</div>';
     }
 }
 
@@ -4282,19 +4293,21 @@ async function loadDesignerWorkspace() {
 
         if (list) {
             if (!data.deadlines || data.deadlines.length === 0) {
-                list.innerHTML = '<p class="text-[10px] font-bold text-gray-500">Nothing with a deadline yet. A deadline appears once an order has a lead time on its listing.</p>';
+                list.innerHTML = '<p class="text-[10px] font-bold text-gray-500">' + LuminaI18n.text('Nothing with a deadline yet. A deadline appears once an order has a lead time on its listing.', 'لا شيء له موعد نهائي بعد. يظهر الموعد عندما يكون للطلب مدة تنفيذ في صفحته.') + '</p>';
             } else {
                 list.innerHTML = data.deadlines.map(function (row) {
                     const when = new Date(row.due_at);
                     const date = LuminaDate.date(when);
-                    const stage = row.state === 'making' ? 'being made' : 'not started';
+                    const stage = row.state === 'making'
+                        ? LuminaI18n.text('being made', 'قيد التنفيذ')
+                        : LuminaI18n.text('not started', 'لم يبدأ');
                     return '<div class="flex items-center justify-between gap-3 px-4 py-3 bg-white/5 rounded-2xl border border-white/5">' +
                         '<div class="space-y-0.5">' +
-                        '<p class="text-[10px] font-black uppercase tracking-tight text-white">' + escapeHtml(row.product_name || 'Piece') + '</p>' +
-                        '<p class="text-[8px] font-bold uppercase tracking-widest text-gray-500">#' + escapeHtml(row.order_code || row.order_id) + ' · ' + escapeHtml(stage) + '</p>' +
+                        '<p class="text-[10px] font-black uppercase tracking-tight text-white">' + escapeHtml(row.product_name || LuminaI18n.text('Piece', 'قطعة')) + '</p>' +
+                        '<p class="text-[8px] font-bold uppercase tracking-widest text-gray-500"><span dir="ltr">#' + escapeHtml(row.order_code || row.order_id) + '</span> · ' + escapeHtml(stage) + '</p>' +
                         '</div>' +
                         '<span class="text-[9px] font-black uppercase tracking-widest ' + (row.late ? 'text-red-400' : 'text-primary-gold') + '">' +
-                        (row.late ? 'late · ' : '') + escapeHtml(date) + '</span>' +
+                        (row.late ? LuminaI18n.text('late · ', 'متأخر · ') : '') + escapeHtml(date) + '</span>' +
                         '</div>';
                 }).join('');
             }
