@@ -1948,7 +1948,9 @@
             '#lumina-corner-band{position:fixed;left:0;right:0;bottom:0;'
                 + 'height:calc(var(--lumina-corner-stack, 0px) + 12px);z-index:86;pointer-events:none;'
                 + 'background:var(--dark-bg,#0d0b09);border-top:1px solid rgba(245,240,232,0.07);}',
-            '@media (max-width:639px){#toast-container{bottom:calc(1rem + var(--lumina-corner-stack,0px)) !important;}}'
+            // A toast lands above the bar at every width, not only on a phone: the bar is
+            // there at every width, so a toast inside it is a toast nobody can read.
+            '#toast-container{bottom:calc(1rem + var(--lumina-corner-stack,0px)) !important;}'
         ].join('\n');
         document.head.appendChild(style);
         if (!document.getElementById('lumina-corner-band')) {
