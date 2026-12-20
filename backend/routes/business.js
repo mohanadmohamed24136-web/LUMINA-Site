@@ -352,7 +352,7 @@ router.post('/business/requests', requireAuth, async (req, res) => {
         const body = req.body || {};
         const measured = carriesMeasurements(body);
         if (measured) {
-            return res.status(400).json({ error: 'A bulk request records sizes, not people: ' + measured + ' is not stored here' });
+            return res.status(400).json({ error: 'A bulk request records sizes, not people: ' + measured + ' is not stored here', code: 'business_sizes_not_people', params: { field: measured } });
         }
         const garment = String(body.garment_type || '').trim();
         if (!garment) return res.status(400).json({ error: 'What are we making? A garment type is required', code: 'business_garment_required' });
@@ -363,7 +363,7 @@ router.post('/business/requests', requireAuth, async (req, res) => {
         const sizes = rules.normaliseSizes(body.size_distribution);
         const total = rules.sizeTotal(sizes);
         if (total > 0 && total !== quantity) {
-            return res.status(400).json({ error: 'The size distribution adds up to ' + total + ' but the request is for ' + quantity });
+            return res.status(400).json({ error: 'The size distribution adds up to ' + total + ' but the request is for ' + quantity, code: 'business_size_total_mismatch', params: { total: total, quantity: quantity } });
         }
         const deadline = body.deadline ? String(body.deadline).slice(0, 10) : null;
         if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return res.status(400).json({ error: 'The deadline must be a date, as YYYY-MM-DD', code: 'business_deadline_format' });
@@ -557,14 +557,14 @@ router.post('/admin/business/requests/:id/batches', requireAuth, requireAdmin, a
         const [samples] = await connection.execute('SELECT * FROM business_samples WHERE request_id = ?', [id]);
         const state = rules.sampleState(samples[0]);
         if (!state.can_start) {
-            return res.status(409).json({ error: 'Nothing goes into production before the sample is approved: ' + state.label });
+            return res.status(409).json({ error: 'Nothing goes into production before the sample is approved: ' + state.label, code: 'business_sample_not_approved', params: { state: state.label } });
         }
         const [existing] = await connection.execute('SELECT * FROM business_batches WHERE request_id = ? ORDER BY batch_number ASC', [id]);
         const batch = rules.batchState(request, existing);
         const units = Number((req.body || {}).units);
         if (!Number.isInteger(units) || units < 1) return res.status(400).json({ error: 'A batch needs a whole number of units', code: 'business_batch_whole' });
         if (units > batch.remaining) {
-            return res.status(400).json({ error: 'That batch is larger than what is left: ' + batch.remaining + ' unit(s) remaining' });
+            return res.status(400).json({ error: 'That batch is larger than what is left: ' + batch.remaining + ' unit(s) remaining', code: 'business_batch_too_large', params: { remaining: batch.remaining } });
         }
         const batchNumber = existing.length + 1;
         const [created] = await connection.execute(
@@ -671,7 +671,7 @@ router.delete('/admin/business/:id', requireAuth, requireAdmin, async (req, res)
         if (!business) return res.status(404).json({ error: 'Company not found', code: 'business_company_not_found' });
         const [requests] = await connection.execute('SELECT COUNT(*) AS n FROM business_requests WHERE business_id = ?', [id]);
         if (Number(requests[0].n) > 0) {
-            return res.status(409).json({ error: 'That company still has ' + requests[0].n + ' request(s). Remove the requests first.' });
+            return res.status(409).json({ error: 'That company still has ' + requests[0].n + ' request(s). Remove the requests first.', code: 'business_company_has_requests', params: { count: requests[0].n } });
         }
         await connection.execute('DELETE FROM business_accounts WHERE id = ?', [id]);
         // The company's logo goes with the company.

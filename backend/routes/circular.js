@@ -398,7 +398,7 @@ router.post('/circular/requests/:id/work', requireAuth, requireDesigner, async (
             const moved = await move(connection, row, 'completed', req.user.email, req.user.role === 'admin' ? 'admin' : 'designer', note);
             if (moved.error) return res.status(moved.status).json({ error: moved.error });
         } else {
-            return res.status(409).json({ error: 'This request is not in a state the studio can move: ' + row.state });
+            return res.status(409).json({ error: 'This request is not in a state the studio can move: ' + row.state, code: 'circular_state_cannot_move', params: { state: row.state } });
         }
         res.json({ request: await loadWithEvents(connection, row.id) });
     } catch (err) {
