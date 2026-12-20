@@ -273,7 +273,7 @@ router.post('/business/profile', requireAuth, async (req, res) => {
         connection = await pool.getConnection();
         const body = req.body || {};
         const company = String(body.company_name || '').trim();
-        if (!company) return res.status(400).json({ error: 'A company name is required' });
+        if (!company) return res.status(400).json({ error: 'A company name is required', code: 'business_company_name_required' });
         const email = String(req.user.email).toLowerCase();
         await connection.execute(
             `INSERT INTO business_accounts (owner_email, company_name, contact_name, contact_phone, tax_reference, address, logo_url)
@@ -302,13 +302,13 @@ router.post('/business/logo', requireAuth, (req, res) => {
         if (err) {
             return failUpload(res, req, err);
         }
-        if (!req.file) return res.status(400).json({ error: 'No image arrived' });
+        if (!req.file) return res.status(400).json({ error: 'No image arrived', code: 'business_image_required' });
         let connection;
         try {
             await ensureSchemaOnce();
             connection = await pool.getConnection();
             const business = await loadBusinessFor(connection, req.user.email);
-            if (!business) return res.status(400).json({ error: 'Create the company profile first' });
+            if (!business) return res.status(400).json({ error: 'Create the company profile first', code: 'business_profile_first' });
             const url = req.file.path || req.file.secure_url || req.file.url;
             await connection.execute('UPDATE business_accounts SET logo_url = ? WHERE id = ?', [url, business.id]);
             // A replaced logo is deleted, not left in storage: the privacy policy says
@@ -348,16 +348,16 @@ router.post('/business/requests', requireAuth, async (req, res) => {
         await ensureSchemaOnce();
         connection = await pool.getConnection();
         const business = await loadBusinessFor(connection, req.user.email);
-        if (!business) return res.status(400).json({ error: 'Create the company profile first' });
+        if (!business) return res.status(400).json({ error: 'Create the company profile first', code: 'business_profile_first' });
         const body = req.body || {};
         const measured = carriesMeasurements(body);
         if (measured) {
             return res.status(400).json({ error: 'A bulk request records sizes, not people: ' + measured + ' is not stored here' });
         }
         const garment = String(body.garment_type || '').trim();
-        if (!garment) return res.status(400).json({ error: 'What are we making? A garment type is required' });
+        if (!garment) return res.status(400).json({ error: 'What are we making? A garment type is required', code: 'business_garment_required' });
         const quantity = Number(body.quantity);
-        if (!Number.isInteger(quantity) || quantity < 1) return res.status(400).json({ error: 'The quantity must be a whole number of units' });
+        if (!Number.isInteger(quantity) || quantity < 1) return res.status(400).json({ error: 'The quantity must be a whole number of units', code: 'business_quantity_whole' });
         const tiers = rules.cleanTiers(body.tiers);
         if (tiers.error) return res.status(400).json({ error: tiers.error });
         const sizes = rules.normaliseSizes(body.size_distribution);
@@ -366,7 +366,7 @@ router.post('/business/requests', requireAuth, async (req, res) => {
             return res.status(400).json({ error: 'The size distribution adds up to ' + total + ' but the request is for ' + quantity });
         }
         const deadline = body.deadline ? String(body.deadline).slice(0, 10) : null;
-        if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return res.status(400).json({ error: 'The deadline must be a date, as YYYY-MM-DD' });
+        if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return res.status(400).json({ error: 'The deadline must be a date, as YYYY-MM-DD', code: 'business_deadline_format' });
         const code = 'LUM-BR-' + crypto.randomBytes(3).toString('hex').toUpperCase();
         const [created] = await connection.execute(
             'INSERT INTO business_requests (code, business_id, garment_type, quantity, tiers, branding, size_distribution, deadline, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -406,9 +406,9 @@ router.get('/business/requests', requireAuth, async (req, res) => {
 async function ownRequest(connection, req, res) {
     const id = Number(req.params.id);
     const business = await loadBusinessFor(connection, req.user.email);
-    if (!business) { res.status(404).json({ error: 'Request not found' }); return null; }
+    if (!business) { res.status(404).json({ error: 'Request not found', code: 'business_request_not_found' }); return null; }
     const [rows] = await connection.execute('SELECT * FROM business_requests WHERE id = ? AND business_id = ?', [id, business.id]);
-    if (!rows[0]) { res.status(404).json({ error: 'Request not found' }); return null; }
+    if (!rows[0]) { res.status(404).json({ error: 'Request not found', code: 'business_request_not_found' }); return null; }
     return { business, request: rows[0] };
 }
 
@@ -436,8 +436,8 @@ router.post('/business/requests/:id/accept-quotation', requireAuth, async (req, 
         const found = await ownRequest(connection, req, res);
         if (!found) return;
         const [quotes] = await connection.execute('SELECT * FROM business_quotations WHERE request_id = ?', [found.request.id]);
-        if (!quotes[0]) return res.status(409).json({ error: 'No quotation has been sent yet' });
-        if (quotes[0].status === 'accepted') return res.status(409).json({ error: 'That quotation is already accepted' });
+        if (!quotes[0]) return res.status(409).json({ error: 'No quotation has been sent yet', code: 'business_no_quotation' });
+        if (quotes[0].status === 'accepted') return res.status(409).json({ error: 'That quotation is already accepted', code: 'business_quotation_accepted' });
         await connection.execute(
             'UPDATE business_quotations SET status = ?, accepted_at = NOW(), accepted_by = ? WHERE request_id = ?',
             ['accepted', req.user.email, found.request.id]
@@ -463,11 +463,11 @@ router.post('/business/requests/:id/sample', requireAuth, async (req, res) => {
         if (!found) return;
         const decision = String((req.body || {}).decision || '').trim();
         if (decision !== 'approved' && decision !== 'changes_requested') {
-            return res.status(400).json({ error: 'The decision is either approved or changes_requested' });
+            return res.status(400).json({ error: 'The decision is either approved or changes_requested', code: 'business_decision_invalid' });
         }
         const note = String((req.body || {}).note || '').slice(0, 500) || null;
         if (decision === 'changes_requested' && !note) {
-            return res.status(400).json({ error: 'Say what needs to change' });
+            return res.status(400).json({ error: 'Say what needs to change', code: 'business_changes_required' });
         }
         await connection.execute(
             `INSERT INTO business_samples (request_id, status, note, decided_by, decided_at)
@@ -520,10 +520,10 @@ router.post('/admin/business/requests/:id/quotation', requireAuth, requireAdmin,
         const id = Number(req.params.id);
         const [rows] = await connection.execute('SELECT * FROM business_requests WHERE id = ?', [id]);
         const request = rows[0];
-        if (!request) return res.status(404).json({ error: 'Request not found' });
+        if (!request) return res.status(404).json({ error: 'Request not found', code: 'business_request_not_found' });
         const body = req.body || {};
         const total = Number(body.total_amount);
-        if (!Number.isFinite(total) || total <= 0) return res.status(400).json({ error: 'A quotation needs a total above zero' });
+        if (!Number.isFinite(total) || total <= 0) return res.status(400).json({ error: 'A quotation needs a total above zero', code: 'business_quote_total_positive' });
         const unit = Number.isFinite(Number(body.unit_price)) && Number(body.unit_price) > 0 ? Number(body.unit_price) : Math.round((total / Number(request.quantity)) * 100) / 100;
         await connection.execute(
             `INSERT INTO business_quotations (request_id, total_amount, unit_price, currency, note, sent_by)
@@ -553,7 +553,7 @@ router.post('/admin/business/requests/:id/batches', requireAuth, requireAdmin, a
         const id = Number(req.params.id);
         const [rows] = await connection.execute('SELECT * FROM business_requests WHERE id = ?', [id]);
         const request = rows[0];
-        if (!request) return res.status(404).json({ error: 'Request not found' });
+        if (!request) return res.status(404).json({ error: 'Request not found', code: 'business_request_not_found' });
         const [samples] = await connection.execute('SELECT * FROM business_samples WHERE request_id = ?', [id]);
         const state = rules.sampleState(samples[0]);
         if (!state.can_start) {
@@ -562,7 +562,7 @@ router.post('/admin/business/requests/:id/batches', requireAuth, requireAdmin, a
         const [existing] = await connection.execute('SELECT * FROM business_batches WHERE request_id = ? ORDER BY batch_number ASC', [id]);
         const batch = rules.batchState(request, existing);
         const units = Number((req.body || {}).units);
-        if (!Number.isInteger(units) || units < 1) return res.status(400).json({ error: 'A batch needs a whole number of units' });
+        if (!Number.isInteger(units) || units < 1) return res.status(400).json({ error: 'A batch needs a whole number of units', code: 'business_batch_whole' });
         if (units > batch.remaining) {
             return res.status(400).json({ error: 'That batch is larger than what is left: ' + batch.remaining + ' unit(s) remaining' });
         }
@@ -610,7 +610,7 @@ router.get('/admin/business/units/:code', requireAuth, requireAdmin, async (req,
              WHERE u.unit_code = ?`,
             [String(req.params.code || '').trim().toUpperCase()]
         );
-        if (!rows[0]) return res.status(404).json({ error: 'No unit carries that code' });
+        if (!rows[0]) return res.status(404).json({ error: 'No unit carries that code', code: 'business_unit_code_unknown' });
         const row = rows[0];
         res.json({
             unit: {
@@ -642,7 +642,7 @@ router.delete('/admin/business/requests/:id', requireAuth, requireAdmin, async (
         connection = await pool.getConnection();
         const id = Number(req.params.id);
         const [rows] = await connection.execute('SELECT * FROM business_requests WHERE id = ?', [id]);
-        if (!rows[0]) return res.status(404).json({ error: 'Request not found' });
+        if (!rows[0]) return res.status(404).json({ error: 'Request not found', code: 'business_request_not_found' });
         const counts = {};
         for (const table of ['business_units', 'business_batches', 'business_samples', 'business_quotations']) {
             const [out] = await connection.execute('DELETE FROM ' + table + ' WHERE request_id = ?', [id]);
@@ -668,7 +668,7 @@ router.delete('/admin/business/:id', requireAuth, requireAdmin, async (req, res)
         const id = Number(req.params.id);
         const [rows] = await connection.execute('SELECT * FROM business_accounts WHERE id = ?', [id]);
         const business = rows[0];
-        if (!business) return res.status(404).json({ error: 'Company not found' });
+        if (!business) return res.status(404).json({ error: 'Company not found', code: 'business_company_not_found' });
         const [requests] = await connection.execute('SELECT COUNT(*) AS n FROM business_requests WHERE business_id = ?', [id]);
         if (Number(requests[0].n) > 0) {
             return res.status(409).json({ error: 'That company still has ' + requests[0].n + ' request(s). Remove the requests first.' });
