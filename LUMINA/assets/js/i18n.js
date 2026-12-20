@@ -110,6 +110,7 @@
 "Before production starts": "قبل بدء التنفيذ",
 "Being made": "قيد التصنيع",
 "Your share on live orders": "حصتك من الطلبات الجارية",
+"Clothing designed by independent designers and made in approved workshops. LUMINA is where the two of you meet.": "ملابس يصممها مصممون مستقلون وتصنعها ورش معتمدة. وفي LUMINA يلتقي الطرفان.",
 "Customer note": "ملاحظة العميل",
 "Ship to": "الشحن إلى",
 "Order total": "إجمالي الطلب",
