@@ -1486,3 +1486,7 @@ body.light .order-track-step.is-complete { color:#241b15; }
 }
 #order-tracking-modal .order-track-card { animation:none; opacity:1; background:#1b1714; border:1px solid #514339; }
 body.light #order-tracking-modal .order-track-card { background:#fffdf9; border-color:#e1d7cb; }
+
+/* The order card keeps one reading width at any screen size: the phone card is the
+   card, and a wide screen gives it room instead of stretching its rows apart. */
+.order-card { max-width: 27rem; margin-inline: auto; }

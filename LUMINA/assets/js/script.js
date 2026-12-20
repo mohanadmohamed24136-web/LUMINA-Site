@@ -984,6 +984,23 @@ const COLOURS_IN_ARABIC = {
     silver: 'الفضي', cream: 'الكريمي', ivory: 'العاجي', teal: 'الأزرق المخضر'
 };
 
+// The order's own state, which is not the same thing as the production stage under it.
+const ORDER_STATUS_WORDS = {
+    pending: ['Waiting for payment', 'بانتظار الدفع'],
+    confirmed: ['Confirmed', 'مؤكد'],
+    processing: ['Being prepared', 'قيد التجهيز'],
+    in_production: ['In production', 'تحت التنفيذ'],
+    shipped: ['Shipped', 'تم الشحن'],
+    delivered: ['Delivered', 'تم التسليم'],
+    cancelled: ['Cancelled', 'ملغي'],
+    refunded: ['Refunded', 'تم رد المبلغ']
+};
+function orderStatusLabel(status) {
+    const pair = ORDER_STATUS_WORDS[String(status || '').toLowerCase()];
+    if (!pair) return String(status || '').toUpperCase();
+    return currentLang === 'ar' ? pair[1] : pair[0];
+}
+
 function colourName(value) {
     if (!value) return value;
     if (uiLang() !== 'ar') return value;
@@ -3634,28 +3651,19 @@ async function renderOrdersInDashboard() {
         }
 
         container.innerHTML = orders.map(order => `
-            <div class="glass p-8 rounded-[3rem] border border-white/5 space-y-6">
-                <div class="flex justify-between items-start">
-                    <div>
-                        <a href="order.html?id=${order.id}" class="block text-lg md:text-xl font-black uppercase tracking-tighter text-white hover:text-primary-cyan transition-colors break-all" dir="ltr">#${order.order_id}</a>
-                        <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">${LuminaDate.date(order.created_at)}</p>
-                    </div>
-                    <div class="text-right">
-                        <span class="px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest ${order.status === 'delivered' ? 'bg-green-500/10 text-green-500' : 'bg-primary-cyan/10 text-primary-cyan'}">
-                            ${order.status.toUpperCase()}
-                        </span>
-                        ${Number(order.payment_simulated) === 1 ? `<span class="ml-2 px-4 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/30">${currentLang === 'ar' ? 'دفعة تجريبية' : 'Test payment'}</span>` : ''}
-                        <p class="text-2xl font-black text-white mt-2">${formatPrice(order.total_amount)}</p>
-                        ${Number(order.deposit_amount) > 0 ? `
-                        <div class="mt-3 space-y-1">
-                            <p class="text-[10px] font-black uppercase tracking-widest ${Number(order.deposit_paid) ? 'text-green-400' : 'text-amber-400'}">
-                                ${Number(order.deposit_paid) ? (currentLang === 'ar' ? 'تم دفع العربون' : 'Deposit paid') : (currentLang === 'ar' ? 'العربون مستحق' : 'Deposit due')} ${formatPrice(order.deposit_amount)}
-                            </p>
-                            <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">
-                                ${formatPrice(order.balance_amount)} ${currentLang === 'ar' ? 'قبل الشحن' : 'before it ships'}
-                            </p>
-                        </div>` : ''}
-                    </div>
+            <div class="order-card glass p-8 rounded-[3rem] border border-white/5 space-y-6">
+                <div class="flex items-start justify-between gap-3">
+                    <a href="order.html?id=${order.id}" class="text-base md:text-xl font-black tracking-tighter text-white hover:text-primary-cyan transition-colors whitespace-nowrap" dir="ltr">#${order.order_id}</a>
+                    <span class="shrink-0 px-3 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest ${order.status === 'delivered' ? 'bg-green-500/10 text-green-500' : 'bg-primary-cyan/10 text-primary-cyan border border-primary-cyan/20'}">
+                        ${escapeHtml(typeof orderStatusLabel === 'function' ? orderStatusLabel(order.status) : order.status)}
+                    </span>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <span class="text-[11px] font-bold text-gray-500">${LuminaDate.date(order.created_at)}</span>
+                    <span class="text-lg md:text-2xl font-black text-white whitespace-nowrap">${formatPrice(order.total_amount)}</span>
+                    ${Number(order.payment_simulated) === 1 ? `<span class="px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/20">${currentLang === 'ar' ? 'دفعة تجريبية' : 'Test payment'}</span>` : ''}
+                    ${Number(order.deposit_amount) > 0 ? `<span class="text-[10px] font-black uppercase tracking-widest ${Number(order.deposit_paid) ? 'text-green-400' : 'text-amber-400'}">${Number(order.deposit_paid) ? (currentLang === 'ar' ? 'تم دفع العربون' : 'Deposit paid') : (currentLang === 'ar' ? 'العربون مستحق' : 'Deposit due')}</span>
+                    <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">${formatPrice(order.balance_amount)} ${currentLang === 'ar' ? 'قبل الشحن' : 'before it ships'}</span>` : ''}
                 </div>
                 <div class="flex flex-wrap gap-3 pt-4 border-t border-white/5">
                     ${order.items.map(item => `
@@ -3673,6 +3681,27 @@ async function renderOrdersInDashboard() {
                         </div>
                     `).join('')}
                 </div>
+                ${(() => {
+                    const ranks = { '': 0, in_production: 1, quality_check: 2, delivery: 3, shipped: 3, delivered: 4 };
+                    let stage = '';
+                    order.items.forEach(item => {
+                        const key = String(item.production_stage || '');
+                        if ((ranks[key] || 0) > (ranks[stage] || 0)) stage = key;
+                    });
+                    const moved = order.items.map(item => item.stage_updated_at).filter(Boolean).sort().pop();
+                    const now = stage ? (typeof stageLabel === 'function' ? stageLabel(stage) : stage) : (currentLang === 'ar' ? 'لم يبدأ التنفيذ' : 'Not started');
+                    const next = stage
+                        ? (currentLang === 'ar' ? 'نتابعها ونبلغك عند أي تغيير.' : 'We follow it and tell you when it changes.')
+                        : (currentLang === 'ar' ? 'لن يبدأ التنفيذ قبل تأكيد الطلب.' : 'Work starts once the order is confirmed.');
+                    const foot = moved
+                        ? (currentLang === 'ar' ? 'آخر حركة: ' : 'Last moved: ') + LuminaDate.dateTime(moved)
+                        : next;
+                    return '<div class="rounded-2xl bg-white/5 border border-white/5 px-4 py-3 space-y-1">'
+                        + '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' + (currentLang === 'ar' ? 'المرحلة الحالية' : 'Where it is now') + '</p>'
+                        + '<p class="text-[13px] font-black text-white">' + escapeHtml(now) + '</p>'
+                        + '<p class="text-[10px] font-bold text-gray-500">' + escapeHtml(foot) + '</p>'
+                        + '</div>';
+                })()}
                 <div class="pt-4 border-t border-white/5 space-y-3">
                     <button type="button" class="text-[9px] font-black uppercase tracking-[0.2em] text-primary-cyan" data-breakdown="${order.id}">
                         ${currentLang === 'ar' ? 'كيف يتكوّن السعر' : 'How this price is made'}
