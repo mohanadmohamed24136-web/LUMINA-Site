@@ -2754,7 +2754,9 @@ async function updateCartUI() {
     if (depositEl) {
         const split = orderDepositSplit(cart, total);
         if (split) {
-            depositEl.textContent = `${formatPrice(split.deposit)} now, ${formatPrice(split.balance)} before it ships`;
+            depositEl.textContent = currentLang === 'ar'
+                ? `${formatPrice(split.deposit)} الآن، و${formatPrice(split.balance)} قبل الشحن`
+                : `${formatPrice(split.deposit)} now, ${formatPrice(split.balance)} before it ships`;
             document.getElementById('summary-deposit-row')?.classList.remove('hidden');
         } else {
             document.getElementById('summary-deposit-row')?.classList.add('hidden');
@@ -2966,6 +2968,17 @@ async function placeOrder() {
         showToast(currentLang === 'ar'
             ? orderErrorMessage(err)
             : (err.message || 'Could not place the order'), 'error');
+        // A refusal the customer can undo on their own: the specification they have to
+        // approve lives on the piece page, so the page takes them to it instead of
+        // leaving them on a checkout that will refuse the same order again.
+        if (err && err.publicCode === 'order_spec_unapproved') {
+            const needsApproval = (currentCart || []).find((item) => item.product_type === 'made_to_measure');
+            if (needsApproval && needsApproval.product_id) {
+                setTimeout(function () {
+                    window.location.href = 'product-detail.html?id=' + encodeURIComponent(needsApproval.product_id) + '#design-spec-card';
+                }, 2600);
+            }
+        }
         if (btn) {
             btn.disabled = false;
             btn.innerHTML = `<i data-lucide="check-circle" class="w-5 h-5"></i> ${uiText('Place Order', 'تأكيد الطلب')}`;
@@ -2990,6 +3003,20 @@ function orderErrorMessage(err) {
             return product
                 ? product + ' لم تعد متاحة، فاحذفها من السلة قبل الطلب.'
                 : 'إحدى القطع لم تعد موجودة، فاحذفها من السلة قبل الطلب.';
+        case 'order_spec_unapproved':
+            return 'القطعة دي محتاجة موافقتك على مواصفات التنفيذ قبل الطلب. هنفتحلك صفحتها، واضغط «وافق على النسخة» وبعدها أعد الطلب.';
+        case 'order_designer_capacity':
+            return 'المصمم وصل للحد الأقصى من القطع اللي بيشتغل عليها دلوقتي. جرّب تاني بعد شوية، أو اختار قطعة من مصمم تاني.';
+        case 'measure_sheet_required':
+            return 'القطعة دي تُخاط على مقاسك، فتحتاج ورقة قياس أولاً.';
+        case 'measure_sheet_not_found':
+            return 'لم نجد ورقة القياس اللي القطعة دي محتاجاها، فاختار ورقة تانية أو اعمل واحدة جديدة.';
+        case 'measure_sheet_other_account':
+            return 'ورقة القياس دي تخص حساباً آخر.';
+        case 'measure_sheet_other_garment':
+            return 'ورقة القياس دي لنوع ثياب آخر، فاختار الورقة المناسبة للقطعة دي.';
+        case 'measure_sheet_unfinished':
+            return 'أكمل ورقة القياس وأرسلها أولاً.';
         case 'order_stock_short':
             return product && params.left
                 ? 'لم يتبقَّ من ' + product + ' سوى ' + params.left + '، فقلّل الكمية.'
@@ -3158,9 +3185,9 @@ async function renderOrdersList() {
                             ${Number(order.deposit_amount) > 0 ? `
                             <div class="mt-2 space-y-1">
                                 <p class="text-[10px] font-black uppercase tracking-widest ${Number(order.deposit_paid) ? 'text-green-400' : 'text-amber-400'}">
-                                    ${Number(order.deposit_paid) ? 'Deposit paid' : 'Deposit due'} ${formatPrice(order.deposit_amount)}
+                                    ${Number(order.deposit_paid) ? uiText('Deposit paid', 'العربون مدفوع') : uiText('Deposit due', 'العربون مستحق')} ${formatPrice(order.deposit_amount)}
                                 </p>
-                                <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">${formatPrice(order.balance_amount)} before it ships</p>
+                                <p class="text-[10px] font-black uppercase tracking-widest text-gray-500">${formatPrice(order.balance_amount)} ${uiText('before it ships', 'قبل الشحن')}</p>
                             </div>` : ''}
                             <a href="https://wa.me/201040777944?text=Hello, I have a question about my order #${order.order_id}" target="_blank" class="flex items-center gap-2 px-4 py-2 bg-green-500/10 text-green-400 border border-green-500/20 rounded-xl text-[8px] font-black uppercase tracking-widest hover:bg-green-500/20 transition-all">
                                 <i data-lucide="message-circle" class="w-3 h-3"></i>

@@ -2080,6 +2080,8 @@ const SERVER_MESSAGES = {
     'measure_sheet_required': { en: 'This piece is cut to your measurements, so it needs a measurement sheet first.', ar: 'هذه القطعة تُخاط على مقاسك، فتحتاج ورقة قياس أولاً.' },
     'measure_sheet_submitted': { en: 'That sheet has already been submitted.', ar: 'ورقة القياس هذه أُرسلت بالفعل.' },
     'measure_sheet_unfinished': { en: 'Finish the measurement sheet and submit it first.', ar: 'أكمل ورقة القياس وأرسلها أولاً.' },
+    'order_spec_unapproved': { en: 'Review and approve the current version of the production specification for this piece, then place the order again. The approve button is on the piece page.', ar: 'القطعة دي محتاجة موافقتك على مواصفات التنفيذ قبل الطلب. افتح صفحة القطعة، واضغط «وافق على النسخة»، وبعدها أعد الطلب.' },
+    'order_designer_capacity': { en: 'This designer has reached the number of pieces they can make at once. Try again later, or choose a piece from another designer.', ar: 'المصمم وصل للحد الأقصى من القطع اللي بيشتغل عليها دلوقتي. جرّب تاني بعد شوية، أو اختار قطعة من مصمم تاني.' },
     'measure_value_range': { en: 'That number is outside the range for {field_en} ({min} to {max} cm).', ar: 'الرقم الذي أدخلته لـ«{field}» خارج المدى المسموح ({min} إلى {max} سم).' },
     'server_error': { en: 'That did not go through on our side, and nothing was saved.', ar: 'تعذّر إتمام الطلب عندنا، ولم يُحفظ شيء. جرّب مرة أخرى، وإن تكرر الأمر كلّمنا.' },
 };

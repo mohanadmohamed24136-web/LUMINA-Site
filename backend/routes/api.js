@@ -1297,6 +1297,17 @@ router.get('/finance/me', requireAuth, async (req, res) => {
     }
 });
 
+
+// The language a message is written in, carried with the request that caused it.
+// The page keeps the choice in the same `lang` cookie the site already uses, so the
+// server does not need a second store of it: a customer reading Arabic gets Arabic
+// mail, and a request without the cookie keeps the English it has always had.
+function requestLanguage(req) {
+    const raw = (req && req.headers && req.headers.cookie) || '';
+    const match = /(?:^|;\s*)lang=(ar|en)(?:;|$)/.exec(raw);
+    return match && match[1] === 'ar' ? 'ar' : 'en';
+}
+
 // --- AUTH ROUTES ---
 // One verification email, used by signup and by the resend route, so the two
 // cannot drift apart.
@@ -1305,7 +1316,39 @@ function verificationReturn(value) {
     return path ? '&return=' + encodeURIComponent(path) : '';
 }
 
-function verificationMail(username, email, verificationLink) {
+function verificationMail(username, email, verificationLink, lang) {
+    // The customer chooses the language on the site and is then sent mail, so the
+    // choice has to travel with the message. Arabic is written here as Arabic, not
+    // as an English template with the words swapped: the subject, the sentence and
+    // the button all read the way the site reads in Arabic.
+    if (lang === 'ar') {
+        return {
+            from: `"LUMINA" <${process.env.EMAIL_USER}>`,
+            to: email,
+            subject: 'فعّل حسابك في LUMINA',
+            text: `أهلاً ${username}. فعّل حسابك في LUMINA من هذا الرابط: ${verificationLink}`,
+            html: `
+                <div dir="rtl" style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; padding: 40px; background-color: #050505; color: #ffffff; border-radius: 30px; max-width: 600px; margin: auto; border: 1px solid #1a1a1a; text-align: right;">
+                    <div style="text-align: center; margin-bottom: 30px;">
+                        <h1 style="color: #00F0FF; letter-spacing: 5px; margin: 0; font-size: 32px;">LUMINA</h1>
+                    </div>
+                    <div style="background: rgba(255,255,255,0.03); padding: 30px; border-radius: 20px; border: 1px solid rgba(0,240,255,0.1);">
+                        <p style="font-size: 18px; line-height: 1.9; margin: 0 0 18px;">أهلاً <span style="color: #00F0FF; font-weight: bold;">${username}</span>.</p>
+                        <p style="font-size: 15px; color: #ccc; line-height: 1.9; margin: 0 0 28px;">حسابك في LUMINA جاهز، وباقي خطوة واحدة: اضغط الزر تحت لتأكيد بريدك وتفعيل الحساب.</p>
+                        <div style="text-align: center;">
+                            <a href="${verificationLink}" style="display: inline-block; padding: 16px 38px; background-color: #00F0FF; color: #000000; text-decoration: none; font-weight: 900; border-radius: 15px; font-size: 15px;">فعّل الحساب</a>
+                        </div>
+                    </div>
+                    <div style="margin-top: 36px; text-align: center; border-top: 1px solid #1a1a1a;">
+                        <p style="color: #666; font-size: 12px; line-height: 1.9; margin-top: 18px;">
+                            هذه رسالة تلقائية من LUMINA.<br>
+                            إن لم تكن أنت من أنشأ هذا الحساب، تجاهل هذه الرسالة ولن يحدث شيء.
+                        </p>
+                    </div>
+                </div>
+            `
+        };
+    }
     return {
             from: `"LUMINA Protocol" <${process.env.EMAIL_USER}>`,
             to: email,
@@ -1404,7 +1447,7 @@ router.post('/auth/signup', signupLimit, signupEmailLimit, async (req, res) => {
         const host = req.get('host');
         const verificationLink = `${protocol}://${host}/api/auth/verify?token=${verificationToken}${verificationReturn(req.body.returnTo)}`;
         
-        const mailOptions = verificationMail(username, email, verificationLink);
+        const mailOptions = verificationMail(username, email, verificationLink, requestLanguage(req));
 
         let mailFailed = false;
         try {
@@ -1597,7 +1640,7 @@ router.post('/auth/resend-verification', resendLimit, resendAccountLimit, async 
 
         const verificationLink = `${req.protocol}://${req.get('host')}/api/auth/verify?token=${token}${verificationReturn(req.body.returnTo)}`;
         try {
-            await transporter.sendMail(verificationMail(users[0].username, email, verificationLink));
+            await transporter.sendMail(verificationMail(users[0].username, email, verificationLink, requestLanguage(req)));
         } catch (mailErr) {
             console.error(`Verification mail to ${email} failed:`, mailErr.message);
             return res.status(502).json({ error: 'The verification email could not be sent right now. Try again in a moment.', code: 'auth_mail_failed' });
@@ -2654,6 +2697,53 @@ router.post('/auth/upgrade', requireAdmin, async (req, res) => {
 });
 
 // Helper to process orders (Shared between direct API and Webhook)
+
+// The receipt a customer reading Arabic receives. Same facts as the English one,
+// written in Arabic from the start: the order number, what is in it, what it costs,
+// and where it is going. A simulated payment says so at the top, in Arabic, because
+// that banner is the one line that must not be missed.
+function arabicOrderMail({ orderId, items, total, shipping, simulated }) {
+    const money = (value) => 'EGP ' + Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const rows = (items || []).map((item) => `
+                <tr>
+                    <td style="padding: 10px 0; color: #eee; font-size: 14px; text-align: right;">${item.product_name || ''}${Number(item.quantity) > 1 ? ' × ' + Number(item.quantity) : ''}</td>
+                    <td style="padding: 10px 0; color: #aaa; font-size: 14px; text-align: left; white-space: nowrap;">${money(Number(item.price) * (Number(item.quantity) || 1))}</td>
+                </tr>`).join('');
+    return {
+        from: `"LUMINA" <${process.env.EMAIL_USER}>`,
+        to: shipping && shipping.email ? shipping.email : undefined,
+        subject: (simulated ? '[دفع تجريبي] ' : '') + 'تم تسجيل طلبك رقم ' + orderId,
+        text: `تم تسجيل طلبك في LUMINA برقم ${orderId}. الإجمالي ${money(total)}.` + (simulated ? ' هذا دفع تجريبي ولم يُخصم أي مبلغ.' : ''),
+        html: `
+                <div dir="rtl" style="background: #050505; color: white; padding: 40px; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; text-align: right; border: 1px solid #1a1a1a;">
+                    ${simulated ? '<div style="background: #FFD700; color: #000; padding: 14px; font-weight: 900; font-size: 13px; margin-bottom: 24px; text-align: center;">دفع تجريبي: لم يُخصم أي مبلغ</div>' : ''}
+                    <div style="text-align: center; margin-bottom: 28px;">
+                        <h1 style="color: #00F0FF; font-size: 38px; font-weight: 900; letter-spacing: 3px; margin: 0;">LUMINA</h1>
+                    </div>
+                    <div style="background: #0a0a0a; border: 1px solid #1a1a1a; padding: 30px; border-radius: 24px; max-width: 600px; margin: 0 auto;">
+                        <h2 style="margin: 0 0 6px; color: #fff; font-size: 22px;">تم تسجيل طلبك</h2>
+                        <p style="color: #888; font-size: 13px; margin: 0 0 22px;">رقم الطلب: <span style="color: #00F0FF; font-family: monospace; direction: ltr; display: inline-block;">${orderId}</span></p>
+                        <p style="color: #bbb; font-size: 14px; line-height: 1.9; margin: 0 0 22px;">وصلنا طلبك، وسنراجعه قبل أن يبدأ التنفيذ. تابع حالته من حسابك في أي وقت.</p>
+                        <table style="width: 100%; border-collapse: collapse; border-top: 1px solid #1a1a1a; border-bottom: 1px solid #1a1a1a;">
+                            ${rows}
+                        </table>
+                        <div style="display: flex; justify-content: space-between; padding-top: 18px;">
+                            <span style="color: #888; font-size: 14px;">الإجمالي</span>
+                            <strong style="color: #00F0FF; font-size: 22px;">${money(total)}</strong>
+                        </div>
+                    </div>
+                    <div style="max-width: 600px; margin: 24px auto 0; color: #888; font-size: 13px; line-height: 1.9;">
+                        <p style="margin: 0 0 6px; color: #666;">التوصيل</p>
+                        <p style="margin: 0;">${(shipping && shipping.name) || ''}<br>${(shipping && shipping.address) || ''}<br>${(shipping && shipping.phone) || ''}</p>
+                    </div>
+                    <div style="margin-top: 36px; padding-top: 20px; border-top: 1px solid #1a1a1a; text-align: center;">
+                        <p style="color: #444; font-size: 11px; margin: 0;">هذه رسالة تلقائية من LUMINA.</p>
+                    </div>
+                </div>
+            `
+    };
+}
+
 async function processOrder(orderData, stripeSessionId = null, { paid = false, simulated = false } = {}) {
     const { order_id, user_email, shipping, items, customer_note } = orderData;
     // One id for the dedup check, the row and the mail. It has to exist before the
@@ -2762,13 +2852,13 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
         for (const item of resolvedItems) {
             if (item.product_type !== 'made_to_measure') continue;
             const ready = await measurementReady(connection, user_email, item.measurement_profile_id, item.garment_type);
-            if (!ready.ok) throw badRequest(ready.error);
+            if (!ready.ok) throw badRequest(ready.error, ready.code || 'measure_sheet_required');
             sheetsByItem[item.id] = ready.sheet;
             // A piece with a published production specification can only be ordered
             // against a version this customer approved. Listings without one behave
             // exactly as before, so nothing already on sale is blocked by this.
             const spec = await approvedSpecFor(connection, item.id, user_email);
-            if (spec.error) throw badRequest(spec.error);
+            if (spec.error) throw badRequest('Review and approve the current version of the production specification for this piece, then place the order again. The approve button is on the piece page.', 'order_spec_unapproved');
             if (spec.spec_id) specsByItem[item.id] = spec;
         }
 
@@ -2785,7 +2875,7 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
         }
         for (const [designerEmail, requestedPieces] of Object.entries(requestedByDesigner)) {
             const blocked = await designerWorkspace.capacityBlockReason(connection, designerEmail, requestedPieces);
-            if (blocked) throw badRequest(blocked);
+            if (blocked) throw badRequest(blocked, 'order_designer_capacity');
         }
 
         // Half now, half before the balance is due. Recorded as money owed, not
@@ -3000,7 +3090,9 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
         // The same id the row was stored with, not a second one from a second clock read.
         const generatedOrderId = finalOrderId;
         
-        const userMailOptions = {
+        const userMailOptions = orderData.lang === 'ar'
+            ? arabicOrderMail({ orderId: generatedOrderId, items: resolvedItems, total: total_amount, shipping: shipping, simulated: simulated })
+            : {
             from: `"LUMINA PROTOCOL" <${process.env.EMAIL_USER}>`,
             to: user_email,
             subject: `${simulated ? '[TEST PAYMENT] ' : ''}Neural Manifest: Order ${generatedOrderId} Confirmed`,
@@ -3235,7 +3327,9 @@ router.post('/orders', async (req, res) => {
             shipping: req.body.shipping,
             items: req.body.items,
             // Optional, and the only free text a customer can attach to an order.
-            customer_note: req.body.customer_note
+            customer_note: req.body.customer_note,
+            // The receipt is written in the language the customer is reading.
+            lang: requestLanguage(req)
         });
         res.status(201).json(result);
     } catch (err) {
@@ -3258,7 +3352,8 @@ router.post('/orders/simulate-payment', async (req, res) => {
             items: req.body.items,
             // Every order this site takes comes through here while simulated payment
             // is on, so the note has to travel on this path too.
-            customer_note: req.body.customer_note
+            customer_note: req.body.customer_note,
+            lang: requestLanguage(req)
         }, null, { paid: true, simulated: true });
         res.status(201).json(result);
     } catch (err) {
