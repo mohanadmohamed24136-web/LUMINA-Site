@@ -4601,6 +4601,28 @@ async function renderFitHistory() {
         const garment = (sheet.garment_type || '').toString();
         let rows = '';
         const hasNumbers = !!(detail && detail.history && (detail.history.fields || []).some(function (f) { return f.latest !== null && f.latest !== undefined; }));
+        const nextLine = function (detail) {
+            if (currentLang !== 'ar') return detail.next;
+            const ar = {
+                sheet_empty: 'هذه الورقة بلا أرقام بعد. لا بد من ملئها قبل أن نراجع شيئًا.',
+                sheet_needs_look: 'بعض الأرقام هنا تحتاج نظرة أخرى. والاستوديو يقرر إن كان سيطلب منك إعادة قياس.',
+                sheet_clear: 'لا شيء في هذه الورقة يحتاج نظرة أخرى.'
+            };
+            return ar[detail.next_code] || detail.next;
+        };
+        const sheetStatusLabel = function (status) {
+            if (currentLang !== 'ar') return String(status || '');
+            const ar = {
+                draft: 'مسودة',
+                submitted: 'مُرسلة',
+                cleared: 'معتمدة',
+                needs_confirmation: 'تحتاج تأكيدًا',
+                recheck_recommended: 'يُنصح بإعادة القياس',
+                re_measure: 'إعادة قياس',
+                held: 'موقوفة'
+            };
+            return ar[String(status || '')] || String(status || '');
+        };
         const unitFor = function (value) {
             return currentLang === 'ar' ? String(value) + ' سم' : String(value) + ' cm';
         };
@@ -4663,8 +4685,10 @@ async function renderFitHistory() {
                 '<div class="flex justify-between items-start">' +
                     '<div><p class="text-sm font-black uppercase tracking-tighter text-white">' + escapeHtml(garmentLabel(garment)) + '</p>' +
                     '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' +
-                    escapeHtml(String(sheet.version || 1)) + (Number(sheet.version || 1) === 1 ? ' version' : ' versions') + ' on record</p></div>' +
-                    '<span class="text-[8px] font-black uppercase tracking-widest text-primary-cyan">' + escapeHtml(String(sheet.status || '')) + '</span>' +
+                    escapeHtml(String(sheet.version || 1)) + (currentLang === 'ar'
+                        ? (Number(sheet.version || 1) === 1 ? ' نسخة محفوظة' : ' نسخ محفوظة')
+                        : (Number(sheet.version || 1) === 1 ? ' version' : ' versions') + ' on record') + '</p></div>' +
+                    '<span class="text-[8px] font-black uppercase tracking-widest text-primary-cyan">' + escapeHtml(sheetStatusLabel(sheet.status)) + '</span>' +
                 '</div>' +
                 (rows || '<p class="text-[10px] font-bold text-gray-500">No numbers on this sheet.</p>') +
                 (problems.length
@@ -4673,7 +4697,7 @@ async function renderFitHistory() {
                     }).join('') + '</div>'
                     : '') +
                 (feedback ? '<p class="text-[10px] font-bold text-gray-400 pt-2">' + escapeHtml(feedback.summary || '') + '</p>' : '') +
-                (detail && detail.next ? '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' + escapeHtml(detail.next) + '</p>' : '') +
+                (detail && detail.next ? '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' + escapeHtml(nextLine(detail)) + '</p>' : '') +
             '</div>'
         );
     }

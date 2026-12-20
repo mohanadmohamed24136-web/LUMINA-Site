@@ -906,7 +906,7 @@
 "Delete this listing?": "حذف هذا الإعلان؟",
 "Delete this material?": "حذف هذه الخامة؟",
 "Delete this review?": "حذف هذا التقييم؟",
-"Delivered. One answer and we stop asking.": "تم التسليم. إجابة واحدة ونتوقف عن السؤال.",
+"Delivered. One answer is enough.": "تم التسليم. إجابة واحدة تكفي.",
 "Deposit due": "العربون مستحق",
 "Deposit not paid yet: do not cut.": "العربون لم يُدفع بعد: لا تقصّ.",
 "Deposit paid": "العربون مدفوع",

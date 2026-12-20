@@ -190,6 +190,11 @@ router.get('/fit-intel/sheet/:id', requireAuth, async (req, res) => {
             problems: result.problems,
             feedback: result.feedback,
             fields: provenance.fieldView(intel.garmentOrNull(profile.garment_type), profile.values_json, marks),
+            // The sentence and its code travel together: a page that speaks Arabic says the
+            // same thing from the code rather than printing an English sentence at a customer.
+            next_code: result.problems.some((p) => p.kind === 'empty_sheet')
+                ? 'sheet_empty'
+                : (result.remeasure.needed ? 'sheet_needs_look' : 'sheet_clear'),
             next: result.problems.some((p) => p.kind === 'empty_sheet')
                 ? 'This sheet has no numbers on it yet. It needs filling in before anything can be checked.'
                 : (result.remeasure.needed
