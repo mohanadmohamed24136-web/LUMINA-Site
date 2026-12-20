@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261220z3"></script>
+    <script src="assets/js/i18n.js?v=20261220z9"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <script src="assets/js/auth-return.js"></script>
     <meta charset="UTF-8">
@@ -15,11 +15,14 @@
             theme: { extend: { colors: { primary: { cyan: "#8A6A52", magenta: "#5B4636", gold: "#C9B79C" }, dark: { bg: "#14110E", card: "rgba(20, 20, 20, 0.7)", border: "rgba(255, 255, 255, 0.1)" } } } }
         };
     </script>
-    <link rel="stylesheet" href="assets/css/style.css?v=20261220z3">
+    <link rel="stylesheet" href="assets/css/style.css?v=20261220z9">
     <style>
         .msr-step[hidden] { display: none; }
         .msr-input { width: 100%; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 18px; padding: 22px 24px; font-size: 30px; font-weight: 800; color: #fff; outline: none; }
         .msr-input:focus { border-color: rgba(201, 179, 156, 0.12 ); }
+        /* The unit is a hint, not a number: it must not read as a value already typed. */
+        .msr-input::placeholder { color: rgba(255,255,255,0.22); font-size: 18px; font-weight: 700; }
+        #msr-height::placeholder { color: rgba(255,255,255,0.22); }
         .msr-card { background: rgba(20,20,20,0.7); border: 1px solid rgba(255,255,255,0.08); border-radius: 24px; }
     </style>
 
@@ -53,7 +56,7 @@
     <section class="msr-step" data-step="numbers" hidden>
         <div class="flex items-center justify-between mb-2">
             <h2 class="text-xl font-bold text-white" id="msr-field-label">Chest</h2>
-            <span class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500" id="msr-field-count">1 / 6</span>
+            <span class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500" id="msr-field-count" dir="ltr">1 / 6</span>
         </div>
         <p class="text-sm text-gray-500 mb-1" id="msr-field-hint"></p>
         <p class="text-sm text-gray-600 mb-6" dir="rtl" id="msr-field-hint-ar"></p>
@@ -134,6 +137,10 @@
     var wantsPhoto = /[?&]photo=1(&|$)/.test(window.location.search);
 
     function $(id) { return document.getElementById(id); }
+    // The page is read in one of two languages and the i18n layer already knows which.
+    // A sentence built in code cannot be a dictionary row, so it asks for both halves.
+    function AR() { return !!(window.LuminaI18n && window.LuminaI18n.getLang && window.LuminaI18n.getLang() === 'ar'); }
+    function t(en, ar) { return AR() ? ar : en; }
     function show(step) {
         if (step !== 'review') stopCamera();
         document.querySelectorAll('.msr-step').forEach(function (el) { el.hidden = el.getAttribute('data-step') !== step; });
@@ -181,16 +188,28 @@
 
     function renderField() {
         var field = state.fields[state.index];
-        $('msr-field-label').textContent = field.label_en;
+        $('msr-field-label').textContent = AR() ? (field.label_ar || field.label_en) : field.label_en;
         $('msr-field-count').textContent = (state.index + 1) + ' / ' + state.fields.length;
-        $('msr-field-hint').textContent = state.method === 'garment'
-            ? (field.kind === 'circumference'
-                ? 'Lay the T-shirt flat and measure across; we double it. ' + field.hint_en
-                : 'Lay the T-shirt flat and measure straight. ' + field.hint_en)
-            : field.hint_en;
-        $('msr-field-hint-ar').textContent = field.hint_ar;
+        if (AR()) {
+            $('msr-field-hint').textContent = state.method === 'garment'
+                ? (field.kind === 'circumference'
+                    ? 'افرد القطعة على سطح مستوٍ وقس العرض؛ نضاعف الرقم. ' + (field.hint_ar || '')
+                    : 'افرد القطعة على سطح مستوٍ وقسها مباشرة. ' + (field.hint_ar || ''))
+                : (field.hint_ar || '');
+        } else {
+            $('msr-field-hint').textContent = state.method === 'garment'
+                ? (field.kind === 'circumference'
+                    ? 'Lay the T-shirt flat and measure across; we double it. ' + field.hint_en
+                    : 'Lay the T-shirt flat and measure straight. ' + field.hint_en)
+                : field.hint_en;
+        }
+        var hintAr = $('msr-field-hint-ar');
+        hintAr.textContent = AR() ? '' : (field.hint_ar || '');
+        hintAr.hidden = AR();
         var range = limits(field);
-        $('msr-field-range').textContent = 'Between ' + range.min + ' and ' + range.max + ' cm';
+        $('msr-field-range').textContent = AR()
+            ? ('بين ' + range.min + ' و' + range.max + ' سم')
+            : ('Between ' + range.min + ' and ' + range.max + ' cm');
         $('msr-field-error').hidden = true;
         var input = $('msr-value');
         input.value = state.values[field.key] === undefined ? '' : state.values[field.key];
@@ -208,7 +227,9 @@
         var value = Number(raw);
         var range = limits(field);
         if (!isFinite(value) || value < range.min || value > range.max) {
-            error.textContent = 'Enter a number between ' + range.min + ' and ' + range.max + ' cm';
+            error.textContent = AR()
+                ? ('أدخل رقماً بين ' + range.min + ' و' + range.max + ' سم')
+                : ('Enter a number between ' + range.min + ' and ' + range.max + ' cm');
             error.hidden = false;
             return false;
         }
@@ -245,12 +266,12 @@
             row.className = 'w-full flex items-center justify-between px-5 py-4 text-left';
             var shown = effective(field);
             var sub = (state.method === 'garment' && field.kind === 'circumference' && shown !== undefined)
-                ? '<span class="block text-[10px] text-gray-500">' + state.values[field.key] + ' cm across</span>' : '';
+                ? '<span class="block text-[10px] text-gray-500">' + state.values[field.key] + t(' cm across', ' سم عرضاً') + '</span>' : '';
             if (state.estimates[field.key] !== undefined) {
-                sub += '<span class="block text-[10px] text-amber-400">Photo estimate, marked as estimated, not measured</span>';
+                sub += '<span class="block text-[10px] text-amber-400">' + t('Photo estimate, marked as estimated, not measured', 'تقدير من صورة، مسجَّل كتقدير لا كقياس') + '</span>';
             }
-            row.innerHTML = '<span class="text-sm text-gray-300">' + field.label_en + '</span>'
-                + '<span class="text-sm font-black text-white text-right">' + (shown === undefined ? '—' : shown + ' cm') + sub + '</span>';
+            row.innerHTML = '<span class="text-sm text-gray-300">' + (AR() ? (field.label_ar || field.label_en) : field.label_en) + '</span>'
+                + '<span class="text-sm font-black text-white text-right">' + (shown === undefined ? '—' : shown + t(' cm', ' سم')) + sub + '</span>';
             row.addEventListener('click', function () { state.index = i; renderField(); show('numbers'); });
             host.appendChild(row);
         });
@@ -296,37 +317,42 @@
         }).filter(Boolean);
         if (!rows.length) { host.hidden = true; host.innerHTML = ''; return; }
         host.hidden = false;
-        host.innerHTML = '<div class="text-[10px] font-black uppercase tracking-[0.25em] text-gray-500 mb-3">Photo estimates on this sheet</div>';
+        host.innerHTML = '<div class="text-[10px] font-black uppercase tracking-[0.25em] text-gray-500 mb-3">' + t('Photo estimates on this sheet', 'تقديرات من صورة على هذه الورقة') + '</div>';
         rows.forEach(function (row) {
             var line = document.createElement('div');
             line.className = 'flex items-center justify-between gap-3 py-2';
-            var mineText = row.mine === undefined ? 'nothing yet' : row.mine + ' cm now';
-            line.innerHTML = '<div><div class="text-sm text-white">' + row.field.label_en + '</div>'
-                + '<div class="text-[10px] text-gray-500">Photo suggests ' + row.estimate + ' cm · you have ' + mineText + '</div></div>';
+            var mineText = row.mine === undefined ? t('nothing yet', 'لا رقم بعد') : row.mine + t(' cm now', ' سم الآن');
+            line.innerHTML = '<div><div class="text-sm text-white">' + (AR() ? (row.field.label_ar || row.field.label_en) : row.field.label_en) + '</div>'
+                + '<div class="text-[10px] text-gray-500">' + (AR()
+                    ? ('الصورة تقترح ' + row.estimate + ' سم · عندك ' + mineText)
+                    : ('Photo suggests ' + row.estimate + ' cm · you have ' + mineText)) + '</div></div>';
             var use = document.createElement('button');
             use.type = 'button';
             use.className = 'px-3 py-2 rounded-lg bg-white/10 text-white border border-white/15 text-[10px] font-black uppercase tracking-widest';
-            use.textContent = 'Use ' + row.estimate + ' cm';
+            use.textContent = t('Use ' + row.estimate + ' cm', 'استخدم ' + row.estimate + ' سم');
             use.addEventListener('click', function () {
                 state.values[row.field.key] = row.estimate;
                 state.estimates[row.field.key] = row.estimate;
                 renderSummary();
                 renderEstimateOffers();
-                note(row.field.label_en + ' set from the photo. It will be saved as an estimate, not a measurement.');
+                var fieldName = AR() ? (row.field.label_ar || row.field.label_en) : row.field.label_en;
+                note(t(fieldName + ' set from the photo. It will be saved as an estimate, not a measurement.',
+                       'تم تعيين ' + fieldName + ' من الصورة. سيُحفظ كتقدير لا كقياس.'));
             });
             line.appendChild(use);
             host.appendChild(line);
         });
         var foot = document.createElement('p');
         foot.className = 'text-[10px] text-gray-500 mt-2';
-        foot.textContent = 'Taking an estimate keeps it labelled as an estimate on your sheet. Nothing here is called measured.';
+        foot.textContent = t('Taking an estimate keeps it labelled as an estimate on your sheet. Nothing here is called measured.',
+            'أخذ التقدير يُبقيه موسوماً كتقدير على ورقتك. ولا شيء هنا يُسمّى قياساً.');
         host.appendChild(foot);
     }
 
     function submit() {
         var missing = state.fields.filter(function (f) { return effective(f) === undefined; });
         if (missing.length > 0) {
-            note('Still missing: ' + missing.map(function (f) { return f.label_en; }).join(', '), true);
+            note(t('Still missing: ', 'ما زال ناقصاً: ') + missing.map(function (f) { return AR() ? (f.label_ar || f.label_en) : f.label_en; }).join(t(', ', '، ')), true);
             return;
         }
         state.height = $('msr-height').value;
@@ -344,7 +370,7 @@
         create
             .then(function () { return api('/measurements/' + state.sheetId, { method: 'PUT', body: JSON.stringify(payload) }); })
             .then(function () { return api('/measurements/' + state.sheetId + '/submit', { method: 'POST', body: '{}' }); })
-            .then(function () { show('done'); note('Sheet #' + state.sheetId + ' submitted.'); })
+            .then(function (body) { show('done'); note(serverMessage(body) || t('Sheet #' + state.sheetId + ' submitted.', 'أُرسلت ورقة القياس رقم ' + state.sheetId + '.')); })
             .then(function () {
                 return api('/measurements/' + state.sheetId).then(function (sheet) {
                     renderConfidence(sheet);
@@ -382,13 +408,14 @@
         stopCamera();
         photoNote(message, true);
         var pick = $('msr-photo-pick');
-        if (pick) pick.textContent = 'Use my phone\'s camera app instead';
+        if (pick) pick.textContent = t('Use my phone\'s camera app instead', 'استخدم كاميرا هاتفك بدلاً منها');
     }
 
     function startCamera() {
         photoNote('');
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            offerFileInstead('This browser cannot open the camera. Use your phone\'s camera app instead, or keep the tape numbers.');
+            offerFileInstead(t('This browser cannot open the camera. Use your phone\'s camera app instead, or keep the tape numbers.',
+                'هذا المتصفح لا يفتح الكاميرا. استخدم كاميرا هاتفك بدلاً منها، أو أبقِ أرقام الشريط.'));
             return;
         }
         navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } }, audio: false })
@@ -402,8 +429,10 @@
             .catch(function (err) {
                 var blocked = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError' || err.name === 'NotReadableError');
                 offerFileInstead(blocked
-                    ? 'The camera is blocked. Allow it in your browser settings, or use your phone\'s camera app instead.'
-                    : 'We could not open the camera. Use your phone\'s camera app instead, or keep the tape numbers.');
+                    ? t('The camera is blocked. Allow it in your browser settings, or use your phone\'s camera app instead.',
+                        'الكاميرا محظورة. اسمح بها من إعدادات المتصفح، أو استخدم كاميرا هاتفك بدلاً منها.')
+                    : t('We could not open the camera. Use your phone\'s camera app instead, or keep the tape numbers.',
+                        'تعذّر فتح الكاميرا. استخدم كاميرا هاتفك بدلاً منها، أو أبقِ أرقام الشريط.'));
             });
     }
 
@@ -465,7 +494,7 @@
         var width = video.videoWidth || 0;
         var height = video.videoHeight || 0;
         if (!width || !height) {
-            photoNote('The camera has not started yet. Give it a second and try again.', true);
+            photoNote(t('The camera has not started yet. Give it a second and try again.', 'الكاميرا لم تبدأ بعد. أمهلها لحظة ثم أعد المحاولة.'), true);
             return;
         }
         var scale = Math.min(1, 720 / Math.max(width, height));
@@ -508,19 +537,19 @@
         var file = input.files && input.files[0];
         if (!file) return;
         camera.busy = true;
-        photoNote('Reading the photo...');
+        photoNote(t('Reading the photo...', 'جارٍ قراءة الصورة...'));
         photoToCanvas(file)
             .then(runCheck)
             .catch(function () {
                 camera.busy = false;
-                photoNote('That photo could not be read. Try another one, or keep the tape numbers.', true);
+                photoNote(t('That photo could not be read. Try another one, or keep the tape numbers.', 'تعذّرت قراءة هذه الصورة. جرّب صورة أخرى، أو أبقِ أرقام الشريط.'), true);
             })
             .then(function () { input.value = ''; });
     }
 
     function runCheck(canvas) {
         camera.busy = true;
-        photoNote('Reading the photo...');
+        photoNote(t('Reading the photo...', 'جارٍ قراءة الصورة...'));
         // The height typed on this screen is what turns pixels into centimetres,
         // so read it here rather than only when the sheet is submitted.
         var heightField = $('msr-height');
@@ -530,20 +559,24 @@
             .then(function (result) {
                 var pose = result && result.landmarks && result.landmarks[0];
                 if (!pose) {
-                    photoNote('We could not find a person in the photo. Stand further back so your whole body is in the frame, or keep the tape numbers.', true);
+                    photoNote(t('We could not find a person in the photo. Stand further back so your whole body is in the frame, or keep the tape numbers.',
+                        'لم نجد شخصاً في الصورة. قف أبعد قليلاً ليدخل جسمك كله في الإطار، أو أبقِ أرقام الشريط.'), true);
                     return null;
                 }
                 var estimate = shoulderEstimate(pose, canvas.width, canvas.height);
                 if (!estimate) {
-                    photoNote('The photo was not clear enough to read a shoulder. Stand straight on in good light, or keep the tape numbers.', true);
+                    photoNote(t('The photo was not clear enough to read a shoulder. Stand straight on in good light, or keep the tape numbers.',
+                        'الصورة لم تكن واضحة بما يكفي لقراءة الكتف. قف مستقبلاً في ضوء جيد، أو أبقِ أرقام الشريط.'), true);
                     return null;
                 }
                 if (estimate.needsHeight) {
-                    photoNote('Add your height above, then take the photo again, so we can turn the photo into centimetres.', true);
+                    photoNote(t('Add your height above, then take the photo again, so we can turn the photo into centimetres.',
+                        'أضف طولك في الأعلى ثم التقط الصورة مرة أخرى، حتى نحوّل الصورة إلى سنتيمترات.'), true);
                     return null;
                 }
                 if (estimate.cm < 30 || estimate.cm > 65) {
-                    photoNote('The photo gave an unlikely shoulder, so we are ignoring it. Your tape numbers stand.', true);
+                    photoNote(t('The photo gave an unlikely shoulder, so we are ignoring it. Your tape numbers stand.',
+                        'أعطت الصورة عرض كتف غير معقول، فتركناه. وأرقام الشريط تبقى كما هي.'), true);
                     return null;
                 }
                 // A sheet that is already submitted will not take an estimate, and
@@ -561,7 +594,8 @@
             })
             .catch(function (err) {
                 if (window.console) console.error('Photo check failed:', err && (err.message || err));
-                photoNote('The photo check is not available right now. Nothing is lost: your tape numbers are all we need.', true);
+                photoNote(t('The photo check is not available right now. Nothing is lost: your tape numbers are all we need.',
+                    'التحقق بالصورة غير متاح الآن. ولم يضع شيء: أرقام الشريط هي كل ما نحتاجه.'), true);
             })
             .then(function () { camera.busy = false; stopCamera(); });
     }
@@ -575,22 +609,24 @@
             || (gap !== null && Math.abs(gap) > 5 ? { field: 'shoulder', estimate: estimate, entered: Number(mine), gap: gap } : null);
         // Nothing typed yet: the photo can fill the one number it can see.
         if (mine === undefined) {
-            offerUse(estimate, 'The photo suggests ' + estimate + ' cm at the shoulder. You have no shoulder number yet. ');
+            offerUse(estimate, t('The photo suggests ' + estimate + ' cm at the shoulder. You have no shoulder number yet. ',
+                'تقترح الصورة ' + estimate + ' سم عند الكتف. وليس عندك رقم للكتف بعد. '));
             return;
         }
         if (!contested) {
-            photoNote('The photo agrees with your numbers. Nothing to change.');
+            photoNote(t('The photo agrees with your numbers. Nothing to change.', 'الصورة توافق أرقامك. لا شيء يحتاج تغييراً.'));
             return;
         }
         var host = $('msr-photo-status');
         host.textContent = '';
         host.className = 'text-xs mt-3 text-gray-400';
-        host.appendChild(document.createTextNode('The photo suggests ' + estimate + ' cm at the shoulder. You entered ' + mine + ' cm. Which is right? '));
+        host.appendChild(document.createTextNode(t('The photo suggests ' + estimate + ' cm at the shoulder. You entered ' + mine + ' cm. Which is right? ',
+            'تقترح الصورة ' + estimate + ' سم عند الكتف، وأنت كتبت ' + mine + ' سم. أيّهما الصحيح؟ ')));
         var keep = document.createElement('button');
         keep.type = 'button';
         keep.className = 'ml-2 px-3 py-2 rounded-lg bg-white/10 text-white text-[10px] font-black uppercase tracking-widest';
-        keep.textContent = 'Keep mine';
-        keep.addEventListener('click', function () { photoNote('Keeping your tape number.'); });
+        keep.textContent = t('Keep mine', 'أبقِ رقمي');
+        keep.addEventListener('click', function () { photoNote(t('Keeping your tape number.', 'أبقينا رقم الشريط كما هو.')); });
         host.appendChild(keep);
         offerUse(estimate, null);
     }
@@ -605,7 +641,7 @@
         var use = document.createElement('button');
         use.type = 'button';
         use.className = 'ml-2 px-3 py-2 rounded-lg bg-primary-cyan text-black text-[10px] font-black uppercase tracking-widest';
-        use.textContent = 'Use ' + estimate + ' cm';
+        use.textContent = t('Use ' + estimate + ' cm', 'استخدم ' + estimate + ' سم');
         use.addEventListener('click', function () {
             var shoulderField = state.fields.filter(function (f) { return f.key === 'shoulder'; })[0];
             if (shoulderField) {
@@ -615,7 +651,8 @@
             if (shoulderField) state.estimates[shoulderField.key] = estimate;
             renderSummary();
             renderEstimateOffers();
-            photoNote('Shoulder set to ' + estimate + ' cm from the photo. It will be saved as an estimate, not a measurement.');
+            photoNote(t('Shoulder set to ' + estimate + ' cm from the photo. It will be saved as an estimate, not a measurement.',
+                'تم تعيين الكتف على ' + estimate + ' سم من الصورة. سيُحفظ كتقدير لا كقياس.'));
         });
         host.appendChild(use);
     }
@@ -643,6 +680,25 @@
     // The four garments the sheet knows, in the words an Egyptian customer uses. The key is
     // what the server stores; the label is what a person reads.
     var GARMENTS_IN_ARABIC = { tshirt: 'تي شيرت', shirt: 'قميص', trousers: 'بنطلون', dress: 'فستان' };
+
+    // The four states a sheet moves through, in the words a customer reads rather than
+    // the word the table stores.
+    var SHEET_STATUS = {
+        draft: { en: 'a draft', ar: 'مسودة' },
+        submitted: { en: 'submitted', ar: 'مُرسلة' },
+        re_measure: { en: 'waiting for a re-measure', ar: 'في انتظار إعادة قياس' },
+        cleared: { en: 'checked and cleared', ar: 'تمت مراجعتها' }
+    };
+    function sheetStatusWords(status) {
+        var pair = SHEET_STATUS[String(status || '')];
+        if (!pair) return String(status || '');
+        return AR() ? pair.ar : pair.en;
+    }
+    function sheetLine(id, status) {
+        return AR()
+            ? ('ورقة القياس رقم ' + id + ': ' + sheetStatusWords(status) + '.')
+            : ('Sheet #' + id + ' is ' + sheetStatusWords(status) + '.');
+    }
 
     function garmentNameArabic(key, fallback) {
         return GARMENTS_IN_ARABIC[key] || fallback || key;
@@ -704,10 +760,10 @@
                     state.values = sheet.values || {};
                     state.height = sheet.height_cm || '';
                     state.serverEstimates = estimatesFromSheet(sheet);
-                    note('Sheet #' + sheet.id + ' is ' + sheet.status + '.');
+                    note(sheetLine(sheet.id, sheet.status));
                 } else {
                     state.serverEstimates = {};
-                    note('New sheet.');
+                    note(t('New sheet.', 'ورقة جديدة.'));
                 }
                 renderEstimateOffers();
                 show('method');
@@ -724,10 +780,10 @@
             row.className = 'flex items-start justify-between gap-3';
             var tone = f.status === 'professionally_verified' ? 'text-primary-cyan'
                 : (f.status === 'needs_confirmation' || f.status === 'recheck_recommended') ? 'text-amber-400' : 'text-gray-400';
-            row.innerHTML = '<div><div class="text-sm text-white">' + f.label_en + '</div>'
-                + '<div class="text-[11px] text-gray-500">' + (f.reason_en || '') + '</div></div>'
-                + '<div class="text-right shrink-0"><div class="text-sm font-black text-white">' + (f.value === null ? '—' : f.value + ' cm') + '</div>'
-                + '<div class="text-[10px] font-black uppercase tracking-wider ' + tone + '">' + f.status_en + '</div></div>';
+            row.innerHTML = '<div><div class="text-sm text-white">' + (AR() ? (f.label_ar || f.label_en) : f.label_en) + '</div>'
+                + '<div class="text-[11px] text-gray-500">' + ((AR() ? (f.reason_ar || f.reason_en) : f.reason_en) || '') + '</div></div>'
+                + '<div class="text-right shrink-0"><div class="text-sm font-black text-white">' + (f.value === null ? '—' : f.value + t(' cm', ' سم')) + '</div>'
+                + '<div class="text-[10px] font-black uppercase tracking-wider ' + tone + '">' + (AR() ? (f.status_ar || f.status_en) : f.status_en) + '</div></div>';
             host.appendChild(row);
         });
         card.hidden = false;
@@ -754,7 +810,7 @@
         title.textContent = item.product_name || 'Your piece';
         var sub = document.createElement('p');
         sub.className = 'text-[10px] text-gray-500 mb-3';
-        sub.textContent = 'Delivered. One answer and we stop asking.';
+        sub.textContent = t('Delivered. One answer and we stop asking.', 'وصلت. إجابة واحدة ونكف عن السؤال.');
         wrap.appendChild(title); wrap.appendChild(sub);
 
         var results = document.createElement('div');
@@ -764,15 +820,15 @@
         areasBox.hidden = true;
         var areaLabel = document.createElement('p');
         areaLabel.className = 'text-[10px] uppercase tracking-wider text-gray-500 mb-2';
-        areaLabel.textContent = 'Which area?';
+        areaLabel.textContent = t('Which area?', 'أي منطقة؟');
         var areaGrid = document.createElement('div');
         areaGrid.className = 'flex flex-wrap gap-2';
         areasBox.appendChild(areaLabel); areasBox.appendChild(areaGrid);
 
-        [['too_tight', 'Too tight'], ['suitable', 'Just right'], ['too_loose', 'Too loose']].forEach(function (pair) {
+        [['too_tight', 'Too tight', 'ضيقة'], ['suitable', 'Just right', 'مضبوطة'], ['too_loose', 'Too loose', 'واسعة']].forEach(function (pair) {
             var b = document.createElement('button');
             b.type = 'button';
-            b.textContent = pair[1];
+            b.textContent = t(pair[1], pair[2]);
             b.className = 'py-2 rounded-xl bg-white/5 text-white text-[11px] font-bold';
             b.addEventListener('click', function () {
                 draft.fit_result = pair[0];
@@ -788,7 +844,7 @@
         state.fields.forEach(function (f) {
             var t = document.createElement('button');
             t.type = 'button';
-            t.textContent = f.label_en;
+            t.textContent = AR() ? (f.label_ar || f.label_en) : f.label_en;
             t.className = 'px-3 py-1 rounded-full bg-white/5 text-white text-[10px]';
             t.addEventListener('click', function () {
                 var at = draft.areas.indexOf(f.key);
@@ -805,10 +861,10 @@
 
         var extras = document.createElement('div');
         extras.className = 'flex flex-wrap gap-2 mb-3';
-        [['length_ok', 'Length is right'], ['would_repeat', 'Would order again']].forEach(function (pair) {
+        [['length_ok', 'Length is right', 'الطول مناسب'], ['would_repeat', 'Would order again', 'أطلبها مرة أخرى']].forEach(function (pair) {
             var b = document.createElement('button');
             b.type = 'button';
-            b.textContent = pair[1];
+            b.textContent = t(pair[1], pair[2]);
             b.className = 'px-3 py-1 rounded-full bg-white/5 text-white text-[10px]';
             b.addEventListener('click', function () {
                 draft[pair[0]] = draft[pair[0]] === true ? null : true;
@@ -821,12 +877,12 @@
 
         var send = document.createElement('button');
         send.type = 'button';
-        send.textContent = 'Send feedback';
+        send.textContent = t('Send feedback', 'أرسل رأيك');
         send.className = 'w-full py-3 rounded-xl bg-white/10 text-white text-[11px] font-black uppercase tracking-widest';
         var status = document.createElement('p');
         status.className = 'text-[11px] text-gray-500 mt-2';
         send.addEventListener('click', function () {
-            if (!draft.fit_result) { status.textContent = 'Pick how it fitted first.'; return; }
+            if (!draft.fit_result) { status.textContent = t('Pick how it fitted first.', 'اختر أولاً كيف جاءت القَصّة.'); return; }
             send.disabled = true;
             api('/measurements/feedback', {
                 method: 'POST',
@@ -838,7 +894,7 @@
                     would_repeat: draft.would_repeat
                 })
             }).then(function () {
-                wrap.innerHTML = '<p class="text-sm text-primary-cyan font-bold">Thank you. Saved against the sheet this piece was cut from.</p>';
+                wrap.innerHTML = '<p class="text-sm text-primary-cyan font-bold">' + t('Thank you. Saved against the sheet this piece was cut from.', 'شكراً لك. حُفظ رأيك على الورقة التي قُصّت منها هذه القطعة.') + '</p>';
             }).catch(function (err) {
                 send.disabled = false;
                 status.textContent = err.message;
@@ -866,9 +922,11 @@
                 var sheet = (me.sheets || []).filter(function (s) { return s.garment_type === state.garment; })[0];
                 if (!wantsPhoto && sheet && sheet.status !== 'draft' && sheet.status !== 're_measure') {
                     show('done');
-                    $('msr-done-text').textContent = 'Your measurements were submitted on '
-                        + LuminaDate.date(sheet.updated_at) + '. We will come back to you within 24 hours if anything needs a second look.';
-                    note('Sheet #' + sheet.id + ' is ' + sheet.status + '.');
+                    $('msr-done-text').textContent = AR()
+                        ? ('أُرسلت مقاساتك في ' + LuminaDate.date(sheet.updated_at) + '. نراجع كل ورقة قبل أن تذهب إلى الورشة، ونعود إليك خلال 24 ساعة إن احتاج شيء نظرة ثانية.')
+                        : ('Your measurements were submitted on '
+                            + LuminaDate.date(sheet.updated_at) + '. We will come back to you within 24 hours if anything needs a second look.');
+                    note(sheetLine(sheet.id, sheet.status));
                     renderConfidence(sheet);
                     loadFeedback(sheet.id);
                     return;
@@ -889,10 +947,11 @@
                     show('review');
                     var startBtn = $('msr-photo-start');
                     if (startBtn && startBtn.scrollIntoView) startBtn.scrollIntoView({ block: 'center' });
-                    note('Photo check only. Nothing you typed changes unless you tap the number the photo suggests.');
+                    note(t('Photo check only. Nothing you typed changes unless you tap the number the photo suggests.',
+                        'التحقق بالصورة فقط. لا يتغيّر أي رقم كتبته إلا إذا لمست الرقم الذي تقترحه الصورة.'));
                 } else {
                     if (state.index === 0 && Object.keys(state.values).length === 0) show('method');
-                    note('Signed in. We keep these numbers for your next order.');
+                    note(t('Signed in. We keep these numbers for your next order.', 'أنت مسجّل الدخول. نحفظ هذه الأرقام لطلبك القادم.'));
                 }
             })
             .catch(function (err) { note(err.message, true); });
