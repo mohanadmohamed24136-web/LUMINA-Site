@@ -477,6 +477,12 @@ function updateUI() {
     updateCartBadge();
 }
 
+// A page is told about a language change by exactly one event per change. Two
+// switches and two layers can otherwise announce the same change twice, which draws
+// the page twice and repeats every fetch behind it.
+var langAnnounced = false;
+document.addEventListener('lumina:lang', function () { langAnnounced = true; });
+
 function toggleLang() {
     const next = currentLang === 'en' ? 'ar' : 'en';
     setCookie('lang', next, 365);
@@ -488,11 +494,17 @@ function toggleLang() {
     // apply its own, unchanged language on top, so the two layers ended up disagreeing.
     if (window.LuminaI18n && typeof window.LuminaI18n.setLang === 'function') {
         const before = window.LuminaI18n.getLang();
+        langAnnounced = false;
         window.LuminaI18n.setLang(next);
-        // setLang only announces a change. If the layer was already on this language,
-        // the page still has to be told, or it keeps the language it was drawn in.
+        // setLang announces a change itself, so nothing is dispatched here when it did.
+        // It does not when the layer was already on this language, which is the case
+        // when the layer called this button; then the page is told here, once.
         if (before === next) {
-            document.dispatchEvent(new CustomEvent('lumina:lang', { detail: { lang: next } }));
+            setTimeout(function () {
+                if (langAnnounced) return;
+                langAnnounced = true;
+                document.dispatchEvent(new CustomEvent('lumina:lang', { detail: { lang: next } }));
+            }, 0);
         }
     } else if (window.LuminaI18n) {
         window.LuminaI18n.apply();
