@@ -545,6 +545,33 @@ router.post('/admin/business/requests/:id/quotation', requireAuth, requireAdmin,
 
 // A batch is refused unless the sample is approved. That refusal is the whole point of
 // the sample step, so it is checked against the stored decision, not the request body.
+// A sample is made by LUMINA and approved by the customer. The operator records that
+// it went out; the decision stays with the business that has to wear the result.
+router.post('/admin/business/requests/:id/sample-sent', requireAuth, requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const id = Number(req.params.id);
+        const [rows] = await connection.execute('SELECT * FROM business_requests WHERE id = ?', [id]);
+        if (!rows[0]) return res.status(404).json({ error: 'Request not found', code: 'business_request_not_found' });
+        const note = String((req.body || {}).note || '').slice(0, 500) || null;
+        await connection.execute(
+            `INSERT INTO business_samples (request_id, status, note, decided_by, decided_at)
+             VALUES (?, 'requested', ?, ?, NOW())
+             ON DUPLICATE KEY UPDATE status = IF(status = 'approved', status, 'requested'), note = VALUES(note), decided_at = NOW()`,
+            [id, note, req.user.email]
+        );
+        const [fresh] = await connection.execute('SELECT * FROM business_requests WHERE id = ?', [id]);
+        res.json({ request: await requestDetail(connection, fresh[0]) });
+    } catch (err) {
+        console.error('Admin sample sent error:', err.message);
+        res.status(500).json({ error: 'Could not record the sample' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 router.post('/admin/business/requests/:id/batches', requireAuth, requireAdmin, async (req, res) => {
     let connection;
     try {

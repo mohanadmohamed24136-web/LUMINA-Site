@@ -12,7 +12,7 @@
         ? 'http://localhost:3000/api'
         : window.location.origin + '/api';
 
-    var VIEWS = ['overview', 'executive', 'orders', 'products', 'measurements', 'materials', 'suppliers', 'production', 'analytics', 'moderation', 'gallery', 'designers', 'customers', 'conversations', 'feedback', 'money'];
+    var VIEWS = ['overview', 'executive', 'orders', 'products', 'measurements', 'materials', 'suppliers', 'production', 'analytics', 'moderation', 'gallery', 'designers', 'customers', 'conversations', 'feedback', 'money', 'business', 'occasions'];
     // The sidebar calls the last screen "Revenue", so that is the name people put
     // in the URL. The view is keyed "money" internally: accept either name, and
     // keep the address bar on the one people expect.
@@ -2232,6 +2232,174 @@
         el.hidden = !(value > 0);
     }
 
+    // LUMINA for Business, seen from the operator's side. A bulk request that only the
+    // customer can see is a hole: this screen is where a quotation is issued, a sample
+    // recorded as sent, and a delivery batch written down.
+    function renderBusiness() {
+        var host = $('#business-body');
+        if (!host) return;
+        host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">Reading the bulk requests…</div></div>';
+        request('/admin/business/requests').then(function (data) {
+            var rows = (data && data.requests) || [];
+            var html = '<div class="adm-card">';
+            html += '<div class="adm-card-head"><div><div class="adm-section-title">Bulk requests</div>' +
+                '<div class="adm-hint">Every request a company has placed, with the state it is actually in. A quotation is issued here, not by hand in the database.</div></div>' +
+                '<button class="adm-btn" data-biz-refresh="1">Refresh</button></div>';
+            html += table('<th>Company</th><th>Request</th><th>Deadline</th><th>Stage</th><th>Quotation</th><th>Sample</th><th>Delivery</th><th class="adm-num">Actions</th>',
+                rows.map(function (r) {
+                    var quote = r.quotation
+                        ? '<div class="adm-cell-main">' + money(r.quotation.total_amount) + '</div><div class="adm-cell-sub">' + esc(r.quotation.status || '') + (r.quotation.unit_price ? ' · ' + money(r.quotation.unit_price) + ' a unit' : '') + '</div>'
+                        : '<span class="adm-hint">not sent</span>';
+                    var sample = r.sample_state
+                        ? '<div class="adm-cell-main">' + esc(r.sample_state.state || '') + '</div><div class="adm-cell-sub">' + esc(r.sample_state.label || '') + '</div>'
+                        : '<span class="adm-hint">none</span>';
+                    var batch = r.batch_state
+                        ? '<div class="adm-cell-main">' + Number(r.batch_state.delivered || 0) + ' of ' + Number(r.batch_state.ordered || 0) + '</div><div class="adm-cell-sub">' + Number(r.batch_state.remaining || 0) + ' to go</div>'
+                        : '<span class="adm-hint">none</span>';
+                    return '<tr>' +
+                        '<td><div class="adm-cell-main">' + esc(r.company_name || 'unknown company') + '</div><div class="adm-cell-sub">' + esc(r.owner_email || '') + '</div></td>' +
+                        '<td><div class="adm-cell-main">' + esc(r.code || ('#' + r.id)) + '</div><div class="adm-cell-sub">' + esc(r.garment_type || '') + ' · ' + Number(r.quantity || 0) + ' units</div></td>' +
+                        '<td>' + esc(r.deadline || 'not set') + '</td>' +
+                        '<td>' + pill(r.stage === 'delivered' ? 'confirmed' : (r.stage && r.stage.indexOf('waiting') === 0 ? 'pending' : 'neutral'), r.stage || 'unknown') + '</td>' +
+                        '<td>' + quote + '</td>' +
+                        '<td>' + sample + '</td>' +
+                        '<td>' + batch + '</td>' +
+                        '<td class="adm-num"><div class="adm-actions">' +
+                        '<button class="adm-btn adm-btn--sm" data-biz-quote="' + r.id + '" data-biz-code="' + esc(r.code || '') + '" data-biz-qty="' + Number(r.quantity || 0) + '">Quotation</button>' +
+                        '<button class="adm-btn adm-btn--sm" data-biz-sample="' + r.id + '">Sample sent</button>' +
+                        '<button class="adm-btn adm-btn--sm" data-biz-batch="' + r.id + '" data-biz-qty="' + Number(r.quantity || 0) + '">Delivery</button>' +
+                        '</div></td></tr>';
+                }).join(''),
+                emptyState('No bulk requests yet', 'A company profile and a request appear here the moment one is submitted.'));
+            html += '</div>';
+            host.innerHTML = html;
+        }).catch(function (err) {
+            host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">' + esc(err.message || 'The bulk requests could not be read') + '</div></div>';
+        });
+    }
+
+    function openBusinessQuotation(id, code, quantity) {
+        modal.show({
+            title: 'Issue a quotation · ' + (code || ('#' + id)),
+            body: '<div class="adm-field"><label class="adm-label" for="bq-total">Total for the request, in EGP</label>' +
+                '<input class="adm-input" id="bq-total" inputmode="decimal" placeholder="' + (quantity ? String(quantity * 200) : '0') + '"></div>' +
+                '<div class="adm-field"><label class="adm-label" for="bq-unit">Unit price, in EGP</label>' +
+                '<input class="adm-input" id="bq-unit" inputmode="decimal" placeholder="left empty it is the total divided by the units"></div>' +
+                '<div class="adm-field"><label class="adm-label" for="bq-note">What it covers</label>' +
+                '<textarea class="adm-input" id="bq-note" rows="3"></textarea></div>' +
+                '<p class="adm-hint">The company accepts it from their own page. Nothing is charged here.</p>',
+            actions: [
+                { label: 'Cancel', onClick: function () { modal.close(); } },
+                { label: 'Send the quotation', kind: 'primary', onClick: function (btn) {
+                    var total = Number($('#bq-total').value);
+                    if (!Number.isFinite(total) || total <= 0) { toast('A quotation needs a total above zero', 'err'); return; }
+                    var body = { total_amount: total, note: $('#bq-note').value };
+                    var unit = Number($('#bq-unit').value);
+                    if (Number.isFinite(unit) && unit > 0) body.unit_price = unit;
+                    btn.disabled = true;
+                    request('/admin/business/requests/' + id + '/quotation', { method: 'POST', body: body })
+                        .then(function () { modal.close(); toast('Quotation sent', 'ok'); renderBusiness(); })
+                        .catch(function (err) { btn.disabled = false; toast(err.message || 'The quotation was not sent', 'err'); });
+                } }
+            ]
+        });
+    }
+
+    function openBusinessSample(id) {
+        modal.show({
+            title: 'Record the sample as sent',
+            body: '<div class="adm-field"><label class="adm-label" for="bs-note">What was sent</label>' +
+                '<textarea class="adm-input" id="bs-note" rows="3" placeholder="the piece, the fabric, anything the company should look at"></textarea></div>' +
+                '<p class="adm-hint">The company approves or asks for changes from their own page. This records that the sample went out; it does not decide for them.</p>',
+            actions: [
+                { label: 'Cancel', onClick: function () { modal.close(); } },
+                { label: 'Record it', kind: 'primary', onClick: function (btn) {
+                    btn.disabled = true;
+                    request('/admin/business/requests/' + id + '/sample-sent', { method: 'POST', body: { note: $('#bs-note').value } })
+                        .then(function () { modal.close(); toast('Sample recorded', 'ok'); renderBusiness(); })
+                        .catch(function (err) { btn.disabled = false; toast(err.message || 'The sample was not recorded', 'err'); });
+                } }
+            ]
+        });
+    }
+
+    function openBusinessBatch(id, quantity) {
+        modal.show({
+            title: 'Record a delivery batch',
+            body: '<div class="adm-field"><label class="adm-label" for="bb-units">Units in this batch</label>' +
+                '<input class="adm-input" id="bb-units" inputmode="numeric" placeholder="' + (quantity ? String(quantity) : '0') + '"></div>' +
+                '<div class="adm-field"><label class="adm-label" for="bb-note">Note</label>' +
+                '<input class="adm-input" id="bb-note" placeholder="courier, day, anything worth keeping"></div>' +
+                '<p class="adm-hint">A batch is refused until the company has approved the sample. That is the rule the product promises, not a preference.</p>',
+            actions: [
+                { label: 'Cancel', onClick: function () { modal.close(); } },
+                { label: 'Record the batch', kind: 'primary', onClick: function (btn) {
+                    var units = Number($('#bb-units').value);
+                    if (!Number.isFinite(units) || units <= 0) { toast('A batch needs a number of units', 'err'); return; }
+                    btn.disabled = true;
+                    request('/admin/business/requests/' + id + '/batches', { method: 'POST', body: { units: units, note: $('#bb-note').value } })
+                        .then(function () { modal.close(); toast('Batch recorded', 'ok'); renderBusiness(); })
+                        .catch(function (err) { btn.disabled = false; toast(err.message || 'The batch was not recorded', 'err'); });
+                } }
+            ]
+        });
+    }
+
+    // Occasion groups, seen from the operator's side. LUMINA makes the pieces, so the
+    // numbers are here; what is not here is anything a member did not give for this:
+    // there are no body photos in the product at all.
+    function renderOccasions() {
+        var host = $('#occasions-body');
+        if (!host) return;
+        host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">Reading the groups…</div></div>';
+        request('/admin/occasions').then(function (data) {
+            var groups = (data && data.groups) || [];
+            var html = '<div class="adm-card">';
+            html += '<div class="adm-card-head"><div><div class="adm-section-title">Occasion groups</div>' +
+                '<div class="adm-hint">Each group with its organiser, how far its members have got, its quotation, and the numbers LUMINA cuts from.</div></div>' +
+                '<button class="adm-btn" data-occ-refresh="1">Refresh</button></div>';
+            html += table('<th>Group</th><th>Organiser</th><th>Stage</th><th>Members</th><th>Quotation</th><th>Deadline</th><th class="adm-num">Actions</th>',
+                groups.map(function (g) {
+                    return '<tr>' +
+                        '<td><div class="adm-cell-main">' + esc(g.title) + '</div><div class="adm-cell-sub">' + esc(g.code || '') + (g.occasion ? ' · ' + esc(g.occasion) : '') + '</div></td>' +
+                        '<td>' + esc(g.organiser_email || 'unknown') + '</td>' +
+                        '<td>' + pill(g.stage === 'ready' ? 'confirmed' : 'neutral', g.stage || 'unknown') + '</td>' +
+                        '<td><div class="adm-cell-main">' + Number(g.member_count || 0) + ' members</div><div class="adm-cell-sub">' + Number(g.measured_count || 0) + ' measured · ' + Number(g.approved_count || 0) + ' approved</div></td>' +
+                        '<td>' + (g.quotation ? money(g.quotation.total_amount) : '<span class="adm-hint">not issued</span>') + '</td>' +
+                        '<td>' + esc(g.deadline || 'not set') + '<div class="adm-cell-sub">' + esc((g.deadline_state && g.deadline_state.label) || '') + '</div></td>' +
+                        '<td class="adm-num"><button class="adm-btn adm-btn--sm" data-occ-open="' + g.id + '">Open</button></td></tr>';
+                }).join(''),
+                emptyState('No occasion groups yet', 'A group appears here as soon as a customer starts one.'));
+            html += '</div>';
+            host.innerHTML = html;
+            state.data.occasions = groups;
+        }).catch(function (err) {
+            host.innerHTML = '<div class="adm-card"><div class="adm-card-body adm-muted">' + esc(err.message || 'The groups could not be read') + '</div></div>';
+        });
+    }
+
+    function openOccasionGroup(id) {
+        var group = ((state.data.occasions || []).filter(function (g) { return Number(g.id) === Number(id); })[0]) || null;
+        if (!group) { toast('That group is not in the list any more', 'err'); return; }
+        var rows = (group.members || []).map(function (m) {
+            var numbers = m.measurements || {};
+            var keys = Object.keys(numbers);
+            var line = keys.length
+                ? keys.map(function (k) { return esc(k) + ' ' + esc(numbers[k]); }).join(' · ')
+                : '<span class="adm-hint">no numbers yet</span>';
+            return '<tr><td><div class="adm-cell-main">' + esc(m.email) + '</div><div class="adm-cell-sub">' + esc(m.role || '') + (m.joined ? ' · joined' : ' · invited') + '</div></td>' +
+                '<td>' + (m.measured ? pill('confirmed', 'measured') : pill('pending', 'not measured')) + ' ' + (m.approved ? pill('confirmed', 'approved') : pill('pending', 'not approved')) + '</td>' +
+                '<td>' + line + '</td></tr>';
+        }).join('');
+        modal.show({
+            title: group.title + ' · ' + (group.code || ''),
+            body: '<div class="adm-hint">Organiser ' + esc(group.organiser_email || '') + ' · stage ' + esc(group.stage || '') + (group.design_direction ? ' · direction: ' + esc(group.design_direction) : '') + '</div>' +
+                table('<th>Member</th><th>State</th><th>Measurements (cm)</th>', rows, emptyState('No members yet', '')) +
+                '<p class="adm-hint">The numbers are here because LUMINA cuts from them. They are never shown to another member of the group.</p>',
+            actions: [{ label: 'Close', onClick: function () { modal.close(); } }]
+        });
+    }
+
     var RENDERERS = {
         measurements: renderMeasurements,
         overview: renderOverview,
@@ -2248,13 +2416,16 @@
         analytics: renderAnalytics,
         executive: renderExecutive,
         production: renderProduction,
-        money: renderMoney
+        money: renderMoney,
+        business: renderBusiness,
+        occasions: renderOccasions
     };
 
     var TITLES = {
         overview: 'Overview', orders: 'Orders', products: 'Products', moderation: 'Moderation', gallery: 'Gallery',
         designers: 'Designers', customers: 'Customers', feedback: 'Feedback', money: 'Revenue',
-        materials: 'Materials', conversations: 'Conversations', production: 'Production', suppliers: 'Suppliers', analytics: 'Analytics', executive: 'Executive' };
+        materials: 'Materials', conversations: 'Conversations', production: 'Production', suppliers: 'Suppliers', analytics: 'Analytics', executive: 'Executive',
+        business: 'Business', occasions: 'Occasions' };
 
     // Designer verification: read the application, set the state, leave a reason the
     // designer can read. A badge and a review trail, never a gate.
@@ -2993,6 +3164,12 @@
                 render(view);
                 return;
             }
+            if (target.hasAttribute('data-biz-refresh')) { renderBusiness(); return; }
+            if (target.hasAttribute('data-occ-refresh')) { renderOccasions(); return; }
+            if (target.hasAttribute('data-biz-quote')) { openBusinessQuotation(Number(target.getAttribute('data-biz-quote')), target.getAttribute('data-biz-code'), Number(target.getAttribute('data-biz-qty'))); return; }
+            if (target.hasAttribute('data-biz-sample')) { openBusinessSample(Number(target.getAttribute('data-biz-sample'))); return; }
+            if (target.hasAttribute('data-biz-batch')) { openBusinessBatch(Number(target.getAttribute('data-biz-batch')), Number(target.getAttribute('data-biz-qty'))); return; }
+            if (target.hasAttribute('data-occ-open')) { openOccasionGroup(Number(target.getAttribute('data-occ-open'))); return; }
             if (target.hasAttribute('data-supplier-new')) { openSupplierDialog(null); return; }
             if (target.hasAttribute('data-supplier-edit')) {
                 request('/admin/suppliers/' + target.getAttribute('data-supplier-edit')).then(function (data) { openSupplierDialog(data.supplier); }).catch(function (err) { toast(err.message || 'Could not read the supplier', 'err'); });

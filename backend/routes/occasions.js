@@ -572,6 +572,68 @@ router.post('/occasions/:id/orders', requireAuth, async (req, res) => {
 // Removing a group is an admin act, not something a participant can do to a shared
 // project. It clears the rows it created and unlinks any order that pointed at it; the
 // orders themselves are untouched.
+// The operator side of a group: what LUMINA needs to actually make the pieces. It
+// carries every member's numbers, because LUMINA cuts from them, and it carries
+// nothing a member did not give for this purpose: no photos exist to carry.
+router.get('/admin/occasions', requireAuth, requireAdmin, async (req, res) => {
+    let connection;
+    try {
+        await ensureSchemaOnce();
+        connection = await pool.getConnection();
+        const [groups] = await connection.execute('SELECT * FROM occasion_groups ORDER BY id DESC');
+        const out = [];
+        for (const group of groups) {
+            const members = await loadMembers(connection, group.id);
+            const [proposals] = await connection.execute('SELECT * FROM occasion_proposals WHERE group_id = ? ORDER BY id ASC', [group.id]);
+            const [quotes] = await connection.execute('SELECT * FROM occasion_quotations WHERE group_id = ? ORDER BY id DESC LIMIT 1', [group.id]);
+            const [orders] = await connection.execute('SELECT id, order_id, status FROM orders WHERE occasion_group_id = ? ORDER BY id DESC', [group.id]);
+            out.push({
+                id: group.id,
+                code: group.code,
+                title: group.title,
+                occasion: group.occasion,
+                deadline: deadlineText(group.deadline),
+                deadline_state: rules.deadlineState(group.deadline),
+                design_direction: group.design_direction || null,
+                status: group.status,
+                organiser_email: group.organiser_email,
+                created_at: group.created_at || null,
+                stage: rules.groupStage(group, members, proposals, quotes[0] || null, orders),
+                member_count: members.length,
+                measured_count: members.filter((m) => rules.measurementCount(m.measurements) > 0).length,
+                approved_count: members.filter((m) => m.approved_at).length,
+                quotation: quotes[0] ? {
+                    total_amount: Number(quotes[0].total_amount),
+                    currency: quotes[0].currency || 'EGP',
+                    note: quotes[0].note || null,
+                    issued_at: quotes[0].created_at || null
+                } : null,
+                orders: orders.map((o) => ({ id: o.id, order_id: o.order_id, status: o.status })),
+                proposals: proposals.map((p) => ({ id: p.id, title: p.title, amount: p.amount === null ? null : Number(p.amount), designer_email: p.designer_email || null })),
+                members: members.map((m) => {
+                    let numbers = null;
+                    try { numbers = m.measurements ? (typeof m.measurements === 'string' ? JSON.parse(m.measurements) : m.measurements) : null; } catch (e) { numbers = null; }
+                    return {
+                        email: m.email,
+                        role: m.role,
+                        joined: !!m.joined_at,
+                        measured: rules.measurementCount(m.measurements) > 0,
+                        approved: !!m.approved_at,
+                        approved_note: m.approval_note || null,
+                        measurements: numbers
+                    };
+                })
+            });
+        }
+        res.json({ groups: out });
+    } catch (err) {
+        console.error('Admin occasion list error:', err.message);
+        res.status(500).json({ error: 'Could not read the groups' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 router.delete('/admin/occasions/:id', requireAuth, requireAdmin, async (req, res) => {
     let connection;
     try {

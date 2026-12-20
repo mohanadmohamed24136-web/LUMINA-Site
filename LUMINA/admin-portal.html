@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261221t"></script>
+    <script src="assets/js/i18n.js?v=20261221u"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <script src="assets/js/auth-return.js"></script>
 <meta charset="UTF-8">
@@ -71,6 +71,8 @@
         <button class="adm-nav-item" data-view="suppliers"><svg><use href="#i-box"/></svg>Suppliers</button>
         <button class="adm-nav-item" data-view="analytics"><svg><use href="#i-banknote"/></svg>Analytics</button>
         <button class="adm-nav-item" data-view="executive"><svg><use href="#i-banknote"/></svg>Executive</button>
+        <button class="adm-nav-item" data-view="business"><svg><use href="#i-cart"/></svg>Business</button>
+        <button class="adm-nav-item" data-view="occasions"><svg><use href="#i-users"/></svg>Occasions</button>
         <button class="adm-nav-item" data-view="moderation"><svg><use href="#i-shield"/></svg>Moderation<span class="adm-nav-count" data-count="pending" hidden></span></button>
         <button class="adm-nav-item" data-view="gallery"><svg><use href="#i-box"/></svg>Gallery</button>
       </div>
@@ -188,6 +190,26 @@
           </div>
         </div>
         <div id="executive-body"></div>
+      </section>
+
+      <section class="adm-view" data-view-panel="business">
+        <div class="adm-page-head">
+          <div>
+            <h1 class="adm-page-title">Business</h1>
+            <p class="adm-page-sub">Bulk requests from companies, with the state each one is in. A quotation is issued here, a sample is recorded as sent here, and a delivery batch is written here. The company accepts the quotation and approves the sample from their own page.</p>
+          </div>
+        </div>
+        <div id="business-body"></div>
+      </section>
+
+      <section class="adm-view" data-view-panel="occasions">
+        <div class="adm-page-head">
+          <div>
+            <h1 class="adm-page-title">Occasions</h1>
+            <p class="adm-page-sub">Groups buying for one occasion: the organiser, how far each member has got, the group quotation, and the measurements LUMINA cuts from. A member's numbers are never shown to another member of the group.</p>
+          </div>
+        </div>
+        <div id="occasions-body"></div>
       </section>
 
       <section class="adm-view" data-view-panel="analytics">
