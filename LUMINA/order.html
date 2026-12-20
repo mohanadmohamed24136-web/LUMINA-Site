@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script src="assets/js/i18n.js?v=20261220s"></script>
+    <script src="assets/js/date-format.js?v=20261219a"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Order record | LUMINA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="assets/css/style.css?v=20261220s">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: { cyan: "#8A6A52", magenta: "#5B4636", gold: "#C9B79C" },
+                        dark: { bg: "#14110E", card: "rgba(20, 20, 20, 0.7)", border: "rgba(255, 255, 255, 0.1)" }
+                    }
+                }
+            }
+        }
+    </script>
+    <meta name="robots" content="noindex, nofollow">
+</head>
+<body class="dark overflow-x-hidden">
+    <div class="bg-mesh"></div>
+
+    <nav class="fixed top-0 left-0 right-0 z-50 glass border-b border-white/5 backdrop-blur-xl">
+        <div class="container mx-auto px-4 md:px-6 h-16 md:h-24 flex items-center justify-between gap-4">
+            <a href="index.html" class="flex items-center gap-2 md:gap-3 shrink-0">
+                <div class="w-8 h-8 md:w-10 md:h-10 bg-gradient-to-br from-primary-cyan to-primary-magenta rounded-lg md:rounded-xl flex items-center justify-center">
+                    <i data-lucide="sparkles" class="w-4 h-4 md:w-6 md:h-6 text-white"></i>
+                </div>
+                <span class="text-lg md:text-2xl font-black text-white tracking-tighter uppercase block">LUMINA</span>
+            </a>
+            <a href="customer-dashboard.html" id="back-link" class="text-[10px] md:text-xs font-black uppercase tracking-[0.2em] text-gray-400 hover:text-white transition-colors">Back to my account</a>
+        </div>
+    </nav>
+
+    <main class="relative z-10 container mx-auto px-4 md:px-6 pt-28 md:pt-40 pb-40 max-w-4xl">
+        <div id="record-root">
+            <p id="record-loading" class="text-gray-500 font-bold text-sm">Loading the record...</p>
+        </div>
+    </main>
+
+    <script>
+    (function () {
+        // One order, read-only. Every word on this page is chosen here, in the language the
+        // page is being read in; the server sends keys and values, never sentences.
+        var root = document.getElementById('record-root');
+        var params = new URLSearchParams(window.location.search);
+        var orderId = params.get('id') || '';
+        var lastLang = null;
+
+        function t(en, ar) { return window.LuminaI18n ? LuminaI18n.text(en, ar) : en; }
+        function lang() { return window.LuminaI18n ? LuminaI18n.getLang() : 'en'; }
+        function esc(value) {
+            return String(value === undefined || value === null ? '' : value)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+        // The dictionary runs one way (English to Arabic), so it is only asked when the
+        // page is in Arabic; in English the stored name is already the name.
+        function name(value) {
+            var raw = value === undefined || value === null ? '' : String(value);
+            if (lang() !== 'ar' || !window.LuminaI18n) return raw;
+            return LuminaI18n.translate(raw);
+        }
+        function price(value) {
+            var n = Number(String(value === undefined || value === null ? 0 : value).replace(/,/g, '')) || 0;
+            var amount = n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+            return lang() === 'ar' ? amount + ' ج.م' : 'EGP ' + amount;
+        }
+        function when(value) {
+            if (!value) return '';
+            return window.LuminaDate ? LuminaDate.date(value) : String(value).slice(0, 10);
+        }
+        function whenTime(value) {
+            if (!value) return '';
+            return window.LuminaDate ? LuminaDate.dateTime(value) : String(value);
+        }
+
+        // The keys the server sends, said in words. A key that is not here is shown as it
+        // arrived rather than guessed at.
+        var STATUS = {
+            pending: ['Waiting for payment', 'بانتظار الدفع'],
+            confirmed: ['Confirmed', 'مؤكد'],
+            in_production: ['In production', 'تحت التنفيذ'],
+            quality_check: ['Quality check', 'مراجعة الجودة'],
+            shipped: ['Shipped', 'تم الشحن'],
+            delivered: ['Delivered', 'تم التسليم'],
+            cancelled: ['Cancelled', 'ملغي'],
+            refunded: ['Refunded', 'تم رد المبلغ']
+        };
+        var STAGE = {
+            in_production: ['In production', 'تحت التنفيذ'],
+            quality_check: ['Quality check', 'مراجعة الجودة'],
+            delivery: ['Delivery', 'التسليم'],
+            shipped: ['Shipped', 'تم الشحن'],
+            delivered: ['Delivered', 'تم التسليم'],
+            pending: ['Waiting for payment', 'بانتظار الدفع'],
+            confirmed: ['Confirmed', 'مؤكد'],
+            cancelled: ['Cancelled', 'ملغي']
+        };
+        var FIT = {
+            slim: ['Slim', 'ضيق'],
+            regular: ['Regular', 'عادي'],
+            relaxed: ['Relaxed', 'واسع']
+        };
+
+        function label(map, key) {
+            var pair = map[key];
+            if (!pair) return key || '';
+            return lang() === 'ar' ? pair[1] : pair[0];
+        }
+
+        function card(title, body, note) {
+            return '<section class="glass rounded-[2rem] border border-white/5 p-6 md:p-8 space-y-4 mb-6">'
+                + '<h2 class="text-sm md:text-base font-black text-white">' + esc(title) + '</h2>'
+                + (note ? '<p class="text-[11px] font-bold text-amber-400/90 leading-relaxed">' + esc(note) + '</p>' : '')
+                + body + '</section>';
+        }
+        function row(labelText, valueText, strong) {
+            return '<div class="flex flex-wrap items-baseline justify-between gap-2">'
+                + '<span class="text-[12px] font-bold text-gray-500">' + esc(labelText) + '</span>'
+                + '<span class="text-[13px] font-black ' + (strong ? 'text-white' : 'text-gray-200') + '" dir="auto">' + valueText + '</span>'
+                + '</div>';
+        }
+        function table(rows, unitOf) {
+            return '<div class="space-y-2">' + rows.map(function (r) {
+                var labelText = lang() === 'ar' ? (r.label_ar || r.label_en || r.key) : (r.label_en || r.key);
+                var unit = unitOf ? unitOf(r) : '';
+                return '<div class="flex items-baseline justify-between gap-3 border-b border-white/5 pb-2">'
+                    + '<span class="text-[12px] font-bold text-gray-500">' + esc(labelText) + '</span>'
+                    + '<span class="text-[13px] font-black text-white">' + esc(r.value) + (unit ? ' ' + esc(unit) : '') + '</span>'
+                    + '</div>';
+            }).join('') + '</div>';
+        }
+
+        function errorText(code) {
+            if (code === 'order_not_found') return t('That order does not exist.', 'هذا الطلب غير موجود.');
+            if (code === 'order_not_yours') return t('That order belongs to another account.', 'هذا الطلب لا يخص حسابك.');
+            if (code === 'order_id_required') return t('No order was named.', 'لا يوجد رقم طلب في الرابط.');
+            return t('The record could not be read just now. Try again in a moment.', 'تعذّر قراءة الطلب الآن. أعد المحاولة بعد قليل.');
+        }
+
+        function render(data) {
+            var order = data.order || {};
+            var items = data.items || [];
+            var stages = data.stages || [];
+            var html = '';
+
+            html += '<div class="mb-8">'
+                + '<p class="text-[10px] font-black uppercase tracking-[0.3em] text-gray-500 mb-2">' + esc(t('Order record', 'سجل الطلب')) + '</p>'
+                + '<h1 class="text-2xl md:text-4xl font-black text-white" dir="ltr">#' + esc(order.order_id) + '</h1>'
+                + '<div class="flex flex-wrap items-center gap-3 mt-3">'
+                + '<span class="px-4 py-1.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-black text-gray-300">' + esc(label(STATUS, order.status)) + '</span>'
+                + '<span class="text-[11px] font-bold text-gray-500">' + esc(t('Placed on ', 'تاريخ الطلب: ') + when(order.placed_at)) + '</span>'
+                + '</div></div>';
+
+            // What it costs and what has been paid of it.
+            var pay = row(t('Order total', 'إجمالي الطلب'), price(order.total_amount), true);
+            if (Number(order.deposit_amount) > 0) {
+                pay += row(t('Deposit', 'العربون'), price(order.deposit_amount) + ' · ' + (Number(order.deposit_paid) ? t('paid', 'مدفوع') : t('not paid yet', 'لم يُدفع بعد')));
+                pay += row(t('Balance before it ships', 'الباقي قبل الشحن'), price(order.balance_amount));
+            } else {
+                pay += '<p class="text-[11px] font-bold text-gray-500 leading-relaxed">'
+                    + esc(t('No deposit was taken on this order, and no money has been charged.',
+                            'لا يوجد عربون على هذا الطلب، ولم يُخصم أي مبلغ.')) + '</p>';
+            }
+            html += card(t('Payment', 'الدفع'), pay);
+
+            // What was ordered.
+            var itemBodies = items.map(function (item) {
+                var lines = row(t('Quantity', 'الكمية'), esc(item.quantity));
+                if (item.size) lines += row(t('Size', 'المقاس'), esc(item.size));
+                if (item.colour) lines += row(t('Colour', 'اللون'), esc(item.colour));
+                if (item.unit_price !== null && item.unit_price !== undefined) lines += row(t('Price of one', 'سعر القطعة'), price(item.unit_price));
+                lines += row(t('Stage now', 'المرحلة الحالية'), esc(label(STAGE, item.stage) || t('not started', 'لم تبدأ')));
+                if (item.stage_updated_at) lines += row(t('Stage last moved', 'آخر حركة على المرحلة'), whenTime(item.stage_updated_at));
+                return '<div class="border-t border-white/5 pt-4 first:border-0 first:pt-0 space-y-2">'
+                    + '<p class="text-[14px] font-black text-white" dir="auto">' + esc(name(item.name) || '—') + '</p>'
+                    + lines + '</div>';
+            }).join('');
+            html += card(t('What you ordered', 'ما طلبته'), itemBodies || '<p class="text-[11px] text-gray-500">' + esc(t('No items on this order.', 'لا توجد قطع على هذا الطلب.')) + '</p>');
+
+            // The measurements the piece is being made to, exactly as they were frozen.
+            items.forEach(function (item) {
+                var m = item.measurement;
+                if (!m) {
+                    var isStock = item.product_type === 'stock';
+                    var note = isStock
+                        ? t('This piece is cut to its standard size' + (item.size ? ' (' + item.size + ')' : '') + ', so no measurement sheet was recorded for it.',
+                            'هذه القطعة بمقاسها القياسي' + (item.size ? ' (' + item.size + ')' : '') + '، ولم تُسجَّل لها ورقة مقاسات.')
+                        : t('No measurement sheet was recorded for this piece.', 'لم تُسجَّل ورقة مقاسات لهذه القطعة.');
+                    html += card(t('Measurements: ', 'المقاسات: ') + name(item.name || ''), '', note);
+                    return;
+                }
+                var garment = lang() === 'ar' ? (m.garment_label_ar || m.garment_type) : (m.garment_label_en || m.garment_type);
+                var body = '<p class="text-[11px] font-bold text-gray-500">' + esc(garment) + (m.approved_at ? ' · ' + esc(t('approved ', 'معتمدة في ') + when(m.approved_at)) : '') + '</p>';
+                body += table(m.rows || [], function (r) { return r.unit; });
+                if (m.fit_preference) body += row(t('Fit', 'القَصّة'), esc(label(FIT, m.fit_preference)));
+                html += card(t('Measurements: ', 'المقاسات: ') + name(item.name || ''), body);
+            });
+
+            // The specification the piece is cut to, at the version that was agreed.
+            items.forEach(function (item) {
+                if (item.product_type === 'stock') return;
+                var spec = item.specification;
+                if (!spec || !spec.fields || !spec.fields.length) {
+                    html += card(t('Specification: ', 'المواصفات: ') + name(item.name || ''), '',
+                        t('No specification is stored for this piece.', 'لا توجد مواصفات محفوظة لهذه القطعة.'));
+                    return;
+                }
+                var body = '<p class="text-[11px] font-bold text-gray-500">'
+                    + esc(t('Version ', 'نسخة ') + spec.version + (spec.agreed_at ? ' · ' + when(spec.agreed_at) : '')) + '</p>';
+                body += table(spec.fields, function () { return ''; });
+                if (spec.current_version && Number(spec.current_version) !== Number(spec.version)) {
+                    body += '<p class="text-[11px] font-bold text-amber-400/90 leading-relaxed">'
+                        + esc(t('The listing has been through ' + spec.current_version + ' versions since; this order was agreed on version ' + spec.version + '.',
+                                'الصفحة وصلت للنسخة ' + spec.current_version + ' بعد كده، والطلب ده متفق على النسخة ' + spec.version + '.')) + '</p>';
+                }
+                html += card(t('Specification: ', 'المواصفات: ') + name(item.name || ''), body);
+            });
+
+            // How the price was made, in the same lines the customer was shown.
+            var priced = items.filter(function (item) { return item.product_type !== 'stock'; });
+            var priceBodies = priced.map(function (item) {
+                var p = item.price;
+                if (!p || !p.lines || !p.lines.length) {
+                    return '<p class="text-[11px] font-bold text-gray-500">' + esc((name(item.name) || '') + ' · ' + t('no price breakdown is stored for this piece', 'لا يوجد تفصيل سعري محفوظ لهذه القطعة')) + '</p>';
+                }
+                var rows = p.lines.map(function (line) {
+                    var labelText = lang() === 'ar' ? (line.label_ar || line.label_en) : line.label_en;
+                    return '<div class="flex justify-between gap-3 text-[12px] font-bold text-gray-400"><span>' + esc(labelText) + '</span><span>' + price(line.amount) + '</span></div>';
+                }).join('');
+                return '<div class="space-y-2 border-t border-white/5 pt-3 first:border-0 first:pt-0">'
+                    + '<p class="text-[13px] font-black text-white" dir="auto">' + esc(name(item.name)) + '</p>' + rows
+                    + '<div class="flex justify-between gap-3 text-[13px] font-black text-white pt-2 border-t border-white/10"><span>' + esc(t('Total', 'الإجمالي')) + '</span><span>' + price(p.total) + '</span></div>'
+                    + '</div>';
+            }).join('');
+            if (priced.length) html += card(t('How the price is made', 'كيف تكوّن السعر'), priceBodies);
+
+            // What has happened to it, in order, with the date each move happened.
+            var timeline = stages.length
+                ? '<div class="space-y-3">' + stages.map(function (s) {
+                    var move = s.from && s.to && s.from !== s.to
+                        ? label(STAGE, s.from) + ' ← ' + label(STAGE, s.to)
+                        : label(STAGE, s.to || s.from);
+                    return '<div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-white/5 pb-2">'
+                        + '<span class="text-[12px] font-bold text-gray-300">' + esc(move) + '</span>'
+                        + '<span class="text-[11px] font-bold text-gray-500">' + esc(whenTime(s.at) + ' · ' + (s.by_customer ? t('you', 'أنت') : 'LUMINA')) + '</span>'
+                        + '</div>';
+                }).join('') + '</div>'
+                : '<p class="text-[11px] font-bold text-gray-500">' + esc(t('Nothing has moved on this order yet.', 'لم تُسجَّل أي حركة على هذا الطلب بعد.')) + '</p>';
+            html += card(t('What has happened to it', 'ما حدث للطلب'), timeline,
+                t('These are the dates each stage actually moved, not promised dates.',
+                  'هذه تواريخ انتقال كل مرحلة فعليًا، وليست مواعيد متوقعة.'));
+
+            html += '<p class="text-[11px] font-bold text-gray-600 leading-relaxed">'
+                + esc(t('This page is a record. Nothing on the order can be changed from here.',
+                        'هذه الصفحة سجل للقراءة فقط، ولا يمكن تعديل الطلب منها.')) + '</p>';
+
+            root.innerHTML = html;
+            if (window.lucide) lucide.createIcons();
+        }
+
+        async function load() {
+            if (!orderId) { root.innerHTML = '<p class="text-red-400 font-bold text-sm">' + esc(errorText('order_id_required')) + '</p>'; return; }
+            try {
+                var res = await fetch('/api/orders/' + encodeURIComponent(orderId) + '/record', { credentials: 'include' });
+                var data = await res.json().catch(function () { return {}; });
+                if (!res.ok) throw { code: data.code, message: data.error };
+                render(data);
+            } catch (err) {
+                root.innerHTML = '<p class="text-red-400 font-bold text-sm">' + esc(errorText(err && err.code)) + '</p>';
+            }
+        }
+
+        // The language switch does not reload the page, so the record is redrawn when the
+        // page's direction changes.
+        function watchLanguage() {
+            var last = lang();
+            setInterval(function () {
+                var now = lang();
+                if (now !== last) { last = now; load(); }
+            }, 400);
+        }
+
+        var back = document.getElementById('back-link');
+        if (back) back.textContent = t('Back to my account', 'رجوع إلى حسابي');
+        load();
+        watchLanguage();
+    })();
+    </script>
+</body>
+</html>

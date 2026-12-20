@@ -3637,7 +3637,7 @@ async function renderOrdersInDashboard() {
             <div class="glass p-8 rounded-[3rem] border border-white/5 space-y-6">
                 <div class="flex justify-between items-start">
                     <div>
-                        <h4 class="text-xl font-black uppercase tracking-tighter text-white">#${order.order_id}</h4>
+                        <a href="order.html?id=${order.id}" class="block text-xl font-black uppercase tracking-tighter text-white hover:text-primary-cyan transition-colors" dir="ltr">#${order.order_id}</a>
                         <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">${LuminaDate.date(order.created_at)}</p>
                     </div>
                     <div class="text-right">
@@ -3692,6 +3692,9 @@ async function renderOrdersInDashboard() {
                     </button>
                     <div id="qual-cust-${item.id}" class="hidden mt-2 space-y-1"></div>
                     `).join('')}
+                    <a href="order.html?id=${order.id}" class="block text-[9px] font-black uppercase tracking-[0.2em] text-primary-gold">
+                        ${currentLang === 'ar' ? 'افتح سجل الطلب كامل' : 'Open the full record'}
+                    </a>
                     <button type="button" class="block text-[9px] font-black uppercase tracking-[0.2em] text-primary-gold" data-record="${order.id}">
                         ${currentLang === 'ar' ? 'سجل هذا الطلب' : 'The record of this order'}
                     </button>
