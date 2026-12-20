@@ -116,17 +116,6 @@
             }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
         } catch (err) { /* an old browser keeps the first render, which is still correct */ }
     })();
-    // The switch is one button in the corner and it calls its own layer directly, so the
-    // page watches that click: anything this page built in code is rebuilt in the new
-    // language, rather than staying in the language it was first drawn in.
-    document.addEventListener('click', function (event) {
-        var sw = event.target && event.target.closest ? event.target.closest('#lumina-lang-switch') : null;
-        if (!sw) return;
-        setTimeout(function () {
-            if (typeof refreshList === 'function') refreshList();
-            if (state.current) renderDetail();
-        }, 90);
-    }, true);
     function L(en, ar) { return isAr() ? ar : en; }
     function peopleLine(n) {
         if (!isAr()) return n + ' member' + (n === 1 ? '' : 's');
