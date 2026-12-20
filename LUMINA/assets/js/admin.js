@@ -294,6 +294,8 @@
                 btn.addEventListener('click', function () { action.onClick(btn); });
                 foot.appendChild(btn);
             });
+            if (config.dir) $('#adm-modal').setAttribute('dir', config.dir);
+            else $('#adm-modal').removeAttribute('dir');
             $('#adm-modal').classList.add('is-open');
             $('#adm-scrim').classList.add('is-open');
             this.open = true;
@@ -2295,6 +2297,7 @@
 
     function openBusinessQuotation(id, code, quantity) {
         modal.show({
+            dir: 'ltr',
             title: 'Issue a quotation · ' + (code || ('#' + id)),
             body: '<div class="adm-field"><label class="adm-label" for="bq-total">Total for the request, in EGP</label>' +
                 '<input class="adm-input" id="bq-total" inputmode="decimal" placeholder="' + (quantity ? String(quantity * 200) : '0') + '"></div>' +
@@ -2322,6 +2325,7 @@
 
     function openBusinessSample(id) {
         modal.show({
+            dir: 'ltr',
             title: 'Record the sample as sent',
             body: '<div class="adm-field"><label class="adm-label" for="bs-note">What was sent</label>' +
                 '<textarea class="adm-input" id="bs-note" rows="3" placeholder="the piece, the fabric, anything the company should look at"></textarea></div>' +
@@ -2340,6 +2344,7 @@
 
     function openBusinessBatch(id, quantity) {
         modal.show({
+            dir: 'ltr',
             title: 'Record a delivery batch',
             body: '<div class="adm-field"><label class="adm-label" for="bb-units">Units in this batch</label>' +
                 '<input class="adm-input" id="bb-units" inputmode="numeric" placeholder="' + (quantity ? String(quantity) : '0') + '"></div>' +
@@ -2451,6 +2456,7 @@
             actions.unshift({ label: 'Set stage', onClick: function () { openOccasionStage(group.id); } });
         }
         modal.show({
+            dir: 'ltr',
             title: group.title + ' · ' + (group.code || ''),
             body: '<div class="adm-hint">Organiser ' + esc(group.organiser_email || '') + ' · stage ' + esc(group.stage || '') + (group.design_direction ? ' · direction: ' + esc(group.design_direction) : '') + '</div>' +
                 '<div class="adm-cell-sub" style="margin-top:4px">' + statusLine + '</div>' +
@@ -2468,6 +2474,7 @@
             return '<option value="' + s + '"' + (s === (group.status || 'open') ? ' selected' : '') + '>' + s + '</option>';
         }).join('');
         modal.show({
+            dir: 'ltr',
             title: 'Set the stage',
             body: '<div class="adm-field"><label class="adm-label" for="occ-stage">Where the group actually is</label>' +
                 '<select class="adm-input" id="occ-stage">' + options + '</select></div>' +
@@ -2488,6 +2495,7 @@
         var group = ((state.data.occasions || []).filter(function (g) { return Number(g.id) === Number(id); })[0]) || {};
         var current = group.quotation ? Number(group.quotation.total_amount) : '';
         modal.show({
+            dir: 'ltr',
             title: 'Issue the group quotation',
             body: '<div class="adm-field"><label class="adm-label" for="occ-total">Total for the group, in EGP</label>' +
                 '<input class="adm-input" id="occ-total" inputmode="decimal" value="' + (current || '') + '"></div>' +
@@ -2510,6 +2518,7 @@
 
     function openOccasionCancel(id) {
         modal.show({
+            dir: 'ltr',
             title: 'Cancel this group',
             body: '<div class="adm-field"><label class="adm-label" for="occ-cancel-note">Why</label>' +
                 '<input class="adm-input" id="occ-cancel-note" placeholder="what happened"></div>' +
@@ -2532,6 +2541,7 @@
         var numbers = member.measurements || {};
         if (kind === 'verified') {
             modal.show({
+                dir: 'ltr',
                 title: 'Verify ' + email + "'s numbers",
                 body: '<div class="adm-cell-sub" style="white-space:normal">' + OCCASION_FIELDS.filter(function (k) { return numbers[k]; }).map(function (k) { return esc(k) + ' ' + esc(numbers[k]); }).join(' · ') + '</div>' +
                     '<div class="adm-field" style="margin-top:10px"><label class="adm-label" for="occ-check-note">Note <span class="adm-hint">optional</span></label>' +
@@ -2554,6 +2564,7 @@
                 '<input class="adm-input" id="occ-m-' + k + '" inputmode="decimal" value="' + (numbers[k] !== undefined ? esc(numbers[k]) : '') + '"></div>';
         }).join('');
         modal.show({
+            dir: 'ltr',
             title: 'Correct ' + email + "'s numbers",
             body: fields +
                 '<div class="adm-field"><label class="adm-label" for="occ-correct-note">Why the numbers change <span class="adm-hint">required</span></label>' +
