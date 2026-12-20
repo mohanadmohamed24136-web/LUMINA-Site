@@ -22,6 +22,10 @@
     'use strict';
 
     var DICT = {
+    "AI Creations": "تصاميم الذكاء الاصطناعي",
+    "Sales Orders": "طلبات البيع",
+    "Your fit passport": "جواز المقاس الخاص بك",
+    "Select Designer": "اختر المصمم",
     "Current policy · Updated 20 December 2026": "سياسة سارية · آخر تحديث 20 ديسمبر 2026",
     "Current policy · Updated 19 December 2026": "سياسة سارية · آخر تحديث 19 ديسمبر 2026",
     "LUMINA is a managed custom-clothing service run from Egypt. LUMINA sets the price of every piece, takes the order, and sees it through: an independent designer makes the piece, a workshop cuts it, and LUMINA checks it before it ships. You deal with LUMINA, not with the designer. Orders placed today complete as test payments, so nothing is charged and nothing is shipped.": "LUMINA خدمة مُدارة للملابس على المقاس، تعمل من مصر. LUMINA هي التي تحدد سعر كل قطعة، وتستلم الطلب، وتتابعه حتى النهاية: مصمم مستقل يصنع القطعة، وورشة تقصّها، وLUMINA تراجعها قبل الشحن. تعاملك مع LUMINA لا مع المصمم. والطلبات اليوم تُكمل كدفع تجريبي، فلا يُحصَّل مبلغ ولا يُشحن شيء.",
@@ -129,7 +133,7 @@
 "Clear": "مسح",
 "Close": "إغلاق",
 "Close the account: email us and we remove the personal details, keeping only the order record described above.": "إغلاق الحساب: راسلنا بالبريد ونحذف البيانات الشخصية، ونحتفظ فقط بسجل الطلب الموصوف أعلاه.",
-"Clothing designed and made by independent designers. LUMINA is where the two of you meet.": "ملابس يصممها ويصنعها مصممون مستقلون. LUMINA هي المكان الذي تلتقي فيه أنتما.",
+"Clothing designed and made by independent designers. LUMINA is where the two of you meet.": "ملابس يصممها مصممون مستقلون وتصنعها ورش معتمدة. LUMINA هي المكان الذي تلتقي فيه أنتما.",
 "Clothing designed with you, cut to your measurements, and delivered. Browse the store, or design your own piece in the studio.": "ملابس تُصمَّم معك، وتُقصّ على مقاسك، وتُسلَّم. تصفّح المتجر، أو صمّم قطعتك في الاستوديو.",
 "Cloudflare Workers AI generates the images in the studio. The prompt you write is sent to it from our server.": "Cloudflare Workers AI يولّد الصور في الاستوديو. الوصف الذي تكتبه يُرسل إليه من سيرفرنا.",
 "Cloudinary hosts the product images.": "Cloudinary تستضيف صور القطع.",
@@ -294,7 +298,7 @@
 "In short": "باختصار",
 "Independent designer": "مصمم مستقل",
 "Independent designers": "مصممون مستقلون",
-"Independent designers publish the pieces and make them. LUMINA sets the price of every piece, runs the measurements and the check before shipping, and is the one you deal with from the order to the door.": "المصممون المستقلون ينشرون القطع ويصنعونها. وLUMINA تحدد سعر كل قطعة، وتدير المقاسات والفحص قبل الشحن، وهي الجهة التي تتعامل معها من الطلب حتى الباب.",
+"Independent designers design the pieces. Approved workshops make them, and LUMINA contracts the workshop, sets the price of every piece, runs the measurements and the check before shipping, and is the one you deal with from the order to the door.": "المصممون المستقلون يصممون القطع، والتصنيع تقوم به ورش معتمدة تتعاقد معها LUMINA. وLUMINA تحدد سعر كل قطعة، وتدير المقاسات والفحص قبل الشحن، وهي الجهة التي تتعامل معها من الطلب حتى الباب.",
 "Initialize": "تهيئة",
 "Insights Hub": "مركز الرؤى",
 "Invalid email format": "صيغة البريد الإلكتروني غير صحيحة",
@@ -700,7 +704,7 @@
 "Your height in cm (optional)": "طولك بالسنتيمتر (اختياري)",
 "e.g. 178": "مثال: 178","Your measurement sheet is visible to you and to the LUMINA administrator who reviews it. It is not shown to the designer of the piece.": "ورقة مقاساتك يراها أنت والمسؤول في LUMINA الذي يراجعها. ولا تُعرض لمصمم القطعة.",
 "Your measurement sheets, their version history and the fit feedback on them while the account exists. When an account is closed, all of it is deleted within 30 days.": "أوراق مقاساتك وسجل نسخها وتقييمات المقاس عليها، ما دام الحساب قائمًا. وعند إغلاق الحساب يُحذف ذلك كله في خلال 30 يومًا.",
-"Your measurements": "مقاساتك",
+"Your measurements": "المقاسات الخاصة بك",
 "Your measurements are with us. We check every sheet before it goes to the workshop, and we will come back to you within 24 hours if anything needs a second look.": "مقاساتك معنا. نراجع كل ورقة قبل أن تذهب إلى الورشة، ونعود إليك خلال 24 ساعة إن احتاج شيء نظرة ثانية.",
 "Your measurements | LUMINA": "مقاساتك | LUMINA",
 "Your order has been successfully placed": "تم تسجيل طلبك بنجاح",
