@@ -1361,7 +1361,7 @@ router.post('/auth/signup', signupLimit, signupEmailLimit, async (req, res) => {
         const [existingUsers] = await connection.execute('SELECT id FROM users WHERE email = ?', [email]);
         if (existingUsers.length > 0) {
             console.log('Error: Email already exists');
-            return res.status(400).json({ error: 'Email already exists' });
+            return res.status(400).json({ error: 'Email already exists', code: 'auth_email_taken' });
         }
 
         // Hash password
@@ -1474,7 +1474,7 @@ function resetMail(username, resetLink) {
 
 router.post('/auth/forgot-password', forgotLimit, forgotAccountLimit, async (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase();
-    if (!email) return res.status(400).json({ error: 'Email is required' });
+    if (!email) return res.status(400).json({ error: 'Email is required', code: 'auth_email_required' });
 
     const answer = { message: 'If that address has an account, a reset link is on its way.' };
     let connection;
@@ -1515,8 +1515,8 @@ router.post('/auth/forgot-password', forgotLimit, forgotAccountLimit, async (req
 router.post('/auth/reset-password', resetLimit, async (req, res) => {
     const token = String(req.body.token || '').trim();
     const password = String(req.body.password || '');
-    if (!token) return res.status(400).json({ error: 'Reset token is required' });
-    if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    if (!token) return res.status(400).json({ error: 'Reset token is required', code: 'auth_reset_token_required' });
+    if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters', code: 'auth_password_too_short' });
 
     let connection;
     try {
@@ -1526,7 +1526,7 @@ router.post('/auth/reset-password', resetLimit, async (req, res) => {
             [token]
         );
         if (users.length === 0) {
-            return res.status(400).json({ error: 'This reset link is invalid or has expired. Ask for a new one.' });
+            return res.status(400).json({ error: 'This reset link is invalid or has expired. Ask for a new one.', code: 'auth_reset_link_invalid' });
         }
 
         const hashed = await bcrypt.hash(password, 10);
@@ -1579,7 +1579,7 @@ router.get('/auth/verify', async (req, res) => {
 // existed, could not log in, and could not be verified again.
 router.post('/auth/resend-verification', resendLimit, resendAccountLimit, async (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase();
-    if (!email) return res.status(400).json({ error: 'Email is required' });
+    if (!email) return res.status(400).json({ error: 'Email is required', code: 'auth_email_required' });
 
     let connection;
     try {
@@ -1599,7 +1599,7 @@ router.post('/auth/resend-verification', resendLimit, resendAccountLimit, async 
             await transporter.sendMail(verificationMail(users[0].username, email, verificationLink));
         } catch (mailErr) {
             console.error(`Verification mail to ${email} failed:`, mailErr.message);
-            return res.status(502).json({ error: 'The verification email could not be sent right now. Try again in a moment.' });
+            return res.status(502).json({ error: 'The verification email could not be sent right now. Try again in a moment.', code: 'auth_mail_failed' });
         }
 
         res.json({ message: 'If that address is waiting for verification, a new link is on its way.' });
@@ -1623,21 +1623,21 @@ router.post('/auth/login', loginLimit, loginAccountLimit, async (req, res) => {
         
         if (users.length === 0) {
             console.log('Error: Invalid credentials (email not found)');
-            return res.status(401).json({ error: 'Invalid credentials' });
+            return res.status(401).json({ error: 'Invalid credentials', code: 'auth_invalid_credentials' });
         }
 
         const user = users[0];
 
         if (!user.isVerified) {
             console.log('Error: Account not verified');
-            return res.status(403).json({ error: 'Please verify your email before logging in.' });
+            return res.status(403).json({ error: 'Please verify your email before logging in.', code: 'auth_email_unverified' });
         }
 
         const isMatch = await bcrypt.compare(password, user.password);
         
         if (!isMatch) {
             console.log('Error: Invalid credentials (password mismatch)');
-            return res.status(401).json({ error: 'Invalid credentials' });
+            return res.status(401).json({ error: 'Invalid credentials', code: 'auth_invalid_credentials' });
         }
 
         // Emergency Role Sync: ensure master admins hold the admin role. Moved
@@ -1650,7 +1650,7 @@ router.post('/auth/login', loginLimit, loginAccountLimit, async (req, res) => {
         
         if (!isSecretConfigured()) {
             // Fail closed and say why, rather than a 500 from inside the signer.
-            return res.status(503).json({ error: 'Sign-in is temporarily unavailable: the session secret is not configured.' });
+            return res.status(503).json({ error: 'Sign-in is temporarily unavailable: the session secret is not configured.', code: 'auth_unavailable' });
         }
         console.log('Login Successful!');
         setSessionCookie(res, user.id, user.password);
@@ -1684,21 +1684,21 @@ router.get('/auth/profile', requireAuth, async (req, res) => {
             const sameId = id && String(id) === String(req.user.id);
             const sameEmail = email && String(email).toLowerCase() === String(req.user.email).toLowerCase();
             if (!sameId && !sameEmail) {
-                return res.status(403).json({ error: 'You can only read your own profile' });
+                return res.status(403).json({ error: 'You can only read your own profile', code: 'auth_profile_own_only' });
             }
         }
         if (req.user.role === 'admin' && id) targetId = id;
         if (req.user.role === 'admin' && !id && email) {
             connection = await pool.getConnection();
             const [byEmail] = await connection.execute('SELECT id FROM users WHERE email = ?', [email]);
-            if (byEmail.length === 0) return res.status(404).json({ error: 'User not found' });
+            if (byEmail.length === 0) return res.status(404).json({ error: 'User not found', code: 'auth_user_not_found' });
             targetId = byEmail[0].id;
         }
 
         if (!connection) connection = await pool.getConnection();
         const [users] = await connection.execute('SELECT * FROM users WHERE id = ?', [targetId]);
         
-        if (users.length === 0) return res.status(404).json({ error: 'User not found' });
+        if (users.length === 0) return res.status(404).json({ error: 'User not found', code: 'auth_user_not_found' });
         
         const user = users[0];
         delete user.password;
@@ -1722,7 +1722,7 @@ router.post('/auth/guide-seen', requireAuth, async (req, res) => {
         res.json({ ok: true });
     } catch (err) {
         console.error('Guide Seen Error:', err);
-        res.status(500).json({ error: 'Could not save that' });
+        res.status(500).json({ error: 'Could not save that', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -1748,7 +1748,7 @@ router.patch('/auth/profile', requireAuth, upload.single('photo'), async (req, r
 
         // Get current user data to check if phone/address are already set
         const [currentUsers] = await connection.execute('SELECT phone, address FROM users WHERE id = ?', [id]);
-        if (currentUsers.length === 0) return res.status(404).json({ error: 'User not found' });
+        if (currentUsers.length === 0) return res.status(404).json({ error: 'User not found', code: 'auth_user_not_found' });
         
         const currentUser = currentUsers[0];
 
@@ -1809,7 +1809,7 @@ router.post('/stripe/create-checkout-session', requireAuth, async (req, res) => 
     // No provider is configured yet, so this route can only fail. Say so instead
     // of letting a missing key turn into a 500 mid-flow.
     if (!stripe) {
-        return res.status(503).json({ error: 'Card payments are not available yet.' });
+        return res.status(503).json({ error: 'Card payments are not available yet.', code: 'checkout_unavailable' });
     }
     // The customer is the session user. Taking an id and an email from the body
     // let anyone open a subscription checkout against another account.
@@ -1945,7 +1945,7 @@ router.post('/stripe/webhook', async (req, res) => {
 router.post('/auth/update-tier', requireAdmin, async (req, res) => {
     const { userId, tier } = req.body;
     if (!['free', 'premium'].includes(tier)) {
-        return res.status(400).json({ error: 'Unknown subscription tier' });
+        return res.status(400).json({ error: 'Unknown subscription tier', code: 'auth_tier_unknown' });
     }
     let connection;
     try {
@@ -1954,7 +1954,7 @@ router.post('/auth/update-tier', requireAdmin, async (req, res) => {
         res.json({ success: true, tier });
     } catch (err) {
         console.error('Update Tier Error:', err);
-        res.status(500).json({ error: 'Failed to update subscription tier' });
+        res.status(500).json({ error: 'Failed to update subscription tier', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -2018,7 +2018,7 @@ router.post('/auth/profile/update', requireAuth, (req, res, next) => {
         const [result] = await connection.execute(query, params);
         
         if (result.affectedRows === 0) {
-            return res.status(404).json({ error: 'User not found or no changes made' });
+            return res.status(404).json({ error: 'User not found or no changes made', code: 'auth_profile_no_change' });
         }
 
         const [updatedUser] = await connection.execute('SELECT * FROM users WHERE id = ?', [id]);
@@ -2076,7 +2076,7 @@ router.post('/products', requireDesigner, uploadMiddleware, async (req, res) => 
         const [users] = await connection.execute('SELECT * FROM users WHERE email = ? FOR UPDATE', [email]);
         if (users.length === 0) {
             console.log('Error: Designer not found in database');
-            return res.status(404).json({ error: 'Designer not found' });
+            return res.status(404).json({ error: 'Designer not found', code: 'chat_designer_not_found' });
         }
         
         const user = users[0];
@@ -2210,7 +2210,7 @@ router.post('/products', requireDesigner, uploadMiddleware, async (req, res) => 
     } catch (err) {
         // The detail, which can include a filesystem path, is logged and not returned.
         console.error('Product Upload Critical Error:', err);
-        res.status(500).json({ error: 'The upload could not be completed. Please try again.' });
+        res.status(500).json({ error: 'The upload could not be completed. Please try again.', code: 'server_error' });
     } finally {
         if (connection) connection.release();
     }
@@ -2390,7 +2390,7 @@ router.get('/products/designer/:designerId', async (req, res) => {
             [designerId]
         );
         if (designers.length === 0) {
-            return res.status(404).json({ error: 'Designer not found' });
+            return res.status(404).json({ error: 'Designer not found', code: 'chat_designer_not_found' });
         }
         const designerEmail = designers[0].email;
         // The owner and an administrator see every status. Everyone else sees
@@ -2418,7 +2418,7 @@ router.patch('/products/:id/sell', requireAuth, async (req, res) => {
         const { id } = req.params;
         connection = await pool.getConnection();
         const [rows] = await connection.execute('SELECT designerEmail FROM products WHERE id = ?', [id]);
-        if (rows.length === 0) return res.status(404).json({ error: 'Product not found' });
+        if (rows.length === 0) return res.status(404).json({ error: 'Product not found', code: 'cart_product_not_found' });
         if (req.user.role !== 'admin' && rows[0].designerEmail !== req.user.email) {
             return res.status(403).json({ error: 'You can only change your own assets' });
         }
@@ -2487,7 +2487,7 @@ router.put('/products/:id', requireAuth, async (req, res) => {
 
         connection = await pool.getConnection();
         const [products] = await connection.execute('SELECT designerEmail FROM products WHERE id = ?', [id]);
-        if (products.length === 0) return res.status(404).json({ error: 'Product not found' });
+        if (products.length === 0) return res.status(404).json({ error: 'Product not found', code: 'cart_product_not_found' });
 
         const isAdmin = req.user.role === 'admin';
         if (!isAdmin && products[0].designerEmail !== req.user.email) {
@@ -2523,7 +2523,7 @@ router.delete('/products/:id', requireAuth, async (req, res) => {
         
         // Check if product exists and who owns it
         const [products] = await connection.execute('SELECT designerEmail, img, images FROM products WHERE id = ?', [id]);
-        if (products.length === 0) return res.status(404).json({ error: 'Product not found' });
+        if (products.length === 0) return res.status(404).json({ error: 'Product not found', code: 'cart_product_not_found' });
         
         const product = products[0];
         
@@ -2567,11 +2567,11 @@ router.post('/notifications/ai-contact', requireAuth, async (req, res) => {
         // The designer is identified by id and the address is looked up here, so no
         // page has to hold a designer's email.
         if (!designer_id) {
-            return res.status(400).json({ error: 'A designer is required' });
+            return res.status(400).json({ error: 'A designer is required', code: 'chat_designer_required' });
         }
         const [designerRows] = await connection.execute('SELECT email FROM users WHERE id = ? AND role = \'designer\'', [designer_id]);
         if (designerRows.length === 0) {
-            return res.status(404).json({ error: 'Designer not found' });
+            return res.status(404).json({ error: 'Designer not found', code: 'chat_designer_not_found' });
         }
         const designer_email = designerRows[0].email;
 
@@ -2620,9 +2620,9 @@ router.post('/auth/upgrade', requireAdmin, async (req, res) => {
         
         // Check if user is a designer
         const [users] = await connection.execute('SELECT role FROM users WHERE email = ?', [email]);
-        if (users.length === 0) return res.status(404).json({ error: 'User not found' });
+        if (users.length === 0) return res.status(404).json({ error: 'User not found', code: 'auth_user_not_found' });
         if (users[0].role !== 'designer') {
-            return res.status(403).json({ error: 'Only designers can upgrade to premium.' });
+            return res.status(403).json({ error: 'Only designers can upgrade to premium.', code: 'auth_designers_only' });
         }
 
         await connection.beginTransaction();
@@ -3130,13 +3130,13 @@ router.post('/stripe/create-order-session', requireAuth, async (req, res) => {
     // No provider is configured yet, so this route can only fail. A card order
     // session is never opened until one is.
     if (!stripe) {
-        return res.status(503).json({ error: 'Card payments are not available yet.' });
+        return res.status(503).json({ error: 'Card payments are not available yet.', code: 'checkout_unavailable' });
     }
     const user_email = req.user.email;
     const { items, shipping } = req.body;
     
     if (!items || items.length === 0) {
-        return res.status(400).json({ error: 'Missing order details' });
+        return res.status(400).json({ error: 'Missing order details', code: 'checkout_missing_details' });
     }
 
     try {
@@ -3146,14 +3146,14 @@ router.post('/stripe/create-order-session', requireAuth, async (req, res) => {
         for (const item of items) {
             const productId = parseInt(item.id, 10);
             if (!Number.isInteger(productId)) {
-                return res.status(400).json({ error: 'Invalid item in order' });
+                return res.status(400).json({ error: 'Invalid item in order', code: 'checkout_item_invalid' });
             }
             const [rows] = await pool.execute(
                 'SELECT id, name, price, architect FROM products WHERE id = ? AND status = \'approved\'',
                 [productId]
             );
             if (rows.length === 0) {
-                return res.status(400).json({ error: `Product ${productId} is not available` });
+                return res.status(400).json({ error: `Product ${productId} is not available`, code: 'checkout_product_unavailable', params: { product: productId } });
             }
             const product = rows[0];
             const quantity = Math.min(Math.max(parseInt(item.quantity, 10) || 1, 1), 99);
@@ -3248,7 +3248,7 @@ router.post('/orders', async (req, res) => {
 // both portals. With the switch off it refuses instead of quietly succeeding.
 router.post('/orders/simulate-payment', async (req, res) => {
     if (!SIMULATED_PAYMENT) {
-        return res.status(503).json({ error: 'Simulated payment is not enabled on this deployment' });
+        return res.status(503).json({ error: 'Simulated payment is not enabled on this deployment', code: 'checkout_simulated_off' });
     }
     try {
         const result = await processOrder({
@@ -3532,12 +3532,12 @@ router.post('/cart', async (req, res) => {
         // path would otherwise be trusting.
         const [cartProduct] = await connection.execute('SELECT id, product_type FROM products WHERE id = ?', [product_id]);
         if (cartProduct.length === 0) {
-            return res.status(404).json({ error: 'Product not found' });
+            return res.status(404).json({ error: 'Product not found', code: 'cart_product_not_found' });
         }
         let sheetId = null;
         if (cartProduct[0].product_type === 'made_to_measure') {
             const ready = await measurementReady(connection, user_email, measurement_profile_id, 'tshirt');
-            if (!ready.ok) return res.status(400).json({ error: ready.error });
+            if (!ready.ok) return res.status(400).json({ error: ready.error, code: ready.code });
             sheetId = ready.sheet.id;
         }
 
@@ -3700,7 +3700,7 @@ router.post('/designers/:id/contact', requireAuth, async (req, res) => {
         }
         let cleanPhone = String(designer.phone || '').replace(/\D/g, '');
         if (!cleanPhone) {
-            return res.status(409).json({ error: 'This designer has no contact number on file yet.' });
+            return res.status(409).json({ error: 'This designer has no contact number on file yet.', code: 'contact_no_number' });
         }
         // A local Egyptian number in the 01xxxxxxxxx form needs the 20 prefix.
         if (cleanPhone.length === 11 && cleanPhone.startsWith('01')) {
@@ -3747,7 +3747,7 @@ router.post('/feedbacks', requireAuth, async (req, res) => {
         const { product_id, rating, comment } = req.body;
         
         if (!product_id || !rating || !comment) {
-            return res.status(400).json({ error: 'Missing required feedback parameters' });
+            return res.status(400).json({ error: 'Missing required feedback parameters', code: 'feedback_missing' });
         }
 
         connection = await pool.getConnection();
@@ -3787,7 +3787,7 @@ router.post('/feedbacks', requireAuth, async (req, res) => {
             [user_email, product_id]
         );
         if (purchases.length === 0) {
-            return res.status(403).json({ error: 'Only a customer who has bought this piece can review it.' });
+            return res.status(403).json({ error: 'Only a customer who has bought this piece can review it.', code: 'feedback_purchase_only' });
         }
 
         await connection.execute(
@@ -4011,23 +4011,23 @@ router.post('/chat/conversations', requireAuth, async (req, res) => {
         const designerId = parseInt(req.body.designerId, 10);
         const wantsAdminThread = String(req.body.kind || '') === 'admin_designer';
         if (!Number.isInteger(designerId)) {
-            return res.status(400).json({ error: 'A designer is required' });
+            return res.status(400).json({ error: 'A designer is required', code: 'chat_designer_required' });
         }
         if (wantsAdminThread && role !== 'admin') {
-            return res.status(403).json({ error: 'Administrator access required' });
+            return res.status(403).json({ error: 'Administrator access required', code: 'chat_admin_only' });
         }
         if (!wantsAdminThread && role === 'designer') {
-            return res.status(403).json({ error: 'A designer cannot open a customer conversation' });
+            return res.status(403).json({ error: 'A designer cannot open a customer conversation', code: 'chat_designer_cannot_open' });
         }
         connection = await pool.getConnection();
         const [designers] = await connection.execute("SELECT id, email FROM users WHERE id = ? AND role = 'designer'", [designerId]);
-        if (designers.length === 0) return res.status(404).json({ error: 'Designer not found' });
+        if (designers.length === 0) return res.status(404).json({ error: 'Designer not found', code: 'chat_designer_not_found' });
         const designerEmail = designers[0].email;
 
         const kind = wantsAdminThread ? 'admin_designer' : 'customer_designer';
         const customerEmail = wantsAdminThread ? '' : req.user.email;
         if (role === 'admin' && !wantsAdminThread) {
-            return res.status(400).json({ error: 'An administrator opens a direct thread with the designer' });
+            return res.status(400).json({ error: 'An administrator opens a direct thread with the designer', code: 'chat_admin_thread' });
         }
 
         const [existing] = await connection.execute(
@@ -4075,9 +4075,9 @@ router.get('/chat/conversations/:id/messages', requireAuth, async (req, res) => 
     try {
         connection = await pool.getConnection();
         const conversation = await loadConversation(connection, req.params.id);
-        if (!conversation) return res.status(404).json({ error: 'Conversation not found' });
+        if (!conversation) return res.status(404).json({ error: 'Conversation not found', code: 'chat_conversation_not_found' });
         if (!canAccessConversation(req.user, conversation)) {
-            return res.status(403).json({ error: 'This conversation is not yours' });
+            return res.status(403).json({ error: 'This conversation is not yours', code: 'chat_not_yours' });
         }
         await touchChatActivity(connection, req.user.email);
         const [messages] = await connection.execute(
@@ -4104,12 +4104,12 @@ router.post('/chat/conversations/:id/messages', requireAuth, async (req, res) =>
     let connection;
     try {
         const body = String(req.body.body || '').replace(/\s+$/, '').slice(0, 4000);
-        if (!body.trim()) return res.status(400).json({ error: 'A message cannot be empty' });
+        if (!body.trim()) return res.status(400).json({ error: 'A message cannot be empty', code: 'chat_message_empty' });
         connection = await pool.getConnection();
         const conversation = await loadConversation(connection, req.params.id);
-        if (!conversation) return res.status(404).json({ error: 'Conversation not found' });
+        if (!conversation) return res.status(404).json({ error: 'Conversation not found', code: 'chat_conversation_not_found' });
         if (!canAccessConversation(req.user, conversation)) {
-            return res.status(403).json({ error: 'This conversation is not yours' });
+            return res.status(403).json({ error: 'This conversation is not yours', code: 'chat_not_yours' });
         }
         const [result] = await connection.execute(
             'INSERT INTO chat_messages (conversation_id, sender_email, sender_role, body) VALUES (?, ?, ?, ?)',
