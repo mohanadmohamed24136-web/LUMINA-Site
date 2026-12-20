@@ -189,7 +189,7 @@ router.post('/circular/requests', requireAuth, async (req, res) => {
         await ensureSchemaOnce();
         connection = await pool.getConnection();
         const cleaned = rules.cleanRequest(req.body || {});
-        if (cleaned.errors.length) return res.status(400).json({ error: cleaned.errors[0], errors: cleaned.errors });
+        if (cleaned.errors.length) return res.status(400).json({ error: cleaned.errors[0], errors: cleaned.errors, code: (cleaned.codes || [])[0] });
 
         const itemId = Number((req.body || {}).order_item_id);
         if (!Number.isFinite(itemId)) return res.status(400).json({ error: 'Which piece is this about?', code: 'circular_piece_required' });
@@ -339,7 +339,7 @@ router.post('/circular/requests/:id/quote', requireAuth, requireDesigner, async 
         if (!row) return;
         if (row.state !== 'requested') return res.status(409).json({ error: 'This request is not waiting for a quote', code: 'circular_not_awaiting_quote' });
         const cleaned = rules.cleanQuote(req.body || {});
-        if (cleaned.errors.length) return res.status(400).json({ error: cleaned.errors[0], errors: cleaned.errors });
+        if (cleaned.errors.length) return res.status(400).json({ error: cleaned.errors[0], errors: cleaned.errors, code: (cleaned.codes || [])[0] });
         await connection.execute(
             `UPDATE circular_requests SET quoted_amount = ?, quote_note = ?, quoted_by = ?, quoted_at = NOW(),
                 currency = ? WHERE id = ?`,

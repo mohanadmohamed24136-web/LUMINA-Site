@@ -54,9 +54,12 @@ function cleanRequest(input) {
     const reason = String(body.reason || '').trim().slice(0, 1000);
     const details = String(body.details || '').trim().slice(0, 2000);
     const errors = [];
-    if (!service) errors.push('Choose what this is: an alteration, a repair or a redesign.');
-    if (reason.length < 15) errors.push('Say what is wrong or what you want changed, in a sentence.');
-    return { service: service, reason: reason, details: details, errors: errors };
+    // A refusal travels with its code so the page can say it in the reader's language.
+    // The sentences stay as they were, in the same order, for anything that reads them.
+    const codes = [];
+    if (!service) { errors.push('Choose what this is: an alteration, a repair or a redesign.'); codes.push('circular_service_required'); }
+    if (reason.length < 15) { errors.push('Say what is wrong or what you want changed, in a sentence.'); codes.push('circular_reason_required'); }
+    return { service: service, reason: reason, details: details, errors: errors, codes: codes };
 }
 
 function cleanQuote(input) {
@@ -64,9 +67,10 @@ function cleanQuote(input) {
     const amount = Number(body.amount);
     const note = String(body.note || '').trim().slice(0, 500);
     const errors = [];
-    if (!Number.isFinite(amount) || amount <= 0) errors.push('A quote needs an amount above zero.');
-    if (note.length < 10) errors.push('Say what the price covers: a number with no note is a guess.');
-    return { amount: Math.round(amount * 100) / 100, note: note, errors: errors };
+    const codes = [];
+    if (!Number.isFinite(amount) || amount <= 0) { errors.push('A quote needs an amount above zero.'); codes.push('circular_quote_amount'); }
+    if (note.length < 10) { errors.push('Say what the price covers: a number with no note is a guess.'); codes.push('circular_quote_note'); }
+    return { amount: Math.round(amount * 100) / 100, note: note, errors: errors, codes: codes };
 }
 
 // The sheet version a piece was cut from. If the stored snapshot no longer matches the
