@@ -128,7 +128,12 @@
     function $(id) { return document.getElementById(id); }
     // Written in both languages rather than run through the dictionary: most of this
     // text is composed here with numbers inside the sentence.
-    function isAr() { return document.documentElement.getAttribute('lang') === 'ar'; }
+    // Ask the language layer first: the lang attribute is only set once it has applied,
+    // so reading it early in the page gives the language the file was written in.
+    function isAr() {
+        if (window.LuminaI18n && typeof LuminaI18n.getLang === 'function') return LuminaI18n.getLang() === 'ar';
+        return document.documentElement.getAttribute('lang') === 'ar';
+    }
     function L(en, ar) { return isAr() ? ar : en; }
     function unitsLine(n) {
         if (!isAr()) return n + ' unit' + (n === 1 ? '' : 's');

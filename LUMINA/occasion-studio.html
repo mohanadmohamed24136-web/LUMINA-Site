@@ -99,7 +99,12 @@
     function $(id) { return document.getElementById(id); }
     // The page is written in both languages rather than run through the dictionary,
     // because most of this text is composed in JavaScript with numbers inside it.
-    function isAr() { return document.documentElement.getAttribute('lang') === 'ar'; }
+    // Ask the language layer first: the lang attribute is only set once it has applied,
+    // so reading it early in the page gives the language the file was written in.
+    function isAr() {
+        if (window.LuminaI18n && typeof LuminaI18n.getLang === 'function') return LuminaI18n.getLang() === 'ar';
+        return document.documentElement.getAttribute('lang') === 'ar';
+    }
     // The list and the open group are drawn by this page, not by the dictionary, so they
     // are redrawn when the language changes: the dictionary can turn English into Arabic
     // but it cannot turn Arabic back into English.

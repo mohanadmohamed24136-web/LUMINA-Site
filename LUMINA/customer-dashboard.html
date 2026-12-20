@@ -452,7 +452,10 @@
     <script src="assets/js/script.js?v=20261221d"></script>
     <script>
         // The share panel is drawn here, so it is drawn again when the language changes.
-        function L(en, ar) { return document.documentElement.lang === 'ar' ? ar : en; }
+        function L(en, ar) {
+            if (window.LuminaI18n && typeof LuminaI18n.getLang === 'function') return LuminaI18n.getLang() === 'ar' ? ar : en;
+            return document.documentElement.lang === 'ar' ? ar : en;
+        }
         document.addEventListener('lumina:lang', function () { loadSharePieces(); });
 
         // Delivered pieces and the customer's answer on showing each one.
