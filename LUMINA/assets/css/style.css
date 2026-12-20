@@ -170,6 +170,18 @@ input:focus, textarea:focus {
 
 /* --- Utilities --- */
 .rtl { direction: rtl; }
+
+/* Arabic joins its letters. Letter-spacing pulls those joins apart and the word
+   stops being that word: the hero's eyebrow read as "حق بابك" because the tracking
+   separated "حتى" into three shapes. Any Arabic line set with wide tracking gets
+   its spacing back. */
+.rtl .luxury-subtitle,
+.rtl .luxury-title,
+.rtl [data-i18n="hero_subtitle"],
+.rtl [data-i18n="hero_cta"],
+.rtl .tracking-widest {
+    letter-spacing: 0;
+}
 .ltr { direction: ltr; }
 
 /* Custom Scrollbar */
