@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261221v"></script>
+    <script src="assets/js/i18n.js?v=20261221y"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -123,8 +123,60 @@
     var state = { me: null, business: null, requests: [], current: null };
 
     function $(id) { return document.getElementById(id); }
+    // Written in both languages rather than run through the dictionary: most of this
+    // text is composed here with numbers inside the sentence.
+    function isAr() { return document.documentElement.getAttribute('lang') === 'ar'; }
+    function L(en, ar) { return isAr() ? ar : en; }
+    function unitsLine(n) {
+        if (!isAr()) return n + ' unit' + (n === 1 ? '' : 's');
+        if (n === 0) return '0 وحدة';
+        if (n === 1) return 'وحدة واحدة';
+        if (n === 2) return 'وحدتان';
+        return n <= 10 ? n + ' وحدات' : n + ' وحدة';
+    }
+    function countOf(n, one, two, few, many, zero) {
+        if (!isAr()) return String(n);
+        if (n === 0) return '0 ' + (zero || many);
+        if (n === 1) return one;
+        if (n === 2) return two;
+        return n <= 10 ? n + ' ' + few : n + ' ' + many;
+    }
+    function stageText(stage) {
+        if (!isAr()) return stage || '';
+        return {
+            'waiting for a quotation': 'بانتظار عرض السعر',
+            'waiting for the business to accept': 'بانتظار قبولك لعرض السعر',
+            'sample changes requested': 'طُلبت تعديلات على العينة',
+            'waiting for sample approval': 'بانتظار اعتماد العينة',
+            'delivered': 'تم التسليم',
+            'delivering': 'قيد التوصيل',
+            'ready to produce': 'جاهز للتنفيذ',
+            'unknown': 'غير معروف'
+        }[stage] || stage || '';
+    }
+    function sampleText(state) {
+        if (!state) return '';
+        if (!isAr()) return state.label || '';
+        if (state.state === 'approved') {
+            var m = String(state.label || '').match(/(\d{4}-\d{2}-\d{2})/);
+            return m ? 'اعتُمدت العينة في ' + m[1] : 'اعتُمدت العينة';
+        }
+        if (state.state === 'changes') {
+            var note = String(state.label || '').split(': ').slice(1).join(': ');
+            return 'طُلبت تعديلات: ' + (note || 'بلا ملاحظة مسجلة');
+        }
+        if (state.state === 'waiting') return 'بانتظار ردّك';
+        return 'لا عينة مطلوبة بعد';
+    }
+    function quotaStatus(status) {
+        if (!isAr()) return status || '';
+        return { accepted: 'مقبول', pending: 'بانتظار قرارك', rejected: 'مرفوض' }[status] || status || '';
+    }
     function esc(v) { return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-    function money(v, c) { return (c || 'EGP') + ' ' + Number(v || 0).toLocaleString('en-GB'); }
+    function money(v, c) {
+        var unit = c || (isAr() ? 'ج.م' : 'EGP');
+        return unit + ' ' + Number(v || 0).toLocaleString('en-GB');
+    }
     function notice(text, kind) {
         var el = $('notice');
         el.className = 'mt-5 text-sm ' + (kind === 'bad' ? 'bad' : kind === 'warn' ? 'warn' : 'ok');
@@ -165,21 +217,23 @@
         $('b-phone').value = b.contact_phone || '';
         $('b-tax').value = b.tax_reference || '';
         $('b-address').value = b.address || '';
-        $('b-logo-state').textContent = b.logo_url ? 'Logo on file' : 'No logo uploaded yet';
+        $('b-logo-state').textContent = b.logo_url ? L('Logo on file', 'الشعار محفوظ') : L('No logo uploaded yet', 'لم يُرفع شعار بعد');
     }
 
     function renderRequests() {
         var host = $('requests');
         if (!state.requests.length) {
-            host.innerHTML = '<div class="card rounded-lg p-5 text-sm muted">No bulk requests yet.</div>';
+            host.innerHTML = '<div class="card rounded-lg p-5 text-sm muted">' + L('No bulk requests yet.', 'لا طلبات بالجملة بعد.') + '</div>';
             return;
         }
         host.innerHTML = state.requests.map(function (r) {
             return '<button data-request="' + r.id + '" class="card rounded-lg p-5 text-left hover:border-[#c8b58a]">' +
                 '<div class="flex items-center justify-between"><span class="text-lg">' + esc(r.garment_type) + '</span><span class="chip rounded px-2 py-1 text-[11px]">' + esc(r.code) + '</span></div>' +
-                '<div class="muted text-sm mt-1">' + r.quantity + ' units · ' + esc(r.deadline || 'no deadline') + '</div>' +
-                '<div class="text-sm mt-2">' + esc(r.stage) + '</div>' +
-                '<div class="muted text-xs mt-1">' + r.batch_state.delivered + ' delivered · ' + r.batch_state.remaining + ' to go</div>' +
+                '<div class="muted text-sm mt-1">' + unitsLine(r.quantity) + ' · ' + esc(r.deadline || L('no deadline', 'بلا موعد')) + '</div>' +
+                '<div class="text-sm mt-2">' + esc(stageText(r.stage)) + '</div>' +
+                '<div class="muted text-xs mt-1">' + (isAr()
+                    ? countOf(r.batch_state.delivered, 'واحدة سُلّمت', 'اثنتان سُلّمتا', 'وحدات سُلّمت', 'وحدة سُلّمت', 'وحدة سُلّمت') + ' · ' + countOf(r.batch_state.remaining, 'واحدة متبقية', 'اثنتان متبقيتان', 'وحدات متبقية', 'وحدة متبقية', 'وحدة متبقية') + ' متبقية'
+                    : r.batch_state.delivered + ' delivered · ' + r.batch_state.remaining + ' to go') + '</div>' +
                 '</button>';
         }).join('');
         Array.prototype.forEach.call(host.querySelectorAll('[data-request]'), function (b) {
@@ -192,43 +246,45 @@
         var host = $('detail');
         if (!r) { host.classList.add('hidden'); host.innerHTML = ''; return; }
         var html = '<div class="card rounded-lg p-6">';
-        html += '<div class="flex items-start justify-between gap-4"><div><h2 class="text-2xl">' + esc(r.garment_type) + ' · ' + r.quantity + ' units</h2>' +
-            '<div class="muted text-sm mt-1">' + esc(r.code) + ' · deadline ' + esc(r.deadline || 'not set') + '</div></div>' +
-            '<button id="close-detail" class="btn-ghost rounded px-3 py-1 text-xs">CLOSE</button></div>';
-        html += '<div class="mt-3 text-sm"><span class="chip rounded px-2 py-1">' + esc(r.stage) + '</span></div>';
+        html += '<div class="flex items-start justify-between gap-4"><div><h2 class="text-2xl">' + esc(r.garment_type) + ' · ' + unitsLine(r.quantity) + '</h2>' +
+            '<div class="muted text-sm mt-1">' + esc(r.code) + ' · ' + L('deadline ', 'الموعد النهائي ') + esc(r.deadline || L('not set', 'لم يُحدد')) + '</div></div>' +
+            '<button id="close-detail" class="btn-ghost rounded px-3 py-1 text-xs">' + L('CLOSE', 'إغلاق') + '</button></div>';
+        html += '<div class="mt-3 text-sm"><span class="chip rounded px-2 py-1">' + esc(stageText(r.stage)) + '</span></div>';
         html += '<div class="mt-5 grid gap-4 md:grid-cols-2">';
-        html += '<div><div class="label">SIZE DISTRIBUTION</div><div class="text-sm mt-1">' +
-            (Object.keys(r.size_distribution || {}).length ? Object.keys(r.size_distribution).map(function (k) { return k + ': ' + r.size_distribution[k]; }).join(' · ') : '<span class="muted">Not given</span>') + '</div></div>';
-        html += '<div><div class="label">PRICE TIERS</div><div class="text-sm mt-1">' +
-            ((r.tiers || []).length ? r.tiers.map(function (t) { return 'from ' + t.min_quantity + ': ' + money(t.unit_price); }).join(' · ') : '<span class="muted">None proposed</span>') + '</div></div>';
+        html += '<div><div class="label">' + L('SIZE DISTRIBUTION', 'توزيع المقاسات') + '</div><div class="text-sm mt-1">' +
+            (Object.keys(r.size_distribution || {}).length ? Object.keys(r.size_distribution).map(function (k) { return k + ': ' + r.size_distribution[k]; }).join(' · ') : '<span class="muted">' + L('Not given', 'لم تُذكر') + '</span>') + '</div></div>';
+        html += '<div><div class="label">' + L('PRICE TIERS', 'شرائح السعر') + '</div><div class="text-sm mt-1">' +
+            ((r.tiers || []).length ? r.tiers.map(function (t) { return L('from ', 'من ') + t.min_quantity + ': ' + money(t.unit_price); }).join(' · ') : '<span class="muted">' + L('None proposed', 'لا شرائح مقترحة') + '</span>') + '</div></div>';
         html += '</div>';
-        if (r.branding) html += '<div class="mt-4"><div class="label">BRANDING</div><div class="text-sm mt-1">' + esc(r.branding) + '</div></div>';
+        if (r.branding) html += '<div class="mt-4"><div class="label">' + L('BRANDING', 'العلامة') + '</div><div class="text-sm mt-1">' + esc(r.branding) + '</div></div>';
 
-        html += '<div class="mt-5"><div class="label">QUOTATION</div>';
+        html += '<div class="mt-5"><div class="label">' + L('QUOTATION', 'عرض السعر') + '</div>';
         if (r.quotation) {
             html += '<div class="text-sm mt-1">' + money(r.quotation.total_amount, r.quotation.currency) +
-                (r.quotation.unit_price ? ' · ' + money(r.quotation.unit_price, r.quotation.currency) + ' per unit' : '') +
-                ' · <span class="' + (r.quotation.status === 'accepted' ? 'ok' : 'warn') + '">' + esc(r.quotation.status) + '</span></div>' +
+                (r.quotation.unit_price ? ' · ' + money(r.quotation.unit_price, r.quotation.currency) + L(' per unit', ' للوحدة') : '') +
+                ' · <span class="' + (r.quotation.status === 'accepted' ? 'ok' : 'warn') + '">' + esc(quotaStatus(r.quotation.status)) + '</span></div>' +
                 (r.quotation.note ? '<div class="muted text-xs mt-1">' + esc(r.quotation.note) + '</div>' : '');
             if (r.quotation.status !== 'accepted') {
-                html += '<button id="accept-quote" class="btn rounded px-4 py-2 text-sm mt-3">ACCEPT THIS QUOTATION</button>';
+                html += '<button id="accept-quote" class="btn rounded px-4 py-2 text-sm mt-3">' + L('ACCEPT THIS QUOTATION', 'أقبل عرض السعر') + '</button>';
             }
         } else {
-            html += '<div class="muted text-sm mt-1">LUMINA has not sent one yet.</div>';
+            html += '<div class="muted text-sm mt-1">' + L('LUMINA has not sent one yet.', 'لم ترسل LUMINA عرضًا بعد.') + '</div>';
         }
         html += '</div>';
 
-        html += '<div class="mt-5"><div class="label">SAMPLE</div><div class="text-sm mt-1">' + esc(r.sample_state.label) + '</div>';
-        html += '<div class="flex gap-2 mt-3"><button id="sample-approve" class="btn rounded px-4 py-2 text-sm">APPROVE THE SAMPLE</button>' +
-            '<input id="sample-note" class="field rounded px-3 py-2 text-sm flex-1" placeholder="What needs to change, if anything">' +
-            '<button id="sample-changes" class="btn-ghost rounded px-4 py-2 text-sm">ASK FOR CHANGES</button></div>' +
-            '<p class="muted text-[11px] mt-2">Nothing goes into production until you approve the sample.</p></div>';
+        html += '<div class="mt-5"><div class="label">' + L('SAMPLE', 'العينة') + '</div><div class="text-sm mt-1">' + esc(sampleText(r.sample_state)) + '</div>';
+        html += '<div class="flex gap-2 mt-3"><button id="sample-approve" class="btn rounded px-4 py-2 text-sm">' + L('APPROVE THE SAMPLE', 'أعتمد العينة') + '</button>' +
+            '<input id="sample-note" class="field rounded px-3 py-2 text-sm flex-1" placeholder="' + L('What needs to change, if anything', 'ما الذي يجب تغييره، إن وُجد') + '">' +
+            '<button id="sample-changes" class="btn-ghost rounded px-4 py-2 text-sm">' + L('ASK FOR CHANGES', 'اطلب تعديلات') + '</button></div>' +
+            '<p class="muted text-[11px] mt-2">' + L('Nothing goes into production until you approve the sample.', 'لا شيء يدخل التنفيذ قبل أن تعتمد العينة.') + '</p></div>';
 
-        html += '<div class="mt-5"><div class="label">DELIVERY</div><div class="text-sm mt-1">' + r.batch_state.delivered + ' of ' + r.batch_state.ordered + ' units delivered · ' + r.batch_state.remaining + ' remaining</div>';
+        html += '<div class="mt-5"><div class="label">' + L('DELIVERY', 'التسليم') + '</div><div class="text-sm mt-1">' + (isAr()
+            ? countOf(r.batch_state.delivered, 'واحدة سُلّمت', 'اثنتان سُلّمتا', 'وحدات سُلّمت', 'وحدة سُلّمت', 'وحدة سُلّمت') + ' من ' + unitsLine(r.batch_state.ordered) + ' · ' + countOf(r.batch_state.remaining, 'واحدة متبقية', 'اثنتان متبقيتان', 'وحدات متبقية', 'وحدة متبقية', 'وحدة متبقية') + ' متبقية'
+            : r.batch_state.delivered + ' of ' + r.batch_state.ordered + ' units delivered · ' + r.batch_state.remaining + ' remaining') + '</div>';
         html += (r.batches || []).length ? '<div class="mt-2 text-sm">' + r.batches.map(function (b) {
-            return '<div class="border-b border-[#26262e] py-2 flex justify-between"><span>Batch ' + b.batch_number + '</span><span class="muted">' + b.units + ' units · ' + (b.delivered_at ? 'delivered ' + esc(String(b.delivered_at).slice(0, 10)) : 'not delivered yet') + '</span></div>';
-        }).join('') + '</div>' : '<div class="muted text-sm mt-1">No batch recorded yet.</div>';
-        html += '<div class="muted text-xs mt-2">' + r.units_recorded + ' unit code(s) recorded against this request.</div></div>';
+            return '<div class="border-b border-[#26262e] py-2 flex justify-between"><span>' + L('Batch ', 'الدفعة ') + b.batch_number + '</span><span class="muted">' + unitsLine(b.units) + ' · ' + (b.delivered_at ? L('delivered ', 'سُلّمت في ') + esc(String(b.delivered_at).slice(0, 10)) : L('not delivered yet', 'لم تُسلَّم بعد')) + '</span></div>';
+        }).join('') + '</div>' : '<div class="muted text-sm mt-1">' + L('No batch recorded yet.', 'لا دفعات مسجلة بعد.') + '</div>';
+        html += '<div class="muted text-xs mt-2">' + L(r.units_recorded + ' unit code(s) recorded against this request.', countOf(r.units_recorded, 'رمز وحدة واحد مسجل على هذا الطلب.', 'رمزا وحدة مسجلان على هذا الطلب.', 'رموز وحدات مسجلة على هذا الطلب.', 'رمز وحدة مسجل على هذا الطلب.', 'رمز وحدة مسجل على هذا الطلب.')) + '</div></div>';
         html += '</div>';
         host.innerHTML = html;
         host.classList.remove('hidden');
@@ -246,14 +302,14 @@
     function bindDetail(r) {
         if ($('accept-quote')) {
             $('accept-quote').addEventListener('click', function () {
-                run(api('POST', '/api/business/requests/' + r.id + '/accept-quotation', {}), 'Quotation accepted.');
+                run(api('POST', '/api/business/requests/' + r.id + '/accept-quotation', {}), L('Quotation accepted.', 'قُبل عرض السعر.'));
             });
         }
         $('sample-approve').addEventListener('click', function () {
-            run(api('POST', '/api/business/requests/' + r.id + '/sample', { decision: 'approved', note: $('sample-note').value }), 'Sample approved.');
+            run(api('POST', '/api/business/requests/' + r.id + '/sample', { decision: 'approved', note: $('sample-note').value }), L('Sample approved.', 'اعتُمدت العينة.'));
         });
         $('sample-changes').addEventListener('click', function () {
-            run(api('POST', '/api/business/requests/' + r.id + '/sample', { decision: 'changes_requested', note: $('sample-note').value }), 'Changes sent to LUMINA.');
+            run(api('POST', '/api/business/requests/' + r.id + '/sample', { decision: 'changes_requested', note: $('sample-note').value }), L('Changes sent to LUMINA.', 'أُرسلت التعديلات إلى LUMINA.'));
         });
     }
 
@@ -291,7 +347,7 @@
         }).then(function (d) {
             state.business = d.business;
             $('profile-msg').className = 'text-sm ok mt-3';
-            $('profile-msg').textContent = 'Company profile saved.';
+            $('profile-msg').textContent = L('Company profile saved.', 'حُفظ ملف الشركة.');
             var file = $('b-logo').files[0];
             if (!file) return null;
             var form = new FormData();
@@ -300,8 +356,8 @@
                 return r.json().then(function (out) {
                     if (!r.ok) throw new Error((window.serverMessage ? window.serverMessage(out) : '') || (window.LuminaI18n ? window.LuminaI18n.text('The logo could not be uploaded', 'تعذّر رفع الشعار') : 'The logo could not be uploaded'));
                     state.business = out.business;
-                    $('b-logo-state').textContent = 'Logo on file';
-                    $('profile-msg').textContent = 'Company profile saved, logo uploaded.';
+                    $('b-logo-state').textContent = L('Logo on file', 'الشعار محفوظ');
+                    $('profile-msg').textContent = L('Company profile saved, logo uploaded.', 'حُفظ ملف الشركة ورُفع الشعار.');
                 });
             });
         }).catch(function (err) {
@@ -331,7 +387,7 @@
             tiers: tiers
         }).then(function (d) {
             $('request-msg').className = 'text-sm ok mt-3';
-            $('request-msg').textContent = 'Request ' + d.request.code + ' sent.' + (d.suggested_unit_price ? ' Your tiers give ' + money(d.suggested_unit_price) + ' per unit.' : '');
+            $('request-msg').textContent = L('Request ', 'أُرسل الطلب ') + d.request.code + L(' sent.', '.') + (d.suggested_unit_price ? L(' Your tiers give ', ' شرائحك تعطي ') + money(d.suggested_unit_price) + L(' per unit.', ' للوحدة.') : '');
             state.current = d.request;
             refreshList(d.request);
             renderDetail();
