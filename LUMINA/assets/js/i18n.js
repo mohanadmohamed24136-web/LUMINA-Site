@@ -1196,7 +1196,7 @@
 "Sign in first": "سجّل الدخول أولًا",
 "Sign in to contact the designer": "سجّل الدخول للتواصل مع المصمم",
 "Sign in to message the designer": "سجّل الدخول لمراسلة المصمم",
-"Signed in. We keep these numbers for your next order.": "تم تسجيل الدخول. نحتفظ بهذه الأرقام لطلبك القادم.",
+"Signed in. We keep these numbers for your next order.": "سجّلنا دخولك، وهذه المقاسات محفوظة لطلبك القادم.",
 "Sold Out": "نفدت الكمية",
 "Sold out": "نفدت الكمية",
 "Standard model (high detail unavailable)": "النموذج القياسي (التفاصيل العالية غير متاحة)",

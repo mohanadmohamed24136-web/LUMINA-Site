@@ -1017,13 +1017,27 @@ function showToast(message, type = 'success') {
     const icon = type === 'error' ? 'alert-circle' : 'check-circle';
     const iconColor = type === 'error' ? 'text-red-500' : 'text-primary-cyan';
 
+    // A toast is where a customer meets a failure, so its own chrome has to be in their
+    // language too. Arabic also loses the tracking and uppercase treatment, which turns
+    // 10px Arabic into a smear.
+    const arabic = currentLang === 'ar';
+    const toastHead = arabic
+        ? (type === 'error' ? 'لم يكتمل' : 'رسالة')
+        : (type === 'error' ? 'That did not work' : 'Message');
+    const headClass = arabic
+        ? 'text-[10px] font-black text-gray-500'
+        : 'text-[8px] font-black uppercase tracking-[0.3em] text-gray-500';
+    const bodyClass = arabic
+        ? 'text-[14px] font-bold leading-relaxed text-white'
+        : 'text-[10px] font-black uppercase tracking-widest text-white';
+
     toast.innerHTML = `
         <div class="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center group-hover/toast:scale-110 transition-transform">
             <i data-lucide="${icon}" class="w-5 h-5 ${iconColor}"></i>
         </div>
         <div class="flex flex-col">
-            <span class="text-[8px] font-black uppercase tracking-[0.3em] text-gray-500">${type === 'error' ? 'That did not work' : 'Message'}</span>
-            <span class="text-[10px] font-black uppercase tracking-widest text-white">${message}</span>
+            <span class="${headClass}">${toastHead}</span>
+            <span class="${bodyClass}">${message}</span>
         </div>
     `;
 
@@ -2766,12 +2780,18 @@ function updateCheckoutPaymentNote() {
     const note = document.getElementById('checkout-payment-note');
     if (!note) return;
     const simulated = !!(orderConfig && orderConfig.simulatedPayment);
+    // 9px with wide tracking is an English treatment: it breaks the joins in Arabic and
+    // swallows the word spacing. The note keeps the page's own voice in either language.
+    note.className = currentLang === 'ar'
+        ? 'text-[12px] text-gray-500 font-bold leading-relaxed pt-2 text-right'
+        : 'text-[9px] text-gray-500 font-bold uppercase tracking-widest leading-relaxed pt-2';
+    note.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
     note.textContent = simulated
         ? (currentLang === 'ar'
-            ? 'وضع تجريبي: الطلب هيتسجل كدفعة تجريبية كاملة، ومش هيتخصم أي مبلغ ومش هيتطلب كارت.'
+            ? 'وضع تجريبي: يُسجَّل هذا الطلب كدفعة تجريبية كاملة، ولا يُخصم أي مبلغ ولا تُطلب أي بطاقة.'
             : 'TEST MODE: this order completes as a test payment. No money is taken, no card is charged, and the order is marked as a test everywhere.')
         : (currentLang === 'ar'
-            ? 'الدفع مش مفعّل بعد. تسجيل الطلب بيحجز القطعة وبدون أي خصم، ويظهر في لوحتك كطلب بانتظار الدفع.'
+            ? 'الدفع غير مُفعَّل بعد. تسجيل الطلب يحجز القطعة لك ولا يحصّل أي مبلغ، ويظهر في لوحتك كطلب في انتظار الدفع.'
             : 'Payment is not set up yet. Placing the order holds the piece for you and charges nothing. It shows as Pending in your dashboard.');
 }
 
