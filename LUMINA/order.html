@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="assets/js/i18n.js?v=20261221d"></script>
+    <script src="assets/js/i18n.js?v=20261221e"></script>
     <script src="assets/js/date-format.js?v=20261219a"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,6 +10,16 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@200;300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
     <link rel="stylesheet" href="assets/css/style.css?v=20261221c">
+    <style>
+        /* The record is a document, not a headline: one type system, the same in both
+           languages, and no serif anywhere inside it. */
+        #record-root h1, #record-root h2, #record-root h3, #record-root h4,
+        #record-root .luxury-title, #record-root .luxury-subtitle {
+            font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
+            letter-spacing: 0 !important;
+            font-variant-numeric: tabular-nums;
+        }
+    </style>
     <script>
         tailwind.config = {
             darkMode: 'class',

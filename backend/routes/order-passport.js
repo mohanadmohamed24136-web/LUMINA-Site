@@ -228,26 +228,26 @@ router.post('/orders/:id/cancel-request', requireAuth, async (req, res) => {
         await ensureSchemaOnce();
         const orderId = parseInt(req.params.id, 10);
         const reason = String((req.body && req.body.reason) || '').trim();
-        if (!Number.isInteger(orderId) || orderId <= 0) return res.status(400).json({ error: 'An order id is required' });
-        if (reason.length < 3) return res.status(400).json({ error: 'Say why you would like to cancel, in a few words.' });
-        if (reason.length > 500) return res.status(400).json({ error: 'Keep the reason under 500 characters.' });
+        if (!Number.isInteger(orderId) || orderId <= 0) return res.status(400).json({ error: 'An order id is required', code: 'passport_order_id_required' });
+        if (reason.length < 3) return res.status(400).json({ error: 'Say why you would like to cancel, in a few words.', code: 'passport_cancel_reason_required' });
+        if (reason.length > 500) return res.status(400).json({ error: 'Keep the reason under 500 characters.', code: 'passport_cancel_reason_too_long' });
 
         connection = await pool.getConnection();
         const [orders] = await connection.execute('SELECT id, user_email, status FROM orders WHERE id = ?', [orderId]);
-        if (orders.length === 0) return res.status(404).json({ error: 'Order not found' });
+        if (orders.length === 0) return res.status(404).json({ error: 'Order not found', code: 'passport_order_not_found' });
         const order = orders[0];
         if (String(order.user_email || '').toLowerCase() !== String(req.user.email || '').toLowerCase()) {
-            return res.status(403).json({ error: 'That order belongs to somebody else.' });
+            return res.status(403).json({ error: 'That order belongs to somebody else.', code: 'passport_order_not_yours' });
         }
-        if (order.status === 'cancelled') return res.status(409).json({ error: 'This order is already cancelled.' });
-        if (order.status === 'delivered') return res.status(409).json({ error: 'A delivered order cannot be cancelled here. Message us and we will sort it out.' });
+        if (order.status === 'cancelled') return res.status(409).json({ error: 'This order is already cancelled.', code: 'passport_already_cancelled' });
+        if (order.status === 'delivered') return res.status(409).json({ error: 'A delivered order cannot be cancelled here. Message us and we will sort it out.', code: 'passport_delivered_cannot_cancel' });
 
         const [pending] = await connection.execute(
             "SELECT id FROM order_cancel_requests WHERE order_id = ? AND status = 'pending' LIMIT 1",
             [orderId]
         );
         if (pending.length > 0) {
-            return res.status(409).json({ error: 'You have already asked to cancel this order. We are looking at it.' });
+            return res.status(409).json({ error: 'You have already asked to cancel this order. We are looking at it.', code: 'passport_cancel_already_requested' });
         }
 
         await connection.execute(
@@ -269,7 +269,7 @@ router.post('/orders/:id/cancel-request', requireAuth, async (req, res) => {
         res.status(201).json({ success: true, state: 'pending' });
     } catch (err) {
         console.error('Cancel request error:', err.message);
-        res.status(500).json({ error: 'Could not send the request' });
+        res.status(500).json({ error: 'Could not send the request', code: 'passport_cancel_request_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -280,7 +280,7 @@ router.get('/admin/cancel-requests', requireAuth, async (req, res) => {
     let connection;
     try {
         await ensureSchemaOnce();
-        if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+        if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required', code: 'passport_admin_required' });
         connection = await pool.getConnection();
         const [rows] = await connection.execute(
             "SELECT r.*, o.order_id AS order_code, o.status AS order_status, o.total_amount FROM order_cancel_requests r LEFT JOIN orders o ON o.id = r.order_id WHERE r.status = 'pending' ORDER BY r.created_at ASC LIMIT 100"
@@ -297,7 +297,7 @@ router.get('/admin/cancel-requests', requireAuth, async (req, res) => {
         })), count: rows.length });
     } catch (err) {
         console.error('Read cancel requests error:', err.message);
-        res.status(500).json({ error: 'Could not read the requests' });
+        res.status(500).json({ error: 'Could not read the requests', code: 'passport_requests_read_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -309,18 +309,18 @@ router.post('/admin/cancel-requests/:id/decide', requireAuth, async (req, res) =
     let connection;
     try {
         await ensureSchemaOnce();
-        if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
+        if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access required', code: 'passport_admin_required' });
         const requestId = parseInt(req.params.id, 10);
         const decision = String((req.body && req.body.decision) || '').toLowerCase();
         const note = String((req.body && req.body.note) || '').trim().slice(0, 500);
-        if (!Number.isInteger(requestId) || requestId <= 0) return res.status(400).json({ error: 'A request id is required' });
-        if (!['approve', 'decline'].includes(decision)) return res.status(400).json({ error: 'Decision must be approve or decline' });
+        if (!Number.isInteger(requestId) || requestId <= 0) return res.status(400).json({ error: 'A request id is required', code: 'passport_request_id_required' });
+        if (!['approve', 'decline'].includes(decision)) return res.status(400).json({ error: 'Decision must be approve or decline', code: 'passport_decision_invalid' });
 
         connection = await pool.getConnection();
         const [requests] = await connection.execute('SELECT * FROM order_cancel_requests WHERE id = ?', [requestId]);
-        if (requests.length === 0) return res.status(404).json({ error: 'Request not found' });
+        if (requests.length === 0) return res.status(404).json({ error: 'Request not found', code: 'passport_request_not_found' });
         const request = requests[0];
-        if (request.status !== 'pending') return res.status(409).json({ error: 'That request was already decided.' });
+        if (request.status !== 'pending') return res.status(409).json({ error: 'That request was already decided.', code: 'passport_request_already_decided' });
 
         if (decision === 'decline') {
             await connection.execute(
@@ -334,7 +334,7 @@ router.post('/admin/cancel-requests/:id/decide', requireAuth, async (req, res) =
         const [orders] = await connection.execute('SELECT id, status FROM orders WHERE id = ? FOR UPDATE', [request.order_id]);
         if (orders.length === 0) {
             await connection.rollback();
-            return res.status(404).json({ error: 'Order not found' });
+            return res.status(404).json({ error: 'Order not found', code: 'passport_order_not_found' });
         }
         const order = orders[0];
         const previousStatus = order.status;
@@ -378,7 +378,7 @@ router.post('/admin/cancel-requests/:id/decide', requireAuth, async (req, res) =
     } catch (err) {
         if (connection) await connection.rollback().catch(() => {});
         console.error('Decide cancel request error:', err.message);
-        res.status(500).json({ error: 'Could not decide the request' });
+        res.status(500).json({ error: 'Could not decide the request', code: 'passport_decision_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -392,18 +392,18 @@ router.get('/orders/:id/passport', requireAuth, async (req, res) => {
     try {
         await ensureSchemaOnce();
         const orderId = parseInt(req.params.id, 10);
-        if (!Number.isInteger(orderId) || orderId <= 0) return res.status(400).json({ error: 'An order id is required' });
+        if (!Number.isInteger(orderId) || orderId <= 0) return res.status(400).json({ error: 'An order id is required', code: 'passport_order_id_required' });
 
         connection = await pool.getConnection();
         const [orders] = await connection.execute(
             'SELECT id, order_id, user_email, status, total_amount, created_at FROM orders WHERE id = ?',
             [orderId]
         );
-        if (orders.length === 0) return res.status(404).json({ error: 'Order not found' });
+        if (orders.length === 0) return res.status(404).json({ error: 'Order not found', code: 'passport_order_not_found' });
         const order = orders[0];
         const isOwner = String(order.user_email || '').toLowerCase() === String(req.user.email || '').toLowerCase();
         if (!isOwner && req.user.role !== 'admin') {
-            return res.status(403).json({ error: 'That order belongs to somebody else.' });
+            return res.status(403).json({ error: 'That order belongs to somebody else.', code: 'passport_order_not_yours' });
         }
 
         const [agreements] = await connection.execute(
@@ -454,7 +454,7 @@ router.get('/orders/:id/passport', requireAuth, async (req, res) => {
         }));
     } catch (err) {
         console.error('Read order passport error:', err.message);
-        res.status(500).json({ error: 'Could not read the order passport' });
+        res.status(500).json({ error: 'Could not read the order passport', code: 'passport_read_failed' });
     } finally {
         if (connection) connection.release();
     }

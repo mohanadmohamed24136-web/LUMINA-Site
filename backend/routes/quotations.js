@@ -126,19 +126,19 @@ router.get('/order-items/:id/quotation', requireAuth, async (req, res) => {
     try {
         await ensureSchemaOnce();
         const itemId = parseInt(req.params.id, 10);
-        if (!Number.isInteger(itemId)) return res.status(400).json({ error: 'An order item id is required' });
+        if (!Number.isInteger(itemId)) return res.status(400).json({ error: 'An order item id is required', code: 'quote_order_item_required' });
         connection = await pool.getConnection();
         const [items] = await connection.execute(
             `SELECT i.id, i.order_id, i.designerEmail, i.product_name, o.user_email, o.status
              FROM order_items i JOIN orders o ON o.id = i.order_id WHERE i.id = ?`,
             [itemId]
         );
-        if (items.length === 0) return res.status(404).json({ error: 'Order item not found' });
+        if (items.length === 0) return res.status(404).json({ error: 'Order item not found', code: 'quote_order_item_not_found' });
         const item = items[0];
         const isCustomer = String(item.user_email || '').toLowerCase() === String(req.user.email || '').toLowerCase();
         const isDesigner = String(item.designerEmail || '').toLowerCase() === String(req.user.email || '').toLowerCase();
         if (!isCustomer && !isDesigner && req.user.role !== 'admin') {
-            return res.status(403).json({ error: 'That piece belongs to somebody else.' });
+            return res.status(403).json({ error: 'That piece belongs to somebody else.', code: 'quote_order_item_not_yours' });
         }
         const [roots] = await connection.execute('SELECT * FROM quotations WHERE order_item_id = ?', [itemId]);
         if (roots.length === 0) {
@@ -148,7 +148,7 @@ router.get('/order-items/:id/quotation', requireAuth, async (req, res) => {
         res.json(Object.assign({ order_item_id: itemId, product_name: item.product_name, exists: true }, loaded.view));
     } catch (err) {
         console.error('Quotation read error:', err.message);
-        res.status(500).json({ error: 'Could not read the quotation' });
+        res.status(500).json({ error: 'Could not read the quotation', code: 'quote_read_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -161,7 +161,7 @@ router.post('/order-items/:id/quotation', requireAuth, async (req, res) => {
     try {
         await ensureSchemaOnce();
         const itemId = parseInt(req.params.id, 10);
-        if (!Number.isInteger(itemId)) return res.status(400).json({ error: 'An order item id is required' });
+        if (!Number.isInteger(itemId)) return res.status(400).json({ error: 'An order item id is required', code: 'quote_order_item_required' });
         const cleaned = rules.clean(req.body || {});
         if (cleaned.errors.length) return res.status(400).json({ error: cleaned.errors[0], errors: cleaned.errors });
 
@@ -172,16 +172,16 @@ router.post('/order-items/:id/quotation', requireAuth, async (req, res) => {
              FROM order_items i JOIN orders o ON o.id = i.order_id WHERE i.id = ? FOR UPDATE`,
             [itemId]
         );
-        if (items.length === 0) { await connection.rollback(); return res.status(404).json({ error: 'Order item not found' }); }
+        if (items.length === 0) { await connection.rollback(); return res.status(404).json({ error: 'Order item not found', code: 'quote_order_item_not_found' }); }
         const item = items[0];
         const isDesigner = String(item.designerEmail || '').toLowerCase() === String(req.user.email || '').toLowerCase();
         if (!isDesigner && req.user.role !== 'admin') {
             await connection.rollback();
-            return res.status(403).json({ error: 'Only the designer of this piece can quote it' });
+            return res.status(403).json({ error: 'Only the designer of this piece can quote it', code: 'quote_designer_only' });
         }
         if (String(item.status) === 'cancelled') {
             await connection.rollback();
-            return res.status(409).json({ error: 'This order is cancelled; there is nothing to quote' });
+            return res.status(409).json({ error: 'This order is cancelled; there is nothing to quote', code: 'quote_order_cancelled' });
         }
 
         const [roots] = await connection.execute('SELECT * FROM quotations WHERE order_item_id = ? FOR UPDATE', [itemId]);
@@ -195,7 +195,7 @@ router.post('/order-items/:id/quotation', requireAuth, async (req, res) => {
 
         if (current && current.state === 'accepted' && !rules.needsNewRevision(current, cleaned)) {
             await connection.rollback();
-            return res.status(409).json({ error: 'This quotation is already accepted as it stands. Change the price, the lead time or what it includes to open a new revision.' });
+            return res.status(409).json({ error: 'This quotation is already accepted as it stands. Change the price, the lead time or what it includes to open a new revision.', code: 'quote_already_accepted' });
         }
 
         if (!root) {
@@ -224,7 +224,7 @@ router.post('/order-items/:id/quotation', requireAuth, async (req, res) => {
     } catch (err) {
         if (connection) await connection.rollback();
         console.error('Quotation send error:', err.message);
-        res.status(500).json({ error: 'Could not send the quotation' });
+        res.status(500).json({ error: 'Could not send the quotation', code: 'quote_send_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -237,7 +237,7 @@ router.post('/quotation-revisions/:id/accept', requireAuth, async (req, res) => 
     try {
         await ensureSchemaOnce();
         const revisionId = parseInt(req.params.id, 10);
-        if (!Number.isInteger(revisionId)) return res.status(400).json({ error: 'A revision id is required' });
+        if (!Number.isInteger(revisionId)) return res.status(400).json({ error: 'A revision id is required', code: 'quote_revision_required' });
         connection = await pool.getConnection();
         await connection.beginTransaction();
         const [rows] = await connection.execute(
@@ -248,29 +248,29 @@ router.post('/quotation-revisions/:id/accept', requireAuth, async (req, res) => 
              WHERE r.id = ? FOR UPDATE`,
             [revisionId]
         );
-        if (rows.length === 0) { await connection.rollback(); return res.status(404).json({ error: 'Quotation revision not found' }); }
+        if (rows.length === 0) { await connection.rollback(); return res.status(404).json({ error: 'Quotation revision not found', code: 'quote_revision_not_found' }); }
         const row = rows[0];
         const isCustomer = String(row.customer_email || '').toLowerCase() === String(req.user.email || '').toLowerCase();
         if (!isCustomer && req.user.role !== 'admin') {
             await connection.rollback();
-            return res.status(403).json({ error: 'Only the customer on this order can accept a quotation' });
+            return res.status(403).json({ error: 'Only the customer on this order can accept a quotation', code: 'quote_customer_only' });
         }
         if (String(row.order_status) === 'cancelled') {
             await connection.rollback();
-            return res.status(409).json({ error: 'This order is cancelled' });
+            return res.status(409).json({ error: 'This order is cancelled', code: 'quote_order_cancelled_short' });
         }
         if (row.state === 'accepted') {
             await connection.rollback();
-            return res.status(409).json({ error: 'That revision is already accepted' });
+            return res.status(409).json({ error: 'That revision is already accepted', code: 'quote_revision_accepted' });
         }
         if (rules.isExpired(row)) {
             await connection.execute('UPDATE quotation_revisions SET state = ? WHERE id = ?', ['expired', row.id]);
             await connection.rollback();
-            return res.status(409).json({ error: 'That quotation has expired. Ask the designer for a new one.' });
+            return res.status(409).json({ error: 'That quotation has expired. Ask the designer for a new one.', code: 'quote_expired' });
         }
         if (!rules.acceptable(row)) {
             await connection.rollback();
-            return res.status(409).json({ error: 'That revision is no longer open. The newest one is the one to accept.' });
+            return res.status(409).json({ error: 'That revision is no longer open. The newest one is the one to accept.', code: 'quote_revision_closed' });
         }
 
         await connection.execute(
@@ -288,7 +288,7 @@ router.post('/quotation-revisions/:id/accept', requireAuth, async (req, res) => 
     } catch (err) {
         if (connection) await connection.rollback();
         console.error('Quotation accept error:', err.message);
-        res.status(500).json({ error: 'Could not accept the quotation' });
+        res.status(500).json({ error: 'Could not accept the quotation', code: 'quote_accept_failed' });
     } finally {
         if (connection) connection.release();
     }
@@ -302,21 +302,21 @@ router.post('/quotation-revisions/:id/question', requireAuth, async (req, res) =
         await ensureSchemaOnce();
         const revisionId = parseInt(req.params.id, 10);
         const question = String((req.body && req.body.question) || '').trim().slice(0, 900);
-        if (!Number.isInteger(revisionId)) return res.status(400).json({ error: 'A revision id is required' });
-        if (question.length < 5) return res.status(400).json({ error: 'Write the question you want answered.' });
+        if (!Number.isInteger(revisionId)) return res.status(400).json({ error: 'A revision id is required', code: 'quote_revision_required' });
+        if (question.length < 5) return res.status(400).json({ error: 'Write the question you want answered.', code: 'quote_question_required' });
         connection = await pool.getConnection();
         const [rows] = await connection.execute(
             `SELECT r.*, q.customer_email FROM quotation_revisions r JOIN quotations q ON q.id = r.quotation_id WHERE r.id = ?`,
             [revisionId]
         );
-        if (rows.length === 0) return res.status(404).json({ error: 'Quotation revision not found' });
+        if (rows.length === 0) return res.status(404).json({ error: 'Quotation revision not found', code: 'quote_revision_not_found' });
         const row = rows[0];
         const isCustomer = String(row.customer_email || '').toLowerCase() === String(req.user.email || '').toLowerCase();
-        if (!isCustomer && req.user.role !== 'admin') return res.status(403).json({ error: 'Only the customer on this order can ask about it' });
-        if (row.state === 'accepted') return res.status(409).json({ error: 'That revision is already accepted' });
+        if (!isCustomer && req.user.role !== 'admin') return res.status(403).json({ error: 'Only the customer on this order can ask about it', code: 'quote_customer_only' });
+        if (row.state === 'accepted') return res.status(409).json({ error: 'That revision is already accepted', code: 'quote_revision_accepted' });
         if (rules.isExpired(row)) {
             await connection.execute('UPDATE quotation_revisions SET state = ? WHERE id = ?', ['expired', row.id]);
-            return res.status(409).json({ error: 'That quotation has expired. Ask the designer for a new one.' });
+            return res.status(409).json({ error: 'That quotation has expired. Ask the designer for a new one.', code: 'quote_expired' });
         }
         await connection.execute(
             'UPDATE quotation_revisions SET state = ?, question = ?, question_at = NOW() WHERE id = ?',
@@ -326,7 +326,7 @@ router.post('/quotation-revisions/:id/question', requireAuth, async (req, res) =
         res.json({ success: true, quotation: loaded.view });
     } catch (err) {
         console.error('Quotation question error:', err.message);
-        res.status(500).json({ error: 'Could not send the question' });
+        res.status(500).json({ error: 'Could not send the question', code: 'quote_question_send_failed' });
     } finally {
         if (connection) connection.release();
     }
