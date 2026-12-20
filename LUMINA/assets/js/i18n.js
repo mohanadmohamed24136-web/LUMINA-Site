@@ -1885,8 +1885,9 @@
             return;
         }
         setStyle(button, 'display', '');
-        var rtl = window.getComputedStyle(document.documentElement).direction === 'rtl';
-        var side = rtl ? 'left' : 'right';
+        // The switch sits in the corner the chat bubble is not in, in either language: side by
+        // side they need one bar, stacked they need a bar half the screen tall.
+        var side = 'left';
         setStyle(button, 'right', side === 'right' ? CORNER_EDGE + 'px' : 'auto');
         setStyle(button, 'left', side === 'left' ? CORNER_EDGE + 'px' : 'auto');
         var heights = cornerOccupants(side);
@@ -1938,11 +1939,24 @@
         // measured and published by the switch, so this is the same number the toast uses.
         // It applies to every width: a desktop window has the same two controls in the same
         // corner, and a long page scrolls its last row under them just the same.
+        // A floating button always has page under it somewhere, and the page is what loses:
+        // a title, a price, the last row of a table. So the two controls sit in a bar of
+        // their own that is painted over the page. Content scrolls behind the bar's edge
+        // instead of under a circle, and the bar is opaque so nothing shows through it.
         style.textContent = [
             'body{padding-bottom:calc(var(--lumina-corner-stack, 0px) + 12px);}',
+            '#lumina-corner-band{position:fixed;left:0;right:0;bottom:0;'
+                + 'height:calc(var(--lumina-corner-stack, 0px) + 12px);z-index:86;pointer-events:none;'
+                + 'background:var(--dark-bg,#0d0b09);border-top:1px solid rgba(245,240,232,0.07);}',
             '@media (max-width:639px){#toast-container{bottom:calc(1rem + var(--lumina-corner-stack,0px)) !important;}}'
         ].join('\n');
         document.head.appendChild(style);
+        if (!document.getElementById('lumina-corner-band')) {
+            var band = document.createElement('div');
+            band.id = 'lumina-corner-band';
+            band.setAttribute('aria-hidden', 'true');
+            document.body.appendChild(band);
+        }
     }
 
     function updateSwitch() {
