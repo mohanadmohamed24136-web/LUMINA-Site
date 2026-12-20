@@ -597,7 +597,7 @@ async function contactDesigner(designerId) {
                 goToSignIn();
                 return;
             }
-            showToast(data.error || 'This designer cannot be reached right now.', 'error');
+            showToast(serverMessage(data) || 'This designer cannot be reached right now.', 'error');
             return;
         }
         const message = `*LUMINA INQUIRY*\n\nHello *${data.username || 'Designer'}*,\n\nI am interested in one of your designs on LUMINA and would like to ask about it.`;
@@ -752,7 +752,7 @@ async function commitChanges() {
             setTimeout(() => location.reload(), 1500);
         } else {
             const errorData = await response.json();
-            const errorMsg = errorData.error || (currentLang === 'ar' ? 'فشل تحديث البيانات' : 'Could not save your changes');
+            const errorMsg = serverMessage(errorData) || (currentLang === 'ar' ? 'فشل تحديث البيانات' : 'Could not save your changes');
             showToast(errorMsg, 'error');
         }
     } catch (err) {
@@ -782,7 +782,7 @@ async function deleteProduct(id) {
             location.reload();
         } else {
             const error = await response.json();
-            showToast(error.error || (currentLang === 'ar' ? 'فشل الحذف' : 'Delete failed'), 'error');
+            showToast(serverMessage(error) || (currentLang === 'ar' ? 'فشل الحذف' : 'Delete failed'), 'error');
         }
     } catch (err) {
         console.error('Delete Error:', err);
@@ -938,7 +938,7 @@ async function processPremiumPayment() {
             window.location.href = data.url;
             return;
         }
-        showToast(data.error || 'Card payments are not available yet.', 'error');
+        showToast(serverMessage(data) || 'Card payments are not available yet.', 'error');
     } catch (err) {
         console.error('Premium Payment Error:', err);
         showToast('Card payments are not available yet.', 'error');
@@ -1339,7 +1339,7 @@ async function toggleTechPack(productId) {
         var res = await fetch(API_BASE + '/design-specs/product/' + encodeURIComponent(productId), { credentials: 'include' });
         var data = await res.json().catch(function () { return {}; });
         if (!res.ok) {
-            host.innerHTML = '<p class="text-[11px] font-bold text-red-400">' + (data.error || 'Could not load the tech pack') + '</p>';
+            host.innerHTML = '<p class="text-[11px] font-bold text-red-400">' + (serverMessage(data) || 'Could not load the tech pack') + '</p>';
             return;
         }
         var spec = data.spec;
@@ -1427,7 +1427,7 @@ async function saveTechPack(productId) {
         });
         var data = await res.json().catch(function () { return {}; });
         if (!res.ok) {
-            if (status) status.textContent = data.error || 'Could not save';
+            if (status) status.textContent = serverMessage(data) || 'Could not save';
             return;
         }
         if (status) status.textContent = 'Saved as version ' + data.version + (data.missing && data.missing.length ? ' · still missing: ' + data.missing.join(', ') : '');
@@ -1445,7 +1445,7 @@ async function publishTechPack(productId) {
         });
         var data = await res.json().catch(function () { return {}; });
         if (!res.ok) {
-            if (status) status.textContent = data.error || 'Could not publish';
+            if (status) status.textContent = serverMessage(data) || 'Could not publish';
             return;
         }
         if (status) status.textContent = 'Published version ' + data.version + '. The customer can approve it now.';
@@ -1935,8 +1935,8 @@ async function initializeAsset() {
         } else {
             // Try to get detailed error from response
             let errorMsg = currentLang === 'ar' ? 'حدث خطأ أثناء الرفع' : 'Upload failed';
-            if (data && data.error) {
-                errorMsg = data.error;
+            if (data) {
+                errorMsg = serverMessage(data) || errorMsg;
             }
             
             showToast(errorMsg, 'error');
@@ -2371,7 +2371,7 @@ async function deleteProduct(productId) {
             }
         } else {
             const error = await response.json();
-            showToast(error.error || (currentLang === 'ar' ? 'فشل حذف المنتج' : 'That piece did not delete'), 'error');
+            showToast(serverMessage(error) || (currentLang === 'ar' ? 'فشل حذف المنتج' : 'That piece did not delete'), 'error');
         }
     } catch (err) {
         console.error('Delete error:', err);
@@ -2422,7 +2422,7 @@ async function saveProductName(id) {
             body: JSON.stringify({ name })
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) return showError(data.error || (currentLang === 'ar' ? 'فشل تعديل الاسم' : 'Rename failed'));
+        if (!res.ok) return showError(serverMessage(data) || (currentLang === 'ar' ? 'فشل تعديل الاسم' : 'Rename failed'));
         const title = document.getElementById('product-title-' + id);
         if (title) title.textContent = data.name;
         cancelProductRename(id);
@@ -2950,7 +2950,7 @@ async function placeOrder() {
         } else {
             // The server names the failure with a stable code; the page decides how to say
             // it, so nothing here depends on the server's language.
-            const failure = new Error(data.error || 'Order failed');
+            const failure = new Error(serverMessage(data) || 'Order failed');
             failure.publicCode = data.code || null;
             failure.params = data.params || null;
             failure.reference = data.reference || null;
@@ -2973,6 +2973,86 @@ async function placeOrder() {
         }
     }
 }
+
+// Every refusal the server sends now carries a stable code, and the sentence that goes
+// with it lives here, in both languages, so a customer reading Arabic is never handed
+// the English the server wrote. The English text is the sentence the server sends, kept
+// as the fallback for a code this build does not know yet.
+const SERVER_MESSAGES = {
+    'auth_designers_only': { en: 'The premium subscription is for designer accounts.', ar: 'الترقية إلى الاشتراك المميز متاحة للمصممين وحدهم.' },
+    'auth_email_required': { en: 'Enter your email address first.', ar: 'أدخل بريدك الإلكتروني أولاً.' },
+    'auth_email_taken': { en: 'This email is already registered.', ar: 'هذا البريد مسجَّل عندنا بالفعل. سجّل الدخول به، أو استخدم بريداً آخر.' },
+    'auth_email_unverified': { en: 'Your account is not verified yet. Open the verification email, then sign in.', ar: 'حسابك لم يُفعَّل بعد. افتح رسالة التحقق في بريدك ثم سجّل الدخول.' },
+    'auth_invalid_credentials': { en: 'That email and password do not match.', ar: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.' },
+    'auth_mail_failed': { en: 'The verification email could not be sent right now. Try again in a moment.', ar: 'تعذّر إرسال رسالة التحقق الآن. جرّب بعد قليل.' },
+    'auth_password_too_short': { en: 'A password needs at least six characters.', ar: 'كلمة المرور يجب ألا تقل عن ستة أحرف.' },
+    'auth_profile_no_change': { en: 'We could not find the account, or nothing in it changed.', ar: 'لم نجد الحساب، أو لم يتغيّر شيء في البيانات.' },
+    'auth_profile_own_only': { en: 'You can only read your own profile.', ar: 'لا يمكنك قراءة ملف حساب آخر.' },
+    'auth_reset_link_invalid': { en: 'This reset link is invalid or has expired. Ask for a new one.', ar: 'رابط استعادة كلمة المرور غير صالح أو انتهت صلاحيته. اطلب رابطاً جديداً من صفحة نسيت كلمة المرور.' },
+    'auth_reset_token_required': { en: 'This password reset link is incomplete. Ask for a new one.', ar: 'رابط استعادة كلمة المرور غير مكتمل. اطلب رابطاً جديداً.' },
+    'auth_tier_unknown': { en: 'That plan is not one we offer.', ar: 'هذه الخطة غير معروفة. اختر خطة من القائمة.' },
+    'auth_unavailable': { en: 'Sign-in is paused on our side for a moment.', ar: 'تسجيل الدخول متوقف مؤقتاً عندنا. جرّب بعد قليل، وإن تكرر الأمر كلّمنا.' },
+    'auth_user_not_found': { en: 'We could not find that account.', ar: 'لم نجد هذا الحساب.' },
+    'cart_product_not_found': { en: 'That piece is no longer listed, so it was not added.', ar: 'هذا المنتج لم يعد موجوداً، فلم يُضَف إلى السلة.' },
+    'chat_admin_only': { en: 'That is for administrators only.', ar: 'هذا الإجراء للمشرفين وحدهم.' },
+    'chat_admin_thread': { en: 'A direct thread with a designer is opened by an administrator.', ar: 'المحادثة المباشرة مع المصمم يفتحها المشرف.' },
+    'chat_conversation_not_found': { en: 'We could not find that conversation.', ar: 'لم نجد هذه المحادثة.' },
+    'chat_designer_cannot_open': { en: 'A designer does not open a customer conversation from here.', ar: 'المصمم لا يبدأ محادثة مع عميل من هنا.' },
+    'chat_designer_not_found': { en: 'We could not find that designer.', ar: 'لم نجد هذا المصمم.' },
+    'chat_designer_required': { en: 'Choose the designer you want to talk to.', ar: 'اختر المصمم الذي تريد محادثته.' },
+    'chat_message_empty': { en: 'An empty message cannot be sent.', ar: 'لا يمكن إرسال رسالة فارغة.' },
+    'chat_not_yours': { en: 'That conversation is not yours.', ar: 'هذه المحادثة ليست لك.' },
+    'checkout_item_invalid': { en: 'One piece in the order is not valid.', ar: 'إحدى القطع في الطلب غير صالحة. احذفها من السلة ثم أعد المحاولة.' },
+    'checkout_missing_details': { en: 'The order details are incomplete.', ar: 'بيانات الطلب ناقصة. راجع السلة ثم أعد المحاولة.' },
+    'checkout_product_unavailable': { en: 'A piece in your order is no longer available.', ar: 'إحدى القطع في طلبك لم تعد متاحة، فاحذفها من السلة ثم أعد المحاولة.' },
+    'checkout_simulated_off': { en: 'Test payment is not switched on here.', ar: 'الدفع التجريبي غير مفعّل هنا، فلا يمكن إتمام الطلب بهذه الطريقة.' },
+    'contact_requires_order': { en: 'Direct contact with this designer opens once you have an order for their work.', ar: 'المحادثة المباشرة مع هذا المصمم تُفتح بعد أن يصبح لك طلب من عمله.' },
+    'checkout_unavailable': { en: 'Card payment is not available yet.', ar: 'الدفع بالبطاقة غير متاح بعد. اختر طريقة أخرى لإتمام الطلب.' },
+    'contact_no_number': { en: 'This designer has no contact number on file yet.', ar: 'هذا المصمم لم يضع رقم تواصل بعد، فلا يمكن فتح المحادثة الآن.' },
+    'feedback_missing': { en: 'A review needs a rating and a comment.', ar: 'رأيك ناقص: نحتاج التقييم والتعليق معاً.' },
+    'feedback_purchase_only': { en: 'Only someone who bought this piece can review it.', ar: 'لا يمكن تقييم قطعة لم تشترها.' },
+    'measure_answer_unknown': { en: 'That measurement is not part of this sheet.', ar: 'هذا القياس غير معروف في هذه الورقة.' },
+    'measure_feedback_already': { en: 'Feedback for this piece is already recorded.', ar: 'تقييم هذه القطعة مسجَّل بالفعل.' },
+    'measure_feedback_needs_delivery': { en: 'Feedback opens when the piece is marked delivered.', ar: 'التقييم يُفتح بعد أن تُعلَّم القطعة كمُسلَّمة.' },
+    'measure_feedback_not_cut': { en: 'This piece was not cut from a measurement sheet.', ar: 'هذه القطعة لم تُقصّ من ورقة قياس.' },
+    'measure_feedback_sheet_gone': { en: 'The measurement sheet behind this piece is gone.', ar: 'ورقة القياس التي بُنيت عليها هذه القطعة لم تعد موجودة.' },
+    'measure_fit_unknown': { en: 'That fit preference is not one we offer.', ar: 'تفضيل القَصّة غير معروف. اختر من القائمة.' },
+    'measure_garment_unknown': { en: 'That garment type is not one we cut for.', ar: 'نوع الثياب غير معروف. اختر نوعاً من القائمة.' },
+    'measure_height_range': { en: 'Height has to be between 120 and 220 cm.', ar: 'الطول يجب أن يكون بين 120 و220 سم.' },
+    'measure_method_unknown': { en: 'That measuring method is not one we use.', ar: 'طريقة القياس غير معروفة. اختر طريقة من القائمة.' },
+    'measure_missing_or_out_of_range': { en: 'Some measurements are missing or out of range.', ar: 'بعض القياسات ناقصة أو خارج المدى، فأكملها ثم أرسل الورقة.' },
+    'measure_not_waiting_recheck': { en: 'This sheet is not waiting for a re-measure.', ar: 'هذه الورقة ليست في انتظار إعادة قياس.' },
+    'measure_order_item_not_found': { en: 'We could not find that piece in the order.', ar: 'لم نجد هذه القطعة في الطلب.' },
+    'measure_order_item_required': { en: 'An order item is required.', ar: 'رقم القطعة مطلوب.' },
+    'measure_recheck_no_new': { en: 'No new number arrived for what was asked.', ar: 'لم يصل رقم جديد لما طُلب قياسه.' },
+    'measure_sheet_not_found': { en: 'We could not find that measurement sheet.', ar: 'لم نجد ورقة القياس هذه.' },
+    'measure_sheet_other_account': { en: 'That measurement sheet belongs to another account.', ar: 'ورقة القياس هذه تخص حساباً آخر.' },
+    'measure_sheet_other_garment': { en: 'That sheet is for a different garment.', ar: 'ورقة القياس هذه لنوع ثياب آخر، فاختر الورقة المناسبة لهذه القطعة.' },
+    'measure_sheet_required': { en: 'This piece is cut to your measurements, so it needs a measurement sheet first.', ar: 'هذه القطعة تُخاط على مقاسك، فتحتاج ورقة قياس أولاً.' },
+    'measure_sheet_submitted': { en: 'That sheet has already been submitted.', ar: 'ورقة القياس هذه أُرسلت بالفعل.' },
+    'measure_sheet_unfinished': { en: 'Finish the measurement sheet and submit it first.', ar: 'أكمل ورقة القياس وأرسلها أولاً.' },
+    'measure_value_range': { en: 'That number is outside the range for {field_en} ({min} to {max} cm).', ar: 'الرقم الذي أدخلته لـ«{field}» خارج المدى المسموح ({min} إلى {max} سم).' },
+    'server_error': { en: 'That did not go through on our side, and nothing was saved.', ar: 'تعذّر إتمام الطلب عندنا، ولم يُحفظ شيء. جرّب مرة أخرى، وإن تكرر الأمر كلّمنا.' },
+};
+
+// Fills the values a refusal carries: a stock count, a field name, its limits.
+function fillMessage(text, params) {
+    return String(text).replace(/\{(\w+)\}/g, function (whole, key) {
+        const value = params ? params[key] : undefined;
+        return value === undefined || value === null ? '' : String(value);
+    });
+}
+
+// The sentence for a failed response, in the language the page is being read in. It
+// answers with an empty string when the payload carries neither a code this build knows
+// nor a sentence, so a caller's own fallback still shows through `||`.
+function serverMessage(payload) {
+    const data = payload || {};
+    const entry = data.code ? SERVER_MESSAGES[data.code] : null;
+    if (entry) return fillMessage(currentLang === 'ar' ? entry.ar : entry.en, data.params);
+    return serverMessage(data) || '';
+}
+
 
 // What the order endpoint can refuse, said in Arabic. The server sends a code and the
 // values that go in the sentence; the wording lives here, in the language the page is
@@ -3243,7 +3323,7 @@ async function deleteProduct(id) {
             }
         } else {
             const error = await res.json();
-            showToast(error.error || (currentLang === 'ar' ? 'فشل الحذف' : 'Delete failed'), 'error');
+            showToast(serverMessage(error) || (currentLang === 'ar' ? 'فشل الحذف' : 'Delete failed'), 'error');
         }
     } catch (err) {
         console.error('Delete Error:', err);
@@ -3580,7 +3660,7 @@ async function openChatWithDesigner(designerId, designerName) {
             body: JSON.stringify(payload)
         });
         const data = await res.json().catch(function () { return {}; });
-        if (!res.ok) { showToast(data.error || 'Could not open the conversation', 'error'); return; }
+        if (!res.ok) { showToast(serverMessage(data) || 'Could not open the conversation', 'error'); return; }
         await openChatThread(data.id);
     } catch (err) {
         showToast('Could not open the conversation', 'error');
@@ -3756,7 +3836,7 @@ document.addEventListener('click', async function (event) {
     try {
         var res = await fetch(API_BASE + '/orders/' + encodeURIComponent(orderId) + '/breakdown', { credentials: 'include' });
         var data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Could not read the breakdown');
+        if (!res.ok) throw new Error(serverMessage(data) || 'Could not read the breakdown');
         var items = data.items || [];
         if (!items.length) {
             host.innerHTML = '<p class="text-[10px] font-bold text-gray-500">' + (currentLang === 'ar' ? 'لا يوجد تفصيل سعري على هذا الطلب.' : 'No price breakdown on this order.') + '</p>';
@@ -3792,7 +3872,7 @@ document.addEventListener('click', async function (event) {
         try {
             var res = await fetch(API_BASE + '/orders/' + encodeURIComponent(orderId) + '/passport', { credentials: 'include' });
             var data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Could not read the record');
+            if (!res.ok) throw new Error(serverMessage(data) || 'Could not read the record');
             var lines = (data.agreements || []).map(function (a) {
                 var bits = [a.design_name];
                 if (a.specification) bits.push((currentLang === 'ar' ? 'المواصفات نسخة ' : 'specification v') + a.specification.version);
@@ -3853,7 +3933,7 @@ document.addEventListener('click', async function (event) {
             method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: reason })
         });
         var data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Could not send the request');
+        if (!res.ok) throw new Error(serverMessage(data) || 'Could not send the request');
         if (box) box.innerHTML = '<p class="text-[10px] font-bold text-primary-cyan">' + (currentLang === 'ar' ? 'وصلنا طلبك. نراجعه ونرد عليك.' : 'We have your request and will come back to you.') + '</p>';
     } catch (err) {
         if (box) box.innerHTML = '<p class="text-[10px] font-bold text-red-400">' + escapeHtml(err.message || 'Could not send the request') + '</p>';
@@ -3905,7 +3985,7 @@ async function advanceItemStage(itemId, stage, button) {
         });
         const data = await response.json().catch(function () { return {}; });
         if (!response.ok) {
-            showToast(data.error || 'Could not move this piece', 'error');
+            showToast(serverMessage(data) || 'Could not move this piece', 'error');
             if (button) {
                 button.disabled = false;
                 button.textContent = 'Move forward';
@@ -4200,7 +4280,7 @@ async function loadDesignerWorkspace() {
     try {
         const res = await fetch(`${API_BASE}/designer/workspace`, { credentials: 'include' });
         const data = await res.json().catch(function () { return {}; });
-        if (!res.ok) throw new Error(data.error || 'Could not read the workspace');
+        if (!res.ok) throw new Error(serverMessage(data) || 'Could not read the workspace');
 
         wsText('ws-new', String(data.counts.new_orders));
         wsText('ws-making', String(data.counts.making));
@@ -4288,7 +4368,7 @@ async function saveDesignerCapacity() {
             })
         });
         const data = await res.json().catch(function () { return {}; });
-        if (!res.ok) throw new Error(data.error || 'Could not save the capacity setting');
+        if (!res.ok) throw new Error(serverMessage(data) || 'Could not save the capacity setting');
         if (saved) {
             saved.className = 'text-[9px] font-bold text-green-400';
             saved.textContent = 'Saved.';
@@ -4335,7 +4415,7 @@ function verifPieceRow(piece) {
             body.append('image', chosen);
             const res = await fetch(`${API_BASE}/ai/persist-image`, { method: 'POST', credentials: 'include', body: body });
             const json = await res.json().catch(function () { return {}; });
-            if (!res.ok) throw new Error(json.error || 'Could not upload the photo');
+            if (!res.ok) throw new Error(serverMessage(json) || 'Could not upload the photo');
             row.querySelector('.verif-image').value = json.url;
             status.textContent = 'photo attached';
         } catch (err) {
@@ -4384,7 +4464,7 @@ async function loadDesignerVerification() {
     try {
         const res = await fetch(`${API_BASE}/designer/verification`, { credentials: 'include' });
         const data = await res.json().catch(function () { return {}; });
-        if (!res.ok) throw new Error(data.error || 'Could not read your verification');
+        if (!res.ok) throw new Error(serverMessage(data) || 'Could not read your verification');
         renderVerification(data);
     } catch (err) {
         wsText('verif-state', err.message || 'Could not read your verification');
@@ -4411,7 +4491,7 @@ async function submitVerificationApplication() {
             method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
         });
         const data = await res.json().catch(function () { return {}; });
-        if (!res.ok) throw new Error(data.error || 'Could not send the application');
+        if (!res.ok) throw new Error(serverMessage(data) || 'Could not send the application');
         if (result) { result.className = 'text-[10px] font-bold text-green-400'; result.textContent = 'Sent. Your application is in the queue for review.'; }
         await loadDesignerVerification();
     } catch (err) {
@@ -4499,7 +4579,7 @@ async function sendQuotation(itemId, btn) {
             method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
         });
         const data = await res.json().catch(function () { return {}; });
-        if (!res.ok) throw new Error(data.error || 'Could not send the quotation');
+        if (!res.ok) throw new Error(serverMessage(data) || 'Could not send the quotation');
         if (out) { out.className = 'text-[9px] font-bold text-green-400'; out.textContent = 'Revision ' + data.revision + ' sent.'; }
         await openQuoteForm(itemId);
         await openQuoteForm(itemId);
@@ -4636,7 +4716,7 @@ async function openCustomerQuality(itemId) {
     try {
         const res = await fetch(`${API_BASE}/quality/order-items/${itemId}/summary`, { credentials: 'include' });
         const data = await res.json().catch(function () { return {}; });
-        if (!res.ok) throw new Error(data.error || 'Could not read the record');
+        if (!res.ok) throw new Error(serverMessage(data) || 'Could not read the record');
         const sentences = data.sentences || [];
         host.innerHTML =
             '<p class="text-[9px] font-black uppercase tracking-widest ' + (data.complete ? 'text-green-400' : 'text-amber-400') + '">' +
@@ -4656,7 +4736,7 @@ async function acceptQuotation(revisionId, itemId) {
     try {
         const res = await fetch(`${API_BASE}/quotation-revisions/${revisionId}/accept`, { method: 'POST', credentials: 'include' });
         const data = await res.json().catch(function () { return {}; });
-        if (!res.ok) throw new Error(data.error || 'Could not accept the quotation');
+        if (!res.ok) throw new Error(serverMessage(data) || 'Could not accept the quotation');
         if (out) { out.className = 'text-[9px] font-bold text-green-400'; out.textContent = 'Accepted. The order now carries this revision.'; }
         await openCustomerQuotation(itemId);
         await openCustomerQuotation(itemId);
@@ -4674,7 +4754,7 @@ async function askQuotationQuestion(revisionId, itemId) {
             method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: question.trim() })
         });
         const data = await res.json().catch(function () { return {}; });
-        if (!res.ok) throw new Error(data.error || 'Could not send the question');
+        if (!res.ok) throw new Error(serverMessage(data) || 'Could not send the question');
         if (out) { out.className = 'text-[9px] font-bold text-primary-gold'; out.textContent = 'Sent. The designer sees your question.'; }
         await openCustomerQuotation(itemId);
         await openCustomerQuotation(itemId);
@@ -4748,7 +4828,7 @@ async function proposeSubstitution(itemId, btn) {
             method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
         });
         const data = await res.json().catch(function () { return {}; });
-        if (!res.ok) throw new Error(data.error || 'Could not propose the fabric');
+        if (!res.ok) throw new Error(serverMessage(data) || 'Could not propose the fabric');
         const impact = data.impact || {};
         if (out) {
             out.className = 'text-[9px] font-bold text-green-400';
@@ -4801,7 +4881,7 @@ async function decideSubstitution(id, itemId, decision) {
             method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision: decision })
         });
         const data = await res.json().catch(function () { return {}; });
-        if (!res.ok) throw new Error(data.error || 'Could not save your answer');
+        if (!res.ok) throw new Error(serverMessage(data) || 'Could not save your answer');
         if (out) {
             out.className = 'text-[9px] font-bold text-green-400';
             out.textContent = decision === 'approve' ? 'Approved. The order now uses this fabric.' : 'Kept as it was.';
