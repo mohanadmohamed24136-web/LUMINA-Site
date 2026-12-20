@@ -2931,7 +2931,13 @@ async function placeOrder() {
             // order just placed. Nothing navigates underneath the box: it ends the journey.
             showOrderPlaced(data, simulated);
         } else {
-            throw new Error(data.error || 'Order failed');
+            // The server names the failure with a stable code; the page decides how to say
+            // it, so nothing here depends on the server's language.
+            const failure = new Error(data.error || 'Order failed');
+            failure.publicCode = data.code || null;
+            failure.params = data.params || null;
+            failure.reference = data.reference || null;
+            throw failure;
         }
     } catch (err) {
         console.error('Checkout Error:', err);
@@ -2941,7 +2947,7 @@ async function placeOrder() {
         // order path's own failures are said in Arabic here, and anything else falls
         // back to a sentence that is true whatever went wrong.
         showToast(currentLang === 'ar'
-            ? arabicOrderError(err.message || '')
+            ? orderErrorMessage(err)
             : (err.message || 'Could not place the order'), 'error');
         if (btn) {
             btn.disabled = false;
@@ -2951,10 +2957,29 @@ async function placeOrder() {
     }
 }
 
-// What the order endpoint can refuse, said in Arabic. The product-name ones are built
-// from the message rather than translated word for word.
-function arabicOrderError(message) {
-    const text = String(message || '');
+// What the order endpoint can refuse, said in Arabic. The server sends a code and the
+// values that go in the sentence; the wording lives here, in the language the page is
+// being read in. The message-matching below only catches a failure that arrives without
+// a code, which should not happen on this route any more.
+function orderErrorMessage(err) {
+    const code = err && err.publicCode;
+    const params = (err && err.params) || {};
+    const product = params.product ? '«' + params.product + '»' : '';
+    switch (code) {
+        case 'order_empty_cart': return 'سلتك فارغة، فلا يوجد ما يُطلب.';
+        case 'order_missing_shipping': return 'بيانات الشحن ناقصة، فأكملها ثم أرسل الطلب.';
+        case 'order_item_invalid': return 'إحدى القطع في السلة لم تعد صالحة، فاحذفها ثم أعد المحاولة.';
+        case 'order_product_gone':
+            return product
+                ? product + ' لم تعد متاحة، فاحذفها من السلة قبل الطلب.'
+                : 'إحدى القطع لم تعد موجودة، فاحذفها من السلة قبل الطلب.';
+        case 'order_stock_short':
+            return product && params.left
+                ? 'لم يتبقَّ من ' + product + ' سوى ' + params.left + '، فقلّل الكمية.'
+                : 'الكمية المطلوبة أكبر من المتاح، فقلّلها ثم أعد المحاولة.';
+        default: break;
+    }
+    const text = String((err && err.message) || '');
     if (/Order has no items/i.test(text)) return 'سلتك فارغة، فلا يوجد ما يُطلب.';
     if (/Order is missing shipping details/i.test(text)) return 'بيانات الشحن ناقصة، فأكملها ثم أرسل الطلب.';
     let match = text.match(/^"(.+)" is no longer available$/i);
