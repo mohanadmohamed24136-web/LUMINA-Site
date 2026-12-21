@@ -381,7 +381,7 @@ async function renderAIProducts() {
                     
                     <div class="space-y-1 md:space-y-2 px-1">
                         <div class="flex justify-between items-start gap-2">
-                            <h3 class="text-xs md:text-sm font-black text-white truncate uppercase tracking-tighter">${p.name}</h3>
+                            <h3 class="text-xs md:text-sm ${currentLang === 'ar' ? 'font-black text-white truncate tracking-tighter' : 'font-black text-white truncate uppercase tracking-tighter'}">${p.name}</h3>
                             <span class="text-primary-cyan text-[10px] md:text-xs font-black">${formatPrice(p.price)}</span>
                         </div>
                         <div class="flex items-center gap-2">
@@ -1174,7 +1174,7 @@ async function renderFavoritesList() {
                 <img src="${p.img.startsWith('http') ? p.img : API_BASE.replace('/api', '') + p.img}" class="w-full h-full object-cover">
             </div>
             <div class="flex-1 min-w-0">
-                <h4 class="text-xs font-black text-white truncate uppercase tracking-tighter">${p.name}</h4>
+                <h4 class="text-xs ${currentLang === 'ar' ? 'font-black text-white truncate tracking-tighter' : 'font-black text-white truncate uppercase tracking-tighter'}">${p.name}</h4>
                 <p class="text-[8px] font-black text-primary-cyan uppercase tracking-widest">${p.architect}</p>
                 <p class="text-[10px] font-black text-white/50">${formatPrice(p.price)}</p>
             </div>
@@ -1303,7 +1303,7 @@ async function renderHomeProducts() {
                 
                 <div class="space-y-1 md:space-y-2 px-1">
                     <div class="flex justify-between items-start gap-2">
-                        <h3 class="text-xs md:text-sm font-black text-white truncate uppercase tracking-tighter">${p.name}</h3>
+                        <h3 class="text-xs md:text-sm ${currentLang === 'ar' ? 'font-black text-white truncate tracking-tighter' : 'font-black text-white truncate uppercase tracking-tighter'}">${p.name}</h3>
                         <span class="text-primary-cyan text-[10px] md:text-xs font-black">${formatPrice(p.price)}</span>
                     </div>
                     <p class="md:hidden text-[9px] font-bold text-gray-400 leading-snug line-clamp-2">${(currentLang === 'ar' && p.description_ar) ? p.description_ar : (p.description || (currentLang === 'ar' ? 'لا يوجد وصف لهذه القطعة.' : 'No description available'))}</p>
@@ -1577,7 +1577,7 @@ async function renderDesignerInventory(query = "") {
                     <div class="space-y-4">
                         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                             <div class="space-y-1">
-                                <h3 id="product-title-${p.id}" class="text-3xl font-black tracking-tighter uppercase text-white group-hover:text-primary-magenta transition-colors">${p.name}</h3>
+                                <h3 id="product-title-${p.id}" class="text-3xl font-black tracking-tighter ${currentLang === 'ar' ? '' : 'uppercase'} text-white group-hover:text-primary-magenta transition-colors">${p.name}</h3>
                                 <p class="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em]">${p.date || (currentLang === 'ar' ? 'تاريخ غير معروف' : 'Date unknown')}</p>
                             </div>
                             <span class="text-3xl font-black text-primary-cyan tracking-tighter group-hover:scale-110 transition-transform">${formatPrice(p.price)}</span>
@@ -2924,7 +2924,7 @@ function renderCheckoutItems() {
                 <img src="${cartItemImage(item)}" class="w-full h-full object-cover">
             </div>
             <div class="flex-1 min-w-0">
-                <h4 class="text-sm font-black text-white truncate uppercase tracking-tighter">${item.name}</h4>
+                <h4 class="text-sm ${currentLang === 'ar' ? 'font-black text-white truncate tracking-tighter' : 'font-black text-white truncate uppercase tracking-tighter'}">${item.name}</h4>
                 <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">${uiText('Qty', 'الكمية')}: ${item.quantity || 1} ${item.selected_size ? `• ${uiText('Size', 'المقاس')}: ${item.selected_size}` : ''}</p>
             </div>
             <span class="text-sm font-black text-primary-cyan">${formatPrice((parseFloat(item.price) * (item.quantity || 1)).toFixed(2))}</span>
