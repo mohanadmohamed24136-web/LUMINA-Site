@@ -434,6 +434,15 @@ async function initializeDatabase() {
                 await connection.execute('ALTER TABLE order_items ADD COLUMN stage_updated_at DATETIME DEFAULT NULL');
             }
 
+            // A listing's description in Arabic. The storefront is bilingual and the
+            // description is written by a person, so it cannot be translated at run
+            // time; the Arabic text sits beside the English one.
+            const [productCols] = await connection.execute('SHOW COLUMNS FROM products');
+            if (!productCols.map(c => c.Field).includes('description_ar')) {
+                console.log('Adding description_ar column to products...');
+                await connection.execute('ALTER TABLE products ADD COLUMN description_ar VARCHAR(2000) DEFAULT NULL');
+            }
+
             // An optional note the customer leaves at checkout, shown to the designer
             // who makes the piece and in the admin console.
             const [orderCols] = await connection.execute('SHOW COLUMNS FROM orders');
@@ -2552,10 +2561,17 @@ router.put('/products/:id', requireAuth, async (req, res) => {
             return res.status(403).json({ error: 'Unauthorized: you can only rename your own assets.' });
         }
 
-        if (description === null) {
+        const descriptionAr = typeof req.body.description_ar === 'string'
+            ? (req.body.description_ar.trim() || null)
+            : undefined;
+        if (description === null && descriptionAr === undefined) {
             await connection.execute('UPDATE products SET name = ? WHERE id = ?', [name, id]);
-        } else {
+        } else if (description === null) {
+            await connection.execute('UPDATE products SET name = ?, description_ar = ? WHERE id = ?', [name, descriptionAr, id]);
+        } else if (descriptionAr === undefined) {
             await connection.execute('UPDATE products SET name = ?, description = ? WHERE id = ?', [name, description, id]);
+        } else {
+            await connection.execute('UPDATE products SET name = ?, description = ?, description_ar = ? WHERE id = ?', [name, description, descriptionAr, id]);
         }
         const [rows] = await connection.execute('SELECT * FROM products WHERE id = ?', [id]);
         const updated = rows[0];

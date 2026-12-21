@@ -1049,7 +1049,7 @@
                         ? (currentLang === 'ar' ? 'مقاس خاص' : 'Made to measure')
                         : (currentLang === 'ar' ? 'جاهز' : 'In stock'));
                     if (product.product_type === 'made_to_measure' && product.lead_time_days) {
-                        facts.push((currentLang === 'ar' ? 'مدة التنفيذ ' : 'Ready in ') + product.lead_time_days + (currentLang === 'ar' ? ' يوم' : ' days'));
+                        facts.push((currentLang === 'ar' ? 'مدة التنفيذ التقديرية ' : 'Estimated production time ') + product.lead_time_days + (currentLang === 'ar' ? ' يومًا' : ' days'));
                     }
                     var sizesOnOffer = ['size_s', 'size_m', 'size_l', 'size_xl', 'size_xxl']
                         .map(function (k) { return product[k]; })
@@ -1171,7 +1171,7 @@
                         /^premium designer .*mastery\.?$/i,
                         /^discover this .*piece from the lumina/i
                     ];
-                    var description = String(product.description || '').trim();
+                    var description = String((currentLang === 'ar' && product.description_ar) ? product.description_ar : (product.description || '')).trim();
                     var isFiller = description.length < 12 || FILLER.some(function (re) { return re.test(description); });
                     if (description && !isFiller) {
                         document.getElementById('product-description').textContent = description;
