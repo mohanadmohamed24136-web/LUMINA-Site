@@ -116,33 +116,49 @@
                 reader.readAsDataURL(file);
             });
         }
+        // Every word the panel prints comes from here, so a language change redraws
+        // the panel in the page's language and not only the chrome around it.
+        function t(en, ar) { return document.documentElement.lang === 'ar' ? ar : en; }
+        var PROBLEM_AR = {
+            reading_disabled: 'قراءة المستندات التصميمية غير مفعّلة.',
+            invalid_request: 'الطلب ناقص: يحتاج صورة والنص المطبوع عليها.',
+            unread: 'لم تُقرأ هذه القطعة.',
+            read_failed: 'لم نتمكن من قراءة المستند.'
+        };
+        function problemText(problem) {
+            if (!problem) return '';
+            if (typeof problem === 'string') return problem;
+            const code = String(problem.code || '');
+            if (document.documentElement.lang === 'ar' && PROBLEM_AR[code]) return PROBLEM_AR[code];
+            return problem.error || t('This document was not read.', 'لم تُقرأ هذه القطعة.');
+        }
         function rowsBlock(reading) {
             const rows = reading.rows || [];
             if (!rows.length) return '';
-            return '<div class="space-y-2"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-emerald-300">Read and checked (' + rows.length + ')</h3>' +
+            return '<div class="space-y-2"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-emerald-300">' + t('Read and checked', 'قُرئ وتُحقّق منه') + ' (' + rows.length + ')</h3>' +
                 '<table class="w-full text-left"><tbody>' + rows.map(function (row) {
                     return '<tr class="border-b border-white/5"><td class="py-2 pr-3 text-[12px] font-black text-white">' + escapeHtml(row.label) + '</td>' +
                         '<td class="py-2 pr-3 text-[12px] text-white whitespace-nowrap">' + escapeHtml(String(row.value)) + ' ' + escapeHtml(row.unit || '') + '</td>' +
-                        '<td class="py-2 text-[10px] text-gray-500">printed as "' + escapeHtml(row.printed) + '"</td></tr>';
+                        '<td class="py-2 text-[10px] text-gray-500">' + t('printed as', 'مطبوع كـ') + ' "' + escapeHtml(row.printed) + '"</td></tr>';
                 }).join('') + '</tbody></table></div>';
         }
         function attributesBlock(reading) {
             const attrs = reading.attributes || [];
             if (!attrs.length) return '';
-            return '<div class="space-y-2"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-emerald-300">What the design shows (' + attrs.length + ')</h3>' +
+            return '<div class="space-y-2"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-emerald-300">' + t('What the design shows', 'ما تُظهره الصورة') + ' (' + attrs.length + ')</h3>' +
                 attrs.map(function (a) {
                     return '<p class="text-[12px] text-gray-300"><span class="font-black text-white">' + escapeHtml(a.label) + '</span> ' + escapeHtml(a.value) + '</p>';
                 }).join('') + '</div>';
         }
         function refusedBlock(refused, reason) {
             if (!refused || !refused.length) return '';
-            return '<div class="space-y-2"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-amber-300">Refused (' + refused.length + ')</h3>' +
-                '<p class="text-[11px] text-gray-400">' + escapeHtml(reason || 'These values do not appear on the document, so they are not kept.') + '</p>' +
+            return '<div class="space-y-2"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-amber-300">' + t('Refused', 'مرفوض') + ' (' + refused.length + ')</h3>' +
+                '<p class="text-[11px] text-gray-400">' + escapeHtml(reason || t('These values do not appear on the document, so they are not kept.', 'هذه القيم لا تظهر على المستند، فلا تُحفظ.')) + '</p>' +
                 refused.map(function (row) {
                     return '<div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-white/5 py-2">' +
                         '<span class="text-[12px] font-black text-white">' + escapeHtml(row.label) + '</span>' +
                         '<span class="text-[11px] text-amber-200">' + escapeHtml(row.printed || '') + '</span>' +
-                        '<span class="text-[10px] text-gray-500">' + escapeHtml(row.reason || 'not in the document') + '</span></div>';
+                        '<span class="text-[10px] text-gray-500">' + escapeHtml(row.reason || t('not in the document', 'غير موجود في المستند')) + '</span></div>';
                 }).join('') + '</div>';
         }
         function correctionBlock(reading) {
@@ -150,31 +166,34 @@
                 return { label: row.label, value: '', unit: '' };
             }));
             if (!rows.length) return '';
-            return '<div class="space-y-3"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-primary-cyan">Correct it</h3>' +
-                '<p class="text-[11px] text-gray-400">Type the number the document actually says, or the number you measured yourself. A correction is saved as yours, not as the model\u2019s.</p>' +
+            return '<div class="space-y-3"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-primary-cyan">' + t('Correct it', 'صحّحها') + '</h3>' +
+                '<p class="text-[11px] text-gray-400">' + t('Type the number the document actually says, or the number you measured yourself. A correction is saved as yours, not as the model\u2019s.', 'اكتب الرقم الذي يقوله المستند فعلاً، أو الرقم الذي قِسته بنفسك. التصحيح يُحفظ باسمك، لا باسم النموذج.') + '</p>' +
                 rows.map(function (row, index) {
                     return '<div class="flex items-center gap-3"><label class="flex-1 text-[12px] text-gray-300" for="fix-' + index + '">' + escapeHtml(row.label) + '</label>' +
                         '<input id="fix-' + index + '" data-label="' + escapeHtml(row.label) + '" class="w-24 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-[12px] text-white" inputmode="decimal" placeholder="cm"></div>';
                 }).join('') +
-                '<button type="button" onclick="saveCorrections()" class="w-full bg-white/10 text-white py-3 rounded-2xl font-black text-[9px] uppercase tracking-[0.2em]">Save my corrections</button>' +
+                '<button type="button" onclick="saveCorrections()" class="w-full bg-white/10 text-white py-3 rounded-2xl font-black text-[9px] uppercase tracking-[0.2em]">' + t('Save my corrections', 'احفظ تصحيحاتي') + '</button>' +
                 '<p id="correction-status" class="text-[10px] font-black uppercase tracking-widest text-gray-500" role="status" aria-live="polite"></p></div>';
         }
         function render(reading, problem) {
+            // The raw answer is kept, not the sentence: a language change rebuilds the
+            // refusal in the page's own language instead of leaving the old one up.
             lastRendered = { reading: reading, problem: problem };
             const host = document.getElementById('result');
-            if (problem) {
+            const problemSentence = problemText(problem);
+            if (problemSentence) {
                 host.innerHTML = '<div class="glass p-6 md:p-8 rounded-[2rem] border border-amber-400/30 space-y-3">' +
-                    '<h2 class="text-lg font-black uppercase tracking-tighter text-white">Not read</h2>' +
-                    '<p class="text-[12px] text-amber-200">' + escapeHtml(problem) + '</p>' +
-                    (reading && reading.refused ? refusedBlock(reading.refused, problem) : '') + '</div>';
+                    '<h2 class="text-lg font-black uppercase tracking-tighter text-white">' + t('Not read', 'لم يُقرأ') + '</h2>' +
+                    '<p class="text-[12px] text-amber-200">' + escapeHtml(problemSentence) + '</p>' +
+                    (reading && reading.refused ? refusedBlock(reading.refused, problemSentence) : '') + '</div>';
                 return;
             }
             current = reading;
             const head = '<div class="glass p-6 md:p-8 rounded-[2rem] border border-white/5 space-y-5">' +
                 '<header class="flex flex-wrap justify-between items-start gap-3">' +
-                '<div><h2 class="text-lg md:text-xl font-black uppercase tracking-tighter text-white">' + (reading.mode === 'design' ? 'Design image' : 'Document') + '</h2>' +
-                '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' + escapeHtml(reading.status || 'unconfirmed') + ' · ' + escapeHtml(reading.model || '') + '</p></div>' +
-                '<span class="text-[9px] font-black uppercase tracking-widest text-primary-cyan">' + escapeHtml(reading.note || 'Nobody has confirmed these values yet.') + '</span></header>' +
+                '<div><h2 class="text-lg md:text-xl font-black uppercase tracking-tighter text-white">' + (reading.mode === 'design' ? t('Design image', 'صورة تصميم') : t('Document', 'مستند')) + '</h2>' +
+                '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' + escapeHtml(reading.status === 'unconfirmed' ? t('unconfirmed', 'غير مؤكد') : (reading.status || t('unconfirmed', 'غير مؤكد'))) + ' · ' + escapeHtml(reading.model || '') + '</p></div>' +
+                '<span class="text-[9px] font-black uppercase tracking-widest text-primary-cyan">' + escapeHtml(reading.note || t('Nobody has confirmed these values yet.', 'لم يؤكد أحد هذه القيم بعد.')) + '</span></header>' +
                 rowsBlock(reading) + attributesBlock(reading) + refusedBlock(reading.refused, reading.reasonText) + correctionBlock(reading) + '</div>';
             host.innerHTML = head;
         }
@@ -189,8 +208,8 @@
             const status = document.getElementById('read-status');
             const input = document.getElementById('doc-image');
             const file = input && input.files && input.files[0];
-            if (!file) { status.textContent = 'Choose an image first.'; return; }
-            status.textContent = 'Reading...';
+            if (!file) { status.textContent = t('Choose an image first.', 'اختر صورة أولاً.'); return; }
+            status.textContent = t('Reading...', 'جارٍ القراءة...');
             document.getElementById('read-btn').disabled = true;
             try {
                 const image = await fileToDataUri(file);
@@ -203,31 +222,33 @@
                 const data = await res.json().catch(function () { return {}; });
                 if (res.status === 201 && data.reading) {
                     render(data.reading, null);
-                    status.textContent = 'Read. Check the values below before anything is cut.';
+                    status.textContent = t('Read. Check the values below before anything is cut.', 'قُرئت. راجع القيم أدناه قبل قص أي شيء.');
                 } else {
                     const reading = { refused: data.refused || [], mode: mode };
-                    render(reading, data.error || 'This document was not read.');
-                    status.textContent = 'Not read. The reason is above.';
+                    render(reading, data.code || data.error ? data : { error: t('This document was not read.', 'لم تُقرأ هذه القطعة.') });
+                    status.textContent = t('Not read. The reason is above.', 'لم يُقرأ. السبب أعلاه.');
                 }
             } catch (err) {
-                status.textContent = 'The document could not be sent.';
+                status.textContent = t('The document could not be sent.', 'لم نتمكن من إرسال المستند.');
             } finally {
                 document.getElementById('read-btn').disabled = false;
             }
         }
         async function saveCorrections() {
             const status = document.getElementById('correction-status');
-            if (!current || !current.id) { status.textContent = 'There is no stored reading to correct.'; return; }
+            if (!current || !current.id) { status.textContent = t('There is no stored reading to correct.', 'لا توجد قراءة محفوظة لتصحيحها.'); return; }
             const corrections = Array.prototype.slice.call(document.querySelectorAll('#result input[data-label]'))
                 .filter(function (el) { return el.value.trim() !== ''; })
                 .map(function (el) { return { label: el.getAttribute('data-label'), value: el.value.trim() }; });
-            if (!corrections.length) { status.textContent = 'Nothing typed to save.'; return; }
+            if (!corrections.length) { status.textContent = t('Nothing typed to save.', 'لم تكتب شيئاً لحفظه.'); return; }
             const res = await fetch(API_BASE + '/tech-pack/read/' + current.id + '/correct', {
                 method: 'POST', credentials: 'include',
                 headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ corrections: corrections })
             });
             const data = await res.json().catch(function () { return {}; });
-            status.textContent = res.ok ? 'Saved as yours: ' + (data.reading.corrected || []).length + ' value(s).' : (data.error || 'The correction was not saved.');
+            status.textContent = res.ok
+                ? t('Saved as yours: ', 'حُفظت باسمك: ') + (data.reading.corrected || []).length + t(' value(s).', ' قيمة.')
+                : (data.error || t('The correction was not saved.', 'لم يُحفظ التصحيح.'));
         }
         if (window.__PREVIEW_DATA__) {
             setMode(window.__PREVIEW_DATA__.mode || 'document');
