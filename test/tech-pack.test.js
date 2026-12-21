@@ -123,3 +123,14 @@ test('a document still needs its text layer, whatever the mode default is', () =
     assert.equal(missing.mode, 'document');
     assert.match(missing.errors[0], /text is required/);
 });
+
+test('a code is kept as the string it was printed as, not turned into a number', () => {
+    // "LM-TS-014" came back as -14 because the first digits were pulled out of it.
+    // A style or colour code is not a quantity, so it keeps its own text.
+    const rows = reading.parseRows('* **Style**: LM-TS-014\n* **Colour code**: PC-7781\n* **Chest (half)**: 56 cm');
+    assert.equal(rows[0].label, 'Style');
+    assert.equal(rows[0].value, 'LM-TS-014');
+    assert.equal(rows[1].value, 'PC-7781');
+    assert.equal(rows[2].value, 56);
+    assert.equal(rows[2].unit, 'cm');
+});

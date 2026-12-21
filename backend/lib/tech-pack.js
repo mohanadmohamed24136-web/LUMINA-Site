@@ -115,9 +115,17 @@ function parseRows(text) {
         const value = match[2].trim();
         if (!/\d/.test(value)) continue;
         const unitMatch = /(\d+(?:\.\d+)?)\s*(cm|mm|in|inch|inches|gsm|pieces?|pcs?|%)\b/i.exec(value);
+        // A value can be a code rather than a quantity. Pulling the first digits out of
+        // "LM-TS-014" gave -14, which is not a number anybody would recognise, so a
+        // number with a letter touching it keeps the string it was printed as.
+        const numberMatch = /-?\d+(?:\.\d+)?/.exec(value);
+        const touching = numberMatch
+            ? [value.charAt(numberMatch.index - 1), value.charAt(numberMatch.index + numberMatch[0].length)]
+            : [];
+        const isCode = Boolean(numberMatch) && touching.some((ch) => /[A-Za-z]/.test(ch || ''));
         rows.push({
             label: label,
-            value: unitMatch ? Number(unitMatch[1]) : Number((value.match(/-?\d+(?:\.\d+)?/) || [])[0]),
+            value: unitMatch ? Number(unitMatch[1]) : (isCode ? value : Number((numberMatch || [])[0])),
             unit: unitMatch ? unitMatch[2].toLowerCase() : null,
             printed: value
         });
