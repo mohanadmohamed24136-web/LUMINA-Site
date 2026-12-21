@@ -1499,3 +1499,20 @@ body.light #order-tracking-modal .order-track-card { background:#fffdf9; border-
 /* The order card keeps one reading width at any screen size: the phone card is the
    card, and a wide screen gives it room instead of stretching its rows apart. */
 .order-card { max-width: 27rem; margin-inline: auto; }
+
+/* The offer strip is fixed under the nav, so any heading scrolled to would land
+   underneath it. The margin is the nav plus the strip: 64px + ~30px on phones,
+   96px + ~38px from md up. */
+section,
+section > h2,
+.luxury-title {
+    scroll-margin-top: 6.5rem;
+}
+
+@media (min-width: 768px) {
+    section,
+    section > h2,
+    .luxury-title {
+        scroll-margin-top: 9rem;
+    }
+}

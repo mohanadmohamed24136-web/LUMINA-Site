@@ -1297,7 +1297,7 @@ async function renderHomeProducts() {
                 <div class="aspect-square rounded-[1.5rem] md:rounded-[2rem] overflow-hidden mb-4 md:mb-6 relative">
                     <img src="${p.img.startsWith('http') ? p.img : API_BASE.replace('/api', '') + p.img}" loading="lazy" class="image-zoom w-full h-full object-cover">
                     <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4 md:p-6">
-                        <p class="text-[9px] md:text-[11px] text-white/90 font-bold uppercase tracking-widest line-clamp-2">${p.description || 'No description available'}</p>
+                        <p class="text-[9px] md:text-[11px] text-white/90 font-bold uppercase tracking-widest line-clamp-2">${(currentLang === 'ar' && p.description_ar) ? p.description_ar : (p.description || (currentLang === 'ar' ? 'لا يوجد وصف لهذه القطعة.' : 'No description available'))}</p>
                     </div>
                 </div>
                 
@@ -1623,7 +1623,7 @@ async function renderDesignerInventory(query = "") {
                             <!-- Description -->
                             <div class="space-y-2">
                                 <p class="text-[8px] font-black text-gray-600 uppercase tracking-[0.3em]">${t.asset_manifest}</p>
-                                <p class="text-[11px] font-bold text-gray-400 leading-relaxed line-clamp-3 italic">${p.description || (currentLang === 'ar' ? 'لا توجد بيانات مفصلة.' : 'No detailed data available.')}</p>
+                                <p class="text-[11px] font-bold text-gray-400 leading-relaxed line-clamp-3 italic">${(currentLang === 'ar' && p.description_ar) ? p.description_ar : (p.description || (currentLang === 'ar' ? 'لا توجد بيانات مفصلة.' : 'No detailed data available.'))}</p>
                             </div>
                         </div>
                     </div>
