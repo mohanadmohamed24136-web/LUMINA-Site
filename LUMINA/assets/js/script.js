@@ -3792,7 +3792,7 @@ async function renderOrdersInDashboard() {
                                 ${item.selected_color ? `<span class="text-[7px] font-black text-primary-gold uppercase tracking-widest flex items-center gap-1"><i data-lucide="palette" class="w-2.5 h-2.5"></i> ${escapeHtml(colourName(item.selected_color))}</span>` : ''}
                             </div>
                             <p class="text-[8px] font-black uppercase tracking-widest ${String(order.status || '').toLowerCase() === 'cancelled' ? 'text-red-400' : (item.production_stage === 'shipped' ? 'text-green-400' : 'text-gray-400')}">${escapeHtml(String(order.status || '').toLowerCase() === 'cancelled'
-                                ? (currentLang === 'ar' ? 'ملغي — اتوقف في مرحلة ' : 'Cancelled — it stopped at ') + (typeof stageLabel === 'function' ? stageLabel(item.production_stage) : '')
+                                ? (currentLang === 'ar' ? 'ملغي — ' : 'Cancelled — ') + cancelledStopPhrase(item.production_stage)
                                 : (typeof stageLabel === 'function' ? stageLabel(item.production_stage) : ''))}</p>
                         </div>
                     `).join('')}
@@ -3811,7 +3811,7 @@ async function renderOrdersInDashboard() {
                     const cancelledOrder = String(order.status || '').toLowerCase() === 'cancelled';
                     const stageWords = stage ? (typeof stageLabel === 'function' ? stageLabel(stage) : stage) : (currentLang === 'ar' ? 'لم يبدأ التنفيذ' : 'Not started');
                     const now = cancelledOrder
-                        ? (currentLang === 'ar' ? 'الطلب ملغي — اتوقف في مرحلة ' : 'Order cancelled — it stopped at ') + stageWords
+                        ? (currentLang === 'ar' ? 'الطلب ملغي — ' : 'Order cancelled — ') + cancelledStopPhrase(stage)
                         : stageWords;
                     const next = stage
                         ? (currentLang === 'ar' ? 'نتابعها ونبلغك عند أي تغيير.' : 'We follow it and tell you when it changes.')
@@ -3998,6 +3998,30 @@ const PRODUCTION_STAGE_LABELS_AR = {
     'quality_check': 'فحص الجودة',
     'delivery': 'خارج للتوصيل'
 };
+
+// When an order is cancelled its pieces keep the stage they reached, so the page
+// says the order stopped, and where. Each stage gets its own phrase in each
+// language instead of the label being dropped into a sentence.
+const CANCELLED_STOP_PHRASES = {
+    '': { en: 'stopped before it started', ar: 'اتوقف قبل ما يبدأ' },
+    'in_production': { en: 'stopped while it was in production', ar: 'اتوقف وهو قيد التنفيذ' },
+    'quality_check': { en: 'stopped at the quality check', ar: 'اتوقف عند مرحلة الجودة' },
+    'delivery': { en: 'stopped at delivery', ar: 'اتوقف عند التوصيل' },
+    // Values older rows still carry from before the stage names changed.
+    'accepted': { en: 'stopped while it was in production', ar: 'اتوقف وهو قيد التنفيذ' },
+    'ready': { en: 'stopped at the quality check', ar: 'اتوقف عند مرحلة الجودة' },
+    'shipped': { en: 'stopped at delivery', ar: 'اتوقف عند التوصيل' },
+    'delivered': { en: 'stopped after delivery', ar: 'اتوقف بعد التوصيل' }
+};
+const CANCELLED_STOP_FALLBACK = {
+    en: 'stopped, and the stage it reached stays in its record',
+    ar: 'اتوقف، والمرحلة التي وصل إليها محفوظة في سجله'
+};
+
+function cancelledStopPhrase(stage) {
+    const entry = CANCELLED_STOP_PHRASES[String(stage || '').toLowerCase()] || CANCELLED_STOP_FALLBACK;
+    return currentLang === 'ar' ? entry.ar : entry.en;
+}
 
 // A transaction row on the designer's finance table, in the reader's language.
 function TRANSACTION_LABEL(type) {
@@ -4188,7 +4212,7 @@ async function renderDesignerOrders() {
                         // A cancelled order is not live work, even though its piece still
                         // carries the stage it reached. Say both.
                         const stageText = String(order.status || '').toLowerCase() === 'cancelled'
-                            ? tx('Cancelled — it stopped at ', 'ملغي — اتوقف في مرحلة ') + stageLabel(item.production_stage)
+                            ? tx('Cancelled — ', 'ملغي — ') + cancelledStopPhrase(item.production_stage)
                             : stageLabel(item.production_stage);
                         const stageTone = item.production_stage === 'shipped'
                             ? 'bg-green-500/10 text-green-400 border border-green-500/20'
