@@ -6,7 +6,10 @@
 // refused rather than stored. The flag is off until someone turns it on.
 
 const DEFAULT_MODEL = '@cf/meta/llama-3.2-11b-vision-instruct';
-const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+// The sheet travels base64 inside a JSON body and the host refuses a request over
+// 4.5 MB, so 3 MB of image (about 4 MB once encoded) is the real ceiling. It was
+// 6 MB, which no request could ever have carried.
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 // A vision model that actually received an image spends thousands of prompt tokens on
 // it. A text-only model answers in a few dozen. This is necessary but not sufficient:
 // a blank page also passes it, which is why the text-layer check exists.

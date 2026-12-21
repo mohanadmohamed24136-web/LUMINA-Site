@@ -90,11 +90,29 @@
                 ? 'A generated design has no printed text to check against, so it is read for the garment, the colour and the details it shows. No measurement is accepted from it.'
                 : 'A document: the image plus the text printed on it. The text is what every value is checked against, so nothing can be invented.';
         }
+        // A phone photo of a sheet is several megabytes, and a request over 4.5 MB is
+        // refused before the reader sees it, so a large image is drawn smaller here
+        // first. Nothing is cropped: the whole page stays in the frame.
+        var MAX_SIDE = 2000;
         function fileToDataUri(file) {
             return new Promise(function (resolve, reject) {
                 const reader = new FileReader();
-                reader.onload = function () { resolve(String(reader.result)); };
                 reader.onerror = reject;
+                reader.onload = function () {
+                    const original = String(reader.result);
+                    const img = new Image();
+                    img.onerror = function () { resolve(original); };
+                    img.onload = function () {
+                        const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+                        if (scale === 1 && original.length <= 2.5 * 1024 * 1024) { resolve(original); return; }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.round(img.width * scale);
+                        canvas.height = Math.round(img.height * scale);
+                        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                        try { resolve(canvas.toDataURL('image/jpeg', 0.9)); } catch (err) { resolve(original); }
+                    };
+                    img.src = original;
+                };
                 reader.readAsDataURL(file);
             });
         }

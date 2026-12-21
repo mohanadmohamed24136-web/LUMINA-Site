@@ -101,6 +101,11 @@ app.set('trust proxy', 1);
 // ALLOWED_ORIGINS to a comma-separated list only if a separate frontend calls it.
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '').split(',').map(o => o.trim()).filter(Boolean);
 app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false, credentials: true }));
+// A tech pack arrives as a base64 image inside a JSON body, and the default 100 kb
+// parser refused it long before the route's own size check could run: a real 85 kb
+// sheet came back "request entity too large". Vercel caps a request body at 4.5 MB,
+// so this path gets a parser just under that and the rest keep the small default.
+app.use('/api/tech-pack/read', express.json({ limit: '4mb' }));
 app.use(express.json({
     verify: (req, res, buf) => {
         if (req.originalUrl.startsWith('/api/stripe/webhook')) {
