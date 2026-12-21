@@ -1613,13 +1613,65 @@ router.post('/auth/reset-password', resetLimit, async (req, res) => {
     }
 });
 
+// The activation screen is the last thing a new customer sees, and it used to be a
+// bare browser default page in English whatever language the signup was made in.
+// One styled page, written in the language carried by the request, is used for the
+// success and for every way the link can fail, so no customer lands on a raw error.
+function verifyPage(lang, kind, loginHref) {
+    const ar = lang === 'ar';
+    const login = loginHref || '/login.html';
+    const copy = ar
+        ? {
+            okTitle: 'تم تفعيل حسابك',
+            okBody: 'حسابك في LUMINA صار جاهزاً. يمكنك الدخول الآن.',
+            badTitle: 'الرابط غير صالح',
+            badBody: 'هذا الرابط منتهي أو مستخدم من قبل. اطلب رسالة تفعيل جديدة من صفحة الدخول.',
+            login: 'الدخول إلى LUMINA',
+            resend: 'اطلب رسالة تفعيل جديدة',
+            dir: 'rtl'
+        }
+        : {
+            okTitle: 'Your account is active',
+            okBody: 'Your LUMINA account is ready. You can log in now.',
+            badTitle: 'This link is not valid',
+            badBody: 'It has expired or has already been used. Ask for a new verification email from the login page.',
+            login: 'Log in to LUMINA',
+            resend: 'Ask for a new verification email',
+            dir: 'ltr'
+        };
+    const ok = kind === 'ok';
+    const title = ok ? copy.okTitle : copy.badTitle;
+    const body = ok ? copy.okBody : copy.badBody;
+    const target = ok ? login : '/login.html';
+    const label = ok ? copy.login : copy.resend;
+    return '<!DOCTYPE html><html lang="' + (ar ? 'ar' : 'en') + '" dir="' + copy.dir + '"><head><meta charset="utf-8">' +
+        '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+        '<title>' + title + ' | LUMINA</title>' +
+        '<style>' +
+        'html,body{margin:0;padding:0;background:#050505;color:#fff;font-family:"Segoe UI",Tahoma,Arial,sans-serif;}' +
+        '.wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px;}' +
+        '.card{width:100%;max-width:520px;background:#0b0b0b;border:1px solid rgba(255,255,255,.08);border-radius:28px;padding:40px 32px;text-align:center;}' +
+        '.mark{display:inline-block;letter-spacing:6px;font-weight:900;font-size:22px;color:#00F0FF;margin-bottom:28px;}' +
+        'h1{font-size:22px;margin:0 0 14px;font-weight:800;}' +
+        'p{color:#b9b9b9;line-height:1.9;margin:0 0 28px;font-size:15px;}' +
+        'a.btn{display:inline-block;background:#00F0FF;color:#04141a;text-decoration:none;font-weight:900;padding:14px 30px;border-radius:16px;font-size:14px;}' +
+        '.rule{height:1px;background:rgba(255,255,255,.06);margin:26px 0 18px;}' +
+        '.fine{color:#666;font-size:11px;margin:0;}' +
+        '</style></head><body><div class="wrap"><div class="card">' +
+        '<div class="mark">LUMINA</div>' +
+        '<h1>' + title + '</h1><p>' + body + '</p>' +
+        '<a class="btn" href="' + target + '">' + label + '</a>' +
+        '<div class="rule"></div><p class="fine">LUMINA</p>' +
+        '</div></div></body></html>';
+}
+
 router.get('/auth/verify', async (req, res) => {
     const { token } = req.query;
     // A link with no token at all is a broken link, not a server fault. It gets the
     // same page a token that matches nothing gets, so a visitor never sees a 500
     // from an undefined parameter.
     if (!token || typeof token !== 'string' || !token.trim()) {
-        return res.status(400).send('<h1>Invalid Verification Link</h1><p>The link is expired or invalid.</p>');
+        return res.status(400).send(verifyPage(requestLanguage(req), 'invalid'));
     }
     let connection;
     try {
@@ -1627,16 +1679,16 @@ router.get('/auth/verify', async (req, res) => {
         const [users] = await connection.execute('SELECT id FROM users WHERE verificationToken = ?', [token]);
         
         if (users.length === 0) {
-            return res.send('<h1>Invalid Verification Link</h1><p>The link is expired or invalid.</p>');
+            return res.send(verifyPage(requestLanguage(req), 'invalid'));
         }
 
         await connection.execute('UPDATE users SET isVerified = 1, verificationToken = NULL WHERE verificationToken = ?', [token]);
         
         const login = authReturn.link('/login.html', req.query.return);
-        res.send('<h1>Account Verified!</h1><p>Your LUMINA account has been activated. You can now <a href="' + login + '">Log In</a>.</p>');
+        res.send(verifyPage(requestLanguage(req), 'ok', login));
     } catch (err) {
         console.error('Verification Error:', err);
-        res.status(500).send('Internal Server Error');
+        res.status(500).send(verifyPage(requestLanguage(req), 'invalid'));
     } finally {
         if (connection) connection.release();
     }
