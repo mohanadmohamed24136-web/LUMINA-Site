@@ -123,6 +123,7 @@
                 '</article>';
             }
 
+            function loadGallery() {
             fetch(API_BASE + '/gallery').then(function (r) {
                 if (!r.ok) throw new Error('Gallery unavailable');
                 return r.json();
@@ -138,6 +139,10 @@
                 emptyEl.hidden = false;
                 emptyEl.textContent = 'The pieces could not be loaded. Please try again in a moment.';
             });
+            }
+            loadGallery();
+            // The switch does not reload the page, so the cards are drawn again.
+            document.addEventListener('lumina:lang', loadGallery);
         })();
     </script>
 </body>

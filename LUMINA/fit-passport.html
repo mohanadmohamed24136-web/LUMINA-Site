@@ -162,6 +162,8 @@
                 '<p class="text-[9px] font-black uppercase tracking-[0.2em] text-gray-500">' + escapeHtml((data && data.note) || '') + '</p>';
         }
         loadPassport();
+        // The switch does not reload the page, so the sheet is drawn again in place.
+        document.addEventListener('lumina:lang', loadPassport);
     </script>
 </body>
 </html>

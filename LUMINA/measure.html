@@ -182,6 +182,14 @@
             });
     }
 
+    // The switch does not reload the page, so the sheet on screen is drawn again.
+    document.addEventListener('lumina:lang', function () {
+        renderField();
+        renderSummary();
+        var open = document.querySelector('.msr-step:not([hidden])');
+        if (open) show(open.getAttribute('data-step'));
+    });
+
     function startMethod(method) {
         state.method = method;
         state.index = 0;

@@ -142,6 +142,7 @@
                 '<p id="correction-status" class="text-[10px] font-black uppercase tracking-widest text-gray-500" role="status" aria-live="polite"></p></div>';
         }
         function render(reading, problem) {
+            lastRendered = { reading: reading, problem: problem };
             const host = document.getElementById('result');
             if (problem) {
                 host.innerHTML = '<div class="glass p-6 md:p-8 rounded-[2rem] border border-amber-400/30 space-y-3">' +
@@ -159,6 +160,13 @@
                 rowsBlock(reading) + attributesBlock(reading) + refusedBlock(reading.refused, reading.reasonText) + correctionBlock(reading) + '</div>';
             host.innerHTML = head;
         }
+        // What was drawn last, so a language change can draw it again without re-reading
+        // the document.
+        var lastRendered = null;
+        document.addEventListener('lumina:lang', function () {
+            if (lastRendered) render(lastRendered.reading, lastRendered.problem);
+        });
+
         async function readGarment() {
             const status = document.getElementById('read-status');
             const input = document.getElementById('doc-image');

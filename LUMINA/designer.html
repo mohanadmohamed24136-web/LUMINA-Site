@@ -120,7 +120,7 @@
         // A designer's own page: who they are, and everything they have published.
         // Nothing is filled in that the designer did not give us: no stock portrait,
         // no stand-in bio, no invented rating.
-        (function () {
+        function bootDesignerPage() {
             const params = new URLSearchParams(window.location.search);
             const designerId = params.get('id');
             const nameEl = document.getElementById('designer-name');
@@ -238,9 +238,13 @@
 
                 messageBtn.hidden = false;
                 messageBtn.classList.add('inline-flex');
-                messageBtn.addEventListener('click', function () {
-                    openChatWithDesigner(designer.id, designer.username);
-                });
+                // Drawn again on every language change, so the click is wired once.
+                if (!messageBtn.dataset.wired) {
+                    messageBtn.dataset.wired = '1';
+                    messageBtn.addEventListener('click', function () {
+                        openChatWithDesigner(designer.id, designer.username);
+                    });
+                }
 
                 // Pieces this designer made that customers chose to share, the same
                 // ones the finished-pieces page shows for them.
@@ -262,7 +266,10 @@
                 emptyEl.hidden = false;
                 emptyEl.textContent = 'Please try again in a moment.';
             });
-        })();
+        }
+        bootDesignerPage();
+        // The switch does not reload the page, so the page is drawn again in place.
+        document.addEventListener('lumina:lang', bootDesignerPage);
     </script>
 </body>
 </html>
