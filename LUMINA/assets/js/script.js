@@ -1910,6 +1910,11 @@ async function initializeAsset() {
     if (!price || isNaN(price) || parseFloat(price) <= 0) errors.push(currentLang === 'ar' ? 'سعر صحيح' : 'Valid Price');
     if (!imageFiles || imageFiles.length === 0) errors.push(currentLang === 'ar' ? 'صورة واحدة على الأقل' : 'At least one image');
     if (!description || description.length < 20) errors.push(currentLang === 'ar' ? 'وصف مفصل (20 حرف على الأقل)' : 'Detailed Description (min 20 chars)');
+    // The images are published under LUMINA's name, so the designer affirms they are
+    // theirs before the upload leaves the browser. The server refuses it too; this is
+    // so the designer is told here rather than after a failed upload.
+    const rightsBox = document.getElementById('prod-image-rights');
+    if (!rightsBox || !rightsBox.checked) errors.push(currentLang === 'ar' ? 'تأكيد حق استخدام الصور' : 'The image-rights confirmation');
     
     // Check if at least one size has "Available" or a value. A made-to-measure
     // piece is cut from the customer's sheet, so it carries no sizes at all.
@@ -1942,6 +1947,7 @@ async function initializeAsset() {
     formData.append('quantity', document.getElementById('prod-quantity')?.value || '1');
     formData.append('colors', document.getElementById('prod-colors')?.value || '');
     formData.append('description', description);
+    formData.append('image_rights', 'true');
     // A made-to-measure piece is cut from the customer's sheet, so it carries a
     // lead time and no sizes to pick. The server refuses one without a lead time.
     const productType = document.getElementById('prod-type')?.value === 'made_to_measure' ? 'made_to_measure' : 'stock';

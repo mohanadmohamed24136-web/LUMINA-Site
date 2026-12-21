@@ -2410,7 +2410,9 @@ Object.assign(DICT, {
         "Upgrade to Premium": '<span>الترقية إلى</span> <span class="text-primary-cyan">المميز</span>',
         "Your fit passport": '<span>جواز المقاس</span> <span class="text-primary-magenta">الخاص بك</span>',
         "Select Designer": '<span>اختر</span> <span class="text-primary-cyan">المصمم</span>',
-        "Garment analysis": '<span>تحليل</span> <span class="text-primary-magenta">القطعة</span>'
+        "Garment analysis": '<span>تحليل</span> <span class="text-primary-magenta">القطعة</span>',
+        "image-rights-affirmation": 'التقطتُ هذه الصور، أو أملك حق استخدامها. هي ليست صور علامة أخرى، ولا عمل مصمم آخر، ولا صورة وجدتها على الإنترنت. LUMINA تنشرها باسمها، لذلك يجب أن يكون هذا صحيحًا.',
+        "designer-image-rights-terms": 'الصور الفوتوغرافية والصور المرفقة بالقطعة من عملك، أو تملك ترخيصًا لاستخدامها. LUMINA تنشرها باسمها، واستخدام صورة لا حق لك فيها مخالفة لهذه الشروط ويُنزل القطعة من الموقع.'
     };
     var phraseOriginals = new Map();
 

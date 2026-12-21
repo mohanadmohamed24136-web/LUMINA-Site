@@ -443,6 +443,18 @@ async function initializeDatabase() {
                 await connection.execute('ALTER TABLE products ADD COLUMN description_ar VARCHAR(2000) DEFAULT NULL');
             }
 
+            // The designer's affirmation that the images on a listing are their own
+            // work or licensed to them. Stored with the listing, with the time, so
+            // LUMINA can show later what was affirmed and when.
+            if (!productCols.map(c => c.Field).includes('image_rights_affirmed')) {
+                console.log('Adding image_rights_affirmed column to products...');
+                await connection.execute('ALTER TABLE products ADD COLUMN image_rights_affirmed TINYINT(1) DEFAULT 0');
+            }
+            if (!productCols.map(c => c.Field).includes('image_rights_affirmed_at')) {
+                console.log('Adding image_rights_affirmed_at column to products...');
+                await connection.execute('ALTER TABLE products ADD COLUMN image_rights_affirmed_at DATETIME DEFAULT NULL');
+            }
+
             // An optional note the customer leaves at checkout, shown to the designer
             // who makes the piece and in the admin console.
             const [orderCols] = await connection.execute('SHOW COLUMNS FROM orders');
@@ -2185,6 +2197,16 @@ router.post('/products', requireDesigner, uploadMiddleware, async (req, res) => 
     if (!Number.isFinite(priceNumber) || priceNumber <= 0) {
         return res.status(400).json({ error: 'Price must be a number greater than zero' });
     }
+    // LUMINA publishes what a designer uploads under its own name, so the designer
+    // affirms the images are theirs before anything is published. A listing without
+    // the affirmation is refused rather than stored and fixed later.
+    const rightsAffirmed = ['true', 'on', '1', 'yes'].includes(String(req.body.image_rights || '').toLowerCase());
+    if (!rightsAffirmed) {
+        return res.status(400).json({
+            error: 'Before an upload, confirm that the images are your own work or licensed to you.',
+            code: 'image_rights_required'
+        });
+    }
     console.log(`--- Product Upload Attempt: ${name} by ${architect} (${email}) ---`);
     
     let connection;
@@ -2285,8 +2307,8 @@ router.post('/products', requireDesigner, uploadMiddleware, async (req, res) => 
         console.log('--- Initializing Asset Upload Protocol V2 ---');
         console.log('Inserting product into database...');
         const [result] = await connection.execute(
-            'INSERT INTO products (name, architect, price, date, img, images, isSold, status, designerEmail, size_s, size_m, size_l, size_xl, size_xxl, quantity, colors, description, product_type, lead_time_days, fit_options) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [finalName, architect, priceNumber, dateStr, primaryImg, imagesJson, 0, 'pending', email, size_s || '', size_m || '', size_l || '', size_xl || '', size_xxl || '', parseInt(quantity) || 1, colors || '', description || '', productType, leadTimeDays, fitOptions]
+            'INSERT INTO products (name, architect, price, date, img, images, isSold, status, designerEmail, size_s, size_m, size_l, size_xl, size_xxl, quantity, colors, description, product_type, lead_time_days, fit_options, image_rights_affirmed, image_rights_affirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [finalName, architect, priceNumber, dateStr, primaryImg, imagesJson, 0, 'pending', email, size_s || '', size_m || '', size_l || '', size_xl || '', size_xxl || '', parseInt(quantity) || 1, colors || '', description || '', productType, leadTimeDays, fitOptions, 1, now]
         );
         
         console.log(`Product inserted successfully with ID: ${result.insertId}`);
