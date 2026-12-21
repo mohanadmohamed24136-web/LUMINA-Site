@@ -105,8 +105,13 @@
                     "The first piece here is LUMINA's own: a design by Rania Mohamed, shown as a preview of what our approved workshops make. Customer pieces join it as they ship, and only when the customer says yes.",
                     'أول قطعة هنا من LUMINA نفسها: تصميم لرانيا محمد، معروضة كمعاينة لما تصنعه ورشنا المعتمدة. وقطع العملاء تنضم إليها مع شحنها، وفقط عندما يوافق العميل.');
             }
+            // The language is applied by i18n.js after this block has run, so the
+            // sentence is written again once the page has settled as well as on a
+            // switch.
             writeIntro();
             document.addEventListener('lumina:lang', writeIntro);
+            document.addEventListener('DOMContentLoaded', writeIntro);
+            window.addEventListener('load', writeIntro);
             const emptyEl = document.getElementById('gallery-empty');
 
             // Both halves of every sentence this page writes, because a sentence built
