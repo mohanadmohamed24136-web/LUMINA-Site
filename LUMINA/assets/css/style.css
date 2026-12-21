@@ -1516,3 +1516,12 @@ section > h2,
         scroll-margin-top: 9rem;
     }
 }
+
+/* The offer strip is a surface, not a window: a solid background edge to edge,
+   and both ends faded so a label caught mid-scroll fades out instead of being
+   sliced by the container edge and read as page text behind the bar. */
+.lumina-offer-strip {
+    background-color: #050505;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+}
