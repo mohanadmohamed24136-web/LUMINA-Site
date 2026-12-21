@@ -184,6 +184,7 @@
 
     // The switch does not reload the page, so the sheet on screen is drawn again.
     document.addEventListener('lumina:lang', function () {
+        renderGarmentPicker();
         renderField();
         renderSummary();
         var open = document.querySelector('.msr-step:not([hidden])');
