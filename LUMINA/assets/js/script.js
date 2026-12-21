@@ -3791,7 +3791,9 @@ async function renderOrdersInDashboard() {
                                 ${item.selected_size ? `<span class="text-[7px] font-black text-primary-magenta uppercase tracking-widest flex items-center gap-1"><i data-lucide="ruler" class="w-2.5 h-2.5"></i> ${item.selected_size}</span>` : ''}
                                 ${item.selected_color ? `<span class="text-[7px] font-black text-primary-gold uppercase tracking-widest flex items-center gap-1"><i data-lucide="palette" class="w-2.5 h-2.5"></i> ${escapeHtml(colourName(item.selected_color))}</span>` : ''}
                             </div>
-                            <p class="text-[8px] font-black uppercase tracking-widest ${item.production_stage === 'shipped' ? 'text-green-400' : 'text-gray-400'}">${escapeHtml(typeof stageLabel === 'function' ? stageLabel(item.production_stage) : '')}</p>
+                            <p class="text-[8px] font-black uppercase tracking-widest ${String(order.status || '').toLowerCase() === 'cancelled' ? 'text-red-400' : (item.production_stage === 'shipped' ? 'text-green-400' : 'text-gray-400')}">${escapeHtml(String(order.status || '').toLowerCase() === 'cancelled'
+                                ? (currentLang === 'ar' ? 'ملغي — اتوقف في مرحلة ' : 'Cancelled — it stopped at ') + (typeof stageLabel === 'function' ? stageLabel(item.production_stage) : '')
+                                : (typeof stageLabel === 'function' ? stageLabel(item.production_stage) : ''))}</p>
                         </div>
                     `).join('')}
                 </div>
@@ -3803,13 +3805,20 @@ async function renderOrdersInDashboard() {
                         if ((ranks[key] || 0) > (ranks[stage] || 0)) stage = key;
                     });
                     const moved = order.items.map(item => item.stage_updated_at).filter(Boolean).sort().pop();
-                    const now = stage ? (typeof stageLabel === 'function' ? stageLabel(stage) : stage) : (currentLang === 'ar' ? 'لم يبدأ التنفيذ' : 'Not started');
+                    // A cancelled order must not read as live work. The stage it reached is
+                    // still true and stays in the record, so the customer is told both: that
+                    // the order is cancelled, and where it stopped.
+                    const cancelledOrder = String(order.status || '').toLowerCase() === 'cancelled';
+                    const stageWords = stage ? (typeof stageLabel === 'function' ? stageLabel(stage) : stage) : (currentLang === 'ar' ? 'لم يبدأ التنفيذ' : 'Not started');
+                    const now = cancelledOrder
+                        ? (currentLang === 'ar' ? 'الطلب ملغي — اتوقف في مرحلة ' : 'Order cancelled — it stopped at ') + stageWords
+                        : stageWords;
                     const next = stage
                         ? (currentLang === 'ar' ? 'نتابعها ونبلغك عند أي تغيير.' : 'We follow it and tell you when it changes.')
                         : (currentLang === 'ar' ? 'لن يبدأ التنفيذ قبل تأكيد الطلب.' : 'Work starts once the order is confirmed.');
                     const foot = moved
                         ? (currentLang === 'ar' ? 'آخر حركة: ' : 'Last moved: ') + LuminaDate.dateTimeLong(moved)
-                        : next;
+                        : (cancelledOrder ? (currentLang === 'ar' ? 'الطلب ملغي، والمرحلة التي وصل إليها محفوظة في سجله.' : 'The order is cancelled; the stage it reached stays in its record.') : next);
                     return '<div class="rounded-2xl bg-white/5 border border-white/5 px-4 py-3 space-y-1">'
                         + '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' + (currentLang === 'ar' ? 'المرحلة الحالية' : 'Where it is now') + '</p>'
                         + '<p class="text-[13px] font-black text-white">' + escapeHtml(now) + '</p>'
@@ -4176,7 +4185,11 @@ async function renderDesignerOrders() {
                 <div class="space-y-2 pt-4 border-t border-white/5">
                     ${order.items.map(item => {
                         const next = nextProductionStage(item.production_stage);
-                        const stageText = stageLabel(item.production_stage);
+                        // A cancelled order is not live work, even though its piece still
+                        // carries the stage it reached. Say both.
+                        const stageText = String(order.status || '').toLowerCase() === 'cancelled'
+                            ? tx('Cancelled — it stopped at ', 'ملغي — اتوقف في مرحلة ') + stageLabel(item.production_stage)
+                            : stageLabel(item.production_stage);
                         const stageTone = item.production_stage === 'shipped'
                             ? 'bg-green-500/10 text-green-400 border border-green-500/20'
                             : item.production_stage

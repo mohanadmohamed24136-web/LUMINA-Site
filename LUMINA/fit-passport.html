@@ -100,7 +100,10 @@
             const missingBlock = missing.length
                 ? '<div class="space-y-2"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-amber-300">' + (document.documentElement.lang === 'ar' ? 'ناقص (' : 'Still missing (') + '' + missing.length + ')</h3>' +
                     missing.map(function (m) {
-                        return '<p class="text-[11px] text-gray-400"><span class="font-black text-white">' + escapeHtml(m.label) + '</span> — ' + escapeHtml(m.note) + '</p>';
+                        // The server sends both halves of this sentence, because it is a whole
+                        // sentence rather than a word the dictionary can hold.
+                        var noteText = document.documentElement.lang === 'ar' ? (m.note_ar || m.note) : m.note;
+                        return '<p class="text-[11px] text-gray-400"><span class="font-black text-white">' + escapeHtml(m.label) + '</span> — ' + escapeHtml(noteText) + '</p>';
                     }).join('') + '</div>'
                 : '<div class="space-y-1"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-primary-cyan">Nothing missing</h3>' +
                     '<p class="text-[11px] text-gray-400">Every measurement this garment needs is recorded. A designer still confirms them before cutting.</p></div>';
