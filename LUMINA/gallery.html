@@ -81,8 +81,8 @@
 
     <main class="container mx-auto px-4 md:px-6 pt-28 md:pt-40 pb-24 md:pb-32 max-w-6xl">
         <p class="text-[10px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-3">Finished pieces</p>
-        <h1 class="luxury-title text-4xl md:text-6xl font-black text-white leading-none" data-ga="h1">Designed here.</h1>
-        <p id="gallery-intro" class="text-sm md:text-base text-gray-400 leading-relaxed mt-5 max-w-2xl">The first piece here is LUMINA's own: a design by Rania Mohamed, shown as a preview of what our approved workshops make. Customer pieces join it as they ship, and only when the customer says yes.</p>
+        <h1 id="gallery-title" class="luxury-title text-4xl md:text-6xl font-black text-white leading-none"></h1>
+        <p id="gallery-intro" class="text-sm md:text-base text-gray-400 leading-relaxed mt-5 max-w-2xl"></p>
 
         <div class="mt-12 md:mt-16">
             <div id="gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8"></div>
@@ -94,6 +94,19 @@
     <script>
         (function () {
             const gridEl = document.getElementById('gallery-grid');
+            // The heading and the sentence under it belong to the page, not to the
+            // chrome, so they are written here and written again when the language
+            // changes.
+            function writeIntro() {
+                const titleEl = document.getElementById('gallery-title');
+                const introEl = document.getElementById('gallery-intro');
+                if (titleEl) titleEl.textContent = t('Designed here.', 'مصمّمة هنا.');
+                if (introEl) introEl.textContent = t(
+                    "The first piece here is LUMINA's own: a design by Rania Mohamed, shown as a preview of what our approved workshops make. Customer pieces join it as they ship, and only when the customer says yes.",
+                    'أول قطعة هنا من LUMINA نفسها: تصميم لرانيا محمد، معروضة كمعاينة لما تصنعه ورشنا المعتمدة. وقطع العملاء تنضم إليها مع شحنها، وفقط عندما يوافق العميل.');
+            }
+            writeIntro();
+            document.addEventListener('lumina:lang', writeIntro);
             const emptyEl = document.getElementById('gallery-empty');
 
             // Both halves of every sentence this page writes, because a sentence built
