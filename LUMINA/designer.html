@@ -132,6 +132,9 @@
             const emptyEl = document.getElementById('designer-empty');
             const messageBtn = document.getElementById('designer-message');
 
+            // Both halves of every sentence this page writes.
+            function t(en, ar) { return document.documentElement.lang === 'ar' ? ar : en; }
+
             function say(message) {
                 nameEl.textContent = message;
             }
@@ -150,7 +153,7 @@
                             '<span class="text-xs font-black text-primary-gold whitespace-nowrap">' + price + '</span>' +
                         '</div>' +
                         '<p class="text-[9px] font-black uppercase tracking-[0.3em] text-gray-500 mt-3">' +
-                            (madeToMeasure ? 'Made to measure' + (Number(p.lead_time_days) > 0 ? ' · ' + Number(p.lead_time_days) + ' days' : '') : (Number(p.isSold) || Number(p.quantity) === 0 ? 'Sold out' : 'In stock')) +
+                            (madeToMeasure ? t('Made to measure', 'مصنوع على المقاس') + (Number(p.lead_time_days) > 0 ? ' · ' + Number(p.lead_time_days) + t(' days', ' يومًا') : '') : (Number(p.isSold) || Number(p.quantity) === 0 ? t('Sold out', 'نفذت الكمية') : t('In stock', 'متوفر'))) +
                         '</p>' +
                     '</div>' +
                 '</a>';
@@ -160,19 +163,20 @@
             // telling the visitor they picked wrong. Only designers with a published piece
             // are shown, because the rest have nothing to open yet.
             if (!/^\d+$/.test(designerId || '')) {
-                say('Designers on LUMINA');
+                say(t('Designers on LUMINA', 'المصممون على LUMINA'));
                 const heading = document.querySelector('main h2');
-                if (heading) heading.textContent = 'Designers';
+                if (heading) heading.textContent = t('Designers', 'المصممون');
                 bioEl.hidden = false;
-                bioEl.textContent = 'Everyone who has published a piece here, and how much of their work is on the store.';
+                bioEl.textContent = t('Everyone who has published a piece here, and how much of their work is on the store.',
+                    'كل من نشر قطعة هنا، وكم من أعماله معروض في المتجر.');
                 fetch(API_BASE + '/designers')
                     .then(function (r) { if (!r.ok) throw new Error('Designer list unavailable'); return r.json(); })
                     .then(function (rows) {
                         const list = (Array.isArray(rows) ? rows : []).filter(function (d) { return Number(d.asset_count) > 0; });
-                        countEl.textContent = list.length + (list.length === 1 ? ' designer' : ' designers');
+                        countEl.textContent = list.length + (list.length === 1 ? t(' designer', ' مصمم') : t(' designers', ' مصممين'));
                         if (!list.length) {
                             emptyEl.hidden = false;
-                            emptyEl.textContent = 'No designer has published a piece yet.';
+                            emptyEl.textContent = t('No designer has published a piece yet.', 'لم ينشر أي مصمم قطعة بعد.');
                             return;
                         }
                         piecesEl.innerHTML = list.map(function (d) {
@@ -191,7 +195,7 @@
                     })
                     .catch(function () {
                         emptyEl.hidden = false;
-                        emptyEl.textContent = 'The designer list could not be read just now.';
+                        emptyEl.textContent = t('The designer list could not be read just now.', 'تعذّرت قراءة قائمة المصممين الآن.');
                     });
                 return;
             }
@@ -205,9 +209,9 @@
                 const designer = designers.filter(function (d) { return String(d.id) === String(designerId); })[0];
 
                 if (!designer) {
-                    say('Designer not found');
+                    say(t('Designer not found', 'المصمم غير موجود'));
                     emptyEl.hidden = false;
-                    emptyEl.textContent = 'Check the link or browse the store.';
+                    emptyEl.textContent = t('Check the link or browse the store.', 'تحقّق من الرابط أو تصفّح المتجر.');
                     return;
                 }
 
@@ -227,13 +231,13 @@
                     photoWrap.hidden = false;
                 }
 
-                countEl.textContent = pieces.length === 1 ? '1 piece' : pieces.length + ' pieces';
+                countEl.textContent = pieces.length === 1 ? t('1 piece', 'قطعة واحدة') : pieces.length + t(' pieces', ' قطع');
 
                 if (pieces.length) {
                     piecesEl.innerHTML = pieces.map(pieceCard).join('');
                 } else {
                     emptyEl.hidden = false;
-                    emptyEl.textContent = 'Nothing published yet.';
+                    emptyEl.textContent = t('Nothing published yet.', 'لا شيء منشور بعد.');
                 }
 
                 messageBtn.hidden = false;
@@ -262,9 +266,9 @@
                 if (window.lucide) lucide.createIcons();
             }).catch(function (err) {
                 console.error('Designer page error:', err);
-                say('Could not load this designer');
+                say(t('Could not load this designer', 'تعذّر تحميل هذا المصمم'));
                 emptyEl.hidden = false;
-                emptyEl.textContent = 'Please try again in a moment.';
+                emptyEl.textContent = t('Please try again in a moment.', 'جرّب مرة أخرى بعد قليل.');
             });
         }
         bootDesignerPage();
