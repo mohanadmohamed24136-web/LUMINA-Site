@@ -939,7 +939,7 @@
                     $('msr-done-text').textContent = AR()
                         ? ('أُرسلت مقاساتك في ' + LuminaDate.dateLong(sheet.updated_at) + '. نراجع كل ورقة قبل أن تذهب إلى الورشة، ونعود إليك خلال 24 ساعة إن احتاج شيء نظرة ثانية.')
                         : ('Your measurements were submitted on '
-                            + LuminaDate.date(sheet.updated_at) + '. We will come back to you within 24 hours if anything needs a second look.');
+                            + LuminaDate.dateLong(sheet.updated_at) + '. We will come back to you within 24 hours if anything needs a second look.');
                     note(sheetLine(sheet.id, sheet.status));
                     renderConfidence(sheet);
                     loadFeedback(sheet.id);

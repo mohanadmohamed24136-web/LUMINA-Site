@@ -54,10 +54,11 @@
                 .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         }
+        // The day the way the rest of the site prints one: a month name, Latin digits.
         function day(value) {
             if (!value) return '';
             const d = new Date(value);
-            return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+            return Number.isNaN(d.getTime()) ? '' : LuminaDate.dateLong(d);
         }
         function valueCell(field) {
             if (field.value === null || field.value === undefined) {

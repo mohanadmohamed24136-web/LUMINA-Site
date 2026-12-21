@@ -2212,7 +2212,7 @@ ${TRANSACTION_LABEL(t.transaction_type)}
                             <span class="text-[9px] font-black uppercase tracking-widest">${t.status || 'Completed'}</span>
                         </div>
                     </td>
-                    <td class="py-6 text-[10px] font-bold text-gray-500">${LuminaDate.dateTime(t.created_at)}</td>
+                    <td class="py-6 text-[10px] font-bold text-gray-500">${LuminaDate.dateTimeLong(t.created_at)}</td>
                 </tr>
             `).join('');
         }
@@ -2281,12 +2281,16 @@ function renderSalesChart(salesItems) {
     // Group sales by date
     const salesByDate = {};
     salesItems.forEach(item => {
-        const date = LuminaDate.date(item.date || item.created_at);
-        salesByDate[date] = (salesByDate[date] || 0) + (parseFloat(item.price) * (item.quantity || 1));
+        const at = LuminaDate.toDate(item.date || item.created_at);
+        const dayKey = at ? at.toISOString().slice(0, 10) : '';
+        salesByDate[dayKey] = (salesByDate[dayKey] || 0) + (parseFloat(item.price) * (item.quantity || 1));
     });
 
-    const labels = Object.keys(salesByDate).sort((a, b) => new Date(a) - new Date(b));
-    const data = labels.map(l => salesByDate[l]);
+    // The key stays a plain day so the sort cannot depend on a month name; the label is
+    // the day the way every other date on the page is printed.
+    const keys = Object.keys(salesByDate).sort();
+    const labels = keys.map(k => (k ? LuminaDate.dateLong(k) : ''));
+    const data = keys.map(l => salesByDate[l]);
 
     salesChart = new Chart(ctx, {
         type: 'line',
@@ -3804,7 +3808,7 @@ async function renderOrdersInDashboard() {
                         ? (currentLang === 'ar' ? 'نتابعها ونبلغك عند أي تغيير.' : 'We follow it and tell you when it changes.')
                         : (currentLang === 'ar' ? 'لن يبدأ التنفيذ قبل تأكيد الطلب.' : 'Work starts once the order is confirmed.');
                     const foot = moved
-                        ? (currentLang === 'ar' ? 'آخر حركة: ' : 'Last moved: ') + LuminaDate.dateTime(moved)
+                        ? (currentLang === 'ar' ? 'آخر حركة: ' : 'Last moved: ') + LuminaDate.dateTimeLong(moved)
                         : next;
                     return '<div class="rounded-2xl bg-white/5 border border-white/5 px-4 py-3 space-y-1">'
                         + '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' + (currentLang === 'ar' ? 'المرحلة الحالية' : 'Where it is now') + '</p>'
@@ -3909,7 +3913,7 @@ document.addEventListener('click', async function (event) {
                 if (a.measurement) bits.push((currentLang === 'ar' ? 'ورقة القياس نسخة ' : 'measurements v') + a.measurement.version);
                 if (a.material) bits.push(a.material.name);
                 return '<p class="text-[10px] font-bold text-gray-400">' + escapeHtml(bits.join(' · ')) + ' · ' + formatPrice(a.unit_price) +
-                    ' · ' + escapeHtml(LuminaDate.date(a.agreed_at)) + '</p>';
+                    ' · ' + escapeHtml(LuminaDate.dateLong(a.agreed_at)) + '</p>';
             }).join('');
             var stages = ((data.customer && data.customer.stages) || []).map(function (s) {
                 var who = s.by === 'you' ? (currentLang === 'ar' ? 'أنت' : 'you') : 'LUMINA';
@@ -3918,7 +3922,7 @@ document.addEventListener('click', async function (event) {
                 var move = String(s.from_label) === String(s.to_label)
                     ? escapeHtml(s.to_label)
                     : escapeHtml(s.from_label) + ' → ' + escapeHtml(s.to_label);
-                return '<p class="text-[9px] font-bold text-gray-500">' + escapeHtml(LuminaDate.dateTime(s.at)) + ' · ' +
+                return '<p class="text-[9px] font-bold text-gray-500">' + escapeHtml(LuminaDate.dateTimeLong(s.at)) + ' · ' +
                     move + ' · ' + who + '</p>';
             }).join('');
             var request = data.customer && data.customer.cancel_request;
@@ -4084,7 +4088,7 @@ async function openCutSheet(itemId) {
             : (data.sheet_status !== 'cleared'
                 ? sheetText('Sheet not cleared yet: do not cut.', 'الورقة لم تُعتمد بعد: لا تقص.')
                 : sheetText('Deposit not paid yet: do not cut.', 'العربون لم يُدفع بعد: لا تقص.'))) + '</p>'
-        + '<p class="cut-sheet-meta">' + sheetText('Frozen ', 'مُجمّدة ') + (data.frozen_at ? escapeHtml(LuminaDate.dateTime(data.frozen_at)) : sheetText('at order', 'عند الطلب')) + (Number(data.lead_time_days) > 0 ? ' · ' + sheetText(Number(data.lead_time_days) + ' day lead time', Number(data.lead_time_days) + ' يومًا للتنفيذ') : '') + '</p>'
+        + '<p class="cut-sheet-meta">' + sheetText('Frozen ', 'مُجمّدة ') + (data.frozen_at ? escapeHtml(LuminaDate.dateTimeLong(data.frozen_at)) : sheetText('at order', 'عند الطلب')) + (Number(data.lead_time_days) > 0 ? ' · ' + sheetText(Number(data.lead_time_days) + ' day lead time', Number(data.lead_time_days) + ' يومًا للتنفيذ') : '') + '</p>'
         + '</section>';
     overlay.addEventListener('click', function (event) {
         if (event.target === overlay || event.target.hasAttribute('data-close')) overlay.remove();
@@ -4151,7 +4155,7 @@ async function renderDesignerOrders() {
                 <div class="flex flex-wrap justify-between items-start gap-3">
                     <div>
                         <h4 class="text-lg md:text-xl font-black uppercase tracking-tighter text-white"><span dir="ltr">#${escapeHtml(order.order_id)}</span></h4>
-                        <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">${LuminaDate.date(order.created_at)}</p>
+                        <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest">${LuminaDate.dateLong(order.created_at)}</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         ${Number(order.payment_simulated) === 1 ? `<span class="px-3 py-1.5 rounded-full text-[8px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/30">${tx('Test order', 'طلب تجريبي')}</span>` : ''}
@@ -4384,7 +4388,7 @@ async function loadDesignerWorkspace() {
             } else {
                 list.innerHTML = data.deadlines.map(function (row) {
                     const when = new Date(row.due_at);
-                    const date = LuminaDate.date(when);
+                    const date = LuminaDate.dateLong(when);
                     const stage = row.state === 'making'
                         ? LuminaI18n.text('being made', 'قيد التنفيذ')
                         : LuminaI18n.text('not started', 'لم يبدأ');
@@ -4500,9 +4504,9 @@ function renderVerification(data) {
     const since = document.getElementById('verif-since');
     if (since) {
         const bits = [];
-        if (data.submitted_at) bits.push('submitted ' + LuminaDate.date(data.submitted_at));
-        if (data.verification_date) bits.push('verified ' + LuminaDate.date(data.verification_date));
-        if (data.rereview_due_at) bits.push('re-review ' + LuminaDate.date(data.rereview_due_at) + (data.rereview_overdue ? ' (overdue)' : ''));
+        if (data.submitted_at) bits.push('submitted ' + LuminaDate.dateLong(data.submitted_at));
+        if (data.verification_date) bits.push('verified ' + LuminaDate.dateLong(data.verification_date));
+        if (data.rereview_due_at) bits.push('re-review ' + LuminaDate.dateLong(data.rereview_due_at) + (data.rereview_overdue ? ' (overdue)' : ''));
         since.textContent = bits.join(' · ');
     }
     const note = document.getElementById('verif-note');
@@ -4582,7 +4586,7 @@ function quotationStateTone(state) {
 function quotationLine(rev) {
     const bits = [formatPrice(rev.price)];
     if (rev.lead_time_days) bits.push(rev.lead_time_days + (currentLang === 'ar' ? ' يوم' : ' days'));
-    if (rev.expires_at) bits.push((currentLang === 'ar' ? 'ينتهي ' : 'expires ') + LuminaDate.date(rev.expires_at));
+    if (rev.expires_at) bits.push((currentLang === 'ar' ? 'ينتهي ' : 'expires ') + LuminaDate.dateLong(rev.expires_at));
     return bits.join(' · ');
 }
 
@@ -4761,7 +4765,7 @@ async function renderFitHistory() {
             };
             const src = sourceAr[field.source] || 'المصدر غير مسجّل';
             const rev = reviewAr[field.review_status] || 'لم تُراجع بعد';
-            const when = field.confirmed_at ? LuminaDate.date(field.confirmed_at) : null;
+            const when = field.confirmed_at ? LuminaDate.dateLong(field.confirmed_at) : null;
             return src + (when ? ' في ' + when : '') + '. ' + rev + '.';
         };
         const fieldProvenance = (detail && detail.fields) || [];

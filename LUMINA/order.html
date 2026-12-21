@@ -87,12 +87,12 @@
         function when(value) {
             if (!value) return '';
             if (!window.LuminaDate) return String(value).slice(0, 10);
-            return lang() === 'ar' ? LuminaDate.dateLong(value) : LuminaDate.date(value);
+            return LuminaDate.dateLong(value);
         }
         function whenTime(value) {
             if (!value) return '';
             if (!window.LuminaDate) return String(value);
-            return lang() === 'ar' ? LuminaDate.dateTimeLong(value) : LuminaDate.dateTime(value);
+            return LuminaDate.dateTimeLong(value);
         }
 
         // The keys the server sends, said in words. A key that is not here is shown as it
