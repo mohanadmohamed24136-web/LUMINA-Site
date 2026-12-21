@@ -146,10 +146,20 @@
             if (document.documentElement.lang === 'ar' && PROBLEM_AR[code]) return PROBLEM_AR[code];
             return problem.error || t('This document was not read.', 'لم تُقرأ هذه القطعة.');
         }
+        // The server sends the note as a finished English sentence. A sentence is
+        // not a dictionary row, so the panel recognises it by its code and writes
+        // the Arabic one itself instead of printing English on an Arabic page.
+        function noteText(reading) {
+            if (reading.note_code === 'unconfirmed' || /Nobody has confirmed these values/.test(String(reading.note || ''))) {
+                return t('Read and checked against the document text. Nobody has confirmed these values yet.', 'قُرئت وتحقّقت من نص المستند. لم يؤكد أحد هذه القيم بعد.');
+            }
+            return reading.note || t('Nobody has confirmed these values yet.', 'لم يؤكد أحد هذه القيم بعد.');
+        }
         function rowsBlock(reading) {
             const rows = reading.rows || [];
             if (!rows.length) return '';
             return '<div class="space-y-2"><h3 class="text-[9px] font-black uppercase tracking-[0.3em] text-emerald-300">' + t('Read and checked', 'قُرئ وتُحقّق منه') + ' (' + rows.length + ')</h3>' +
+                '<p class="text-[10px] text-gray-500">' + t('The names below are the document\u2019s own words, left as the designer wrote them.', 'الأسماء أدناه مكتوبة بكلمات المستند نفسه، كما كتبها المصمم.') + '</p>' +
                 '<table class="w-full text-left"><tbody>' + rows.map(function (row) {
                     return '<tr class="border-b border-white/5"><td class="py-2 pr-3 text-[12px] font-black text-white">' + escapeHtml(row.label) + '</td>' +
                         '<td class="py-2 pr-3 text-[12px] text-white whitespace-nowrap">' + escapeHtml(String(row.value)) + ' ' + escapeHtml(row.unit || '') + '</td>' +
@@ -207,7 +217,7 @@
                 '<header class="flex flex-wrap justify-between items-start gap-3">' +
                 '<div><h2 class="text-lg md:text-xl font-black uppercase tracking-tighter text-white">' + (reading.mode === 'design' ? t('Design image', 'صورة تصميم') : t('Document', 'مستند')) + '</h2>' +
                 '<p class="text-[9px] font-black uppercase tracking-widest text-gray-500">' + escapeHtml(reading.status === 'unconfirmed' ? t('unconfirmed', 'غير مؤكد') : (reading.status || t('unconfirmed', 'غير مؤكد'))) + ' · ' + escapeHtml(reading.model || '') + '</p></div>' +
-                '<span class="text-[9px] font-black uppercase tracking-widest text-primary-cyan">' + escapeHtml(reading.note || t('Nobody has confirmed these values yet.', 'لم يؤكد أحد هذه القيم بعد.')) + '</span></header>' +
+                '<span class="text-[9px] font-black uppercase tracking-widest text-primary-cyan">' + escapeHtml(noteText(reading)) + '</span></header>' +
                 rowsBlock(reading) + attributesBlock(reading) + refusedBlock(reading.refused, reading.reasonText) + correctionBlock(reading) + '</div>';
             host.innerHTML = head;
         }

@@ -143,7 +143,8 @@ router.post('/tech-pack/read', requireAuth, readLimit, async (req, res) => {
                 rows: result.rows,
                 attributes: result.attributes || [],
                 rows_read: result.rows.length,
-                note: 'Read and checked against the document text. Nobody has confirmed these values yet.'
+                note: 'Read and checked against the document text. Nobody has confirmed these values yet.',
+                note_code: 'unconfirmed'
             }
         });
     } catch (err) {
