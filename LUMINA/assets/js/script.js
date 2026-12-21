@@ -133,7 +133,7 @@ const translations = {
         analytics_dist_chart: "توزيع الأصول",
         analytics_activity_chart: "الرفع عبر الوقت",
         cta_title: "جاهز لتغيير<br>أسلوبك؟",
-        cta_desc: "انضم لآلاف المتحمسين للموضة والمصممين الذين يبنون مستقبل الأزياء المخصصة",
+        cta_desc: "تصفّح المجموعة، أو ابدأ تصميمك في الاستوديو",
         get_started: "ابدأ مجاناً الآن",
         try_ai: "صمم قطعتك بنفسك",
         select_color: "اختر اللون",

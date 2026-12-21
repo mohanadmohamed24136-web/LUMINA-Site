@@ -458,6 +458,7 @@
 "Premium": "مميز",
 "Price ($)": "السعر ($)",
 "Priced by LUMINA": "السعر تحدده LUMINA",
+"Demo checkout: no payment is taken and nothing ships yet.": "دفع تجريبي: لا يُحصَّل أي مبلغ، ولا شحن بعد.",
 "Prices and shipping": "الأسعار والشحن",
 "Prices are shown in Egyptian pounds (EGP).": "الأسعار بالجنيه المصري (EGP).",
 "Priority Support Line": "خط دعم أولوية",
