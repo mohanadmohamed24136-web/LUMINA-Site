@@ -266,11 +266,43 @@
 
     /* ---------- primitives: toast, modal, drawer ---------- */
 
+    // The console's dialogs and drawers are marked data-no-i18n, because the dictionary
+    // pass must not walk a form the operator is typing into. So their copy is translated
+    // here, at the one place both of them are built, from the same phrase dictionary the
+    // rest of the page uses. A sentence with no entry stays as written rather than
+    // turning into half-Arabic.
+    function arPhrase(text) {
+        if (!isAr() || !text) return text;
+        var dict = window.LUMINA_PHRASES || {};
+        var raw = String(text);
+        var hit = dict[raw.trim()];
+        if (hit) return hit;
+        if (raw.indexOf('<') === -1) return raw;
+        var box = document.createElement('div');
+        box.innerHTML = raw;
+        var nodes = box.querySelectorAll('*');
+        for (var i = 0; i < nodes.length; i++) {
+            var el = nodes[i];
+            for (var j = 0; j < el.childNodes.length; j++) {
+                var node = el.childNodes[j];
+                if (node.nodeType !== 3) continue;
+                var key = node.nodeValue.trim();
+                var t2 = dict[key];
+                if (t2) {
+                    var lead = (node.nodeValue.match(/^\s*/) || [''])[0];
+                    var trail = (node.nodeValue.match(/\s*$/) || [''])[0];
+                    node.nodeValue = lead + t2 + trail;
+                }
+            }
+        }
+        return box.innerHTML;
+    }
+
     function toast(message, kind) {
         var host = $('#adm-toasts');
         var el = document.createElement('div');
         el.className = 'adm-toast adm-toast--' + (kind === 'err' ? 'err' : 'ok');
-        el.innerHTML = icon(kind === 'err' ? 'alert' : 'check') + '<span>' + esc(message) + '</span>';
+        el.innerHTML = icon(kind === 'err' ? 'alert' : 'check') + '<span>' + esc(arPhrase(message)) + '</span>';
         host.appendChild(el);
         setTimeout(function () {
             el.style.opacity = '0';
@@ -283,14 +315,14 @@
         open: false,
         onClose: null,
         show: function (config) {
-            $('#adm-modal-title').textContent = config.title || 'Confirm';
-            $('#adm-modal-body').innerHTML = config.body || '';
+            $('#adm-modal-title').textContent = arPhrase(config.title || 'Confirm');
+            $('#adm-modal-body').innerHTML = arPhrase(config.body || '');
             var foot = $('#adm-modal-foot');
             foot.innerHTML = '';
             (config.actions || []).forEach(function (action) {
                 var btn = document.createElement('button');
                 btn.className = 'adm-btn' + (action.kind ? ' adm-btn--' + action.kind : '');
-                btn.textContent = action.label;
+                btn.textContent = arPhrase(action.label);
                 btn.addEventListener('click', function () { action.onClick(btn); });
                 foot.appendChild(btn);
             });
@@ -347,15 +379,15 @@
     var drawer = {
         open: false,
         show: function (config) {
-            $('#adm-drawer-title').textContent = config.title || 'Details';
-            $('#adm-drawer-sub').innerHTML = config.sub || '';
-            $('#adm-drawer-body').innerHTML = config.body || '';
+            $('#adm-drawer-title').textContent = arPhrase(config.title || 'Details');
+            $('#adm-drawer-sub').innerHTML = arPhrase(config.sub || '');
+            $('#adm-drawer-body').innerHTML = arPhrase(config.body || '');
             var foot = $('#adm-drawer-foot');
             foot.innerHTML = '';
             (config.actions || []).forEach(function (action) {
                 var btn = document.createElement('button');
                 btn.className = 'adm-btn' + (action.kind ? ' adm-btn--' + action.kind : '');
-                btn.innerHTML = (action.icon ? icon(action.icon) : '') + '<span>' + esc(action.label) + '</span>';
+                btn.innerHTML = (action.icon ? icon(action.icon) : '') + '<span>' + esc(arPhrase(action.label)) + '</span>';
                 btn.addEventListener('click', function () { action.onClick(btn); });
                 foot.appendChild(btn);
             });
