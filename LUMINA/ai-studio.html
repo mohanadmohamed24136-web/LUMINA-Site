@@ -733,6 +733,11 @@
 
         document.addEventListener('DOMContentLoaded', function () { loadGenerationHistory(); });
 
+        // The history panel is drawn from a fetch, so the page's own redraw on a
+        // language change cannot reach it: the quota line and the empty state stayed
+        // in the language they were first written in. Redraw it on the announcement.
+        document.addEventListener('lumina:lang', function () { loadGenerationHistory(); });
+
         function retryGeneration(index) {
             if (generationInProgress || !currentGenerationPrompt) return;
             generationInProgress = true;

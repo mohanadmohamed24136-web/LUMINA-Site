@@ -3769,7 +3769,7 @@ async function renderOrdersInDashboard() {
                     </span>
                 </div>
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <span class="text-[11px] font-bold text-gray-500">${LuminaDate.date(order.created_at)}</span>
+                    <span class="text-[11px] font-bold text-gray-500">${LuminaDate.dateLong(order.created_at)}</span>
                     <span class="text-lg md:text-2xl font-black text-white whitespace-nowrap">${formatPrice(order.total_amount)}</span>
                     ${Number(order.payment_simulated) === 1 ? `<span class="px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/20">${currentLang === 'ar' ? 'دفعة تجريبية' : 'Test payment'}</span>` : ''}
                     ${Number(order.deposit_amount) > 0 ? `<span class="text-[10px] font-black uppercase tracking-widest ${Number(order.deposit_paid) ? 'text-green-400' : 'text-amber-400'}">${Number(order.deposit_paid) ? (currentLang === 'ar' ? 'تم دفع العربون' : 'Deposit paid') : (currentLang === 'ar' ? 'العربون مستحق' : 'Deposit due')}</span>

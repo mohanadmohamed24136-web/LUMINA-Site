@@ -228,7 +228,6 @@
 "Edit Profile": "تعديل الملف",
 "Electric Blue": "أزرق كهربائي",
 "Elegant": "أنيق",
-"Elena Rossi": "إيلينا روسي",
 "Email": "البريد الإلكتروني",
 "Email address": "عنوان البريد الإلكتروني",
 "Email and WhatsApp are the two channels LUMINA answers on today. There is no phone line, no live chat and no contact form yet, and we would rather say so than leave a form that goes nowhere.": "البريد الإلكتروني وواتساب هما القناتان اللتان ترد عليهما LUMINA اليوم. لا يوجد خط هاتف، ولا محادثة مباشرة، ولا نموذج تواصل بعد، ونفضّل أن نقول ذلك بدلًا من ترك نموذج لا يوصل إلى أحد.",
