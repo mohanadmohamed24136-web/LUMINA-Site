@@ -1306,6 +1306,7 @@ async function renderHomeProducts() {
                         <h3 class="text-xs md:text-sm font-black text-white truncate uppercase tracking-tighter">${p.name}</h3>
                         <span class="text-primary-cyan text-[10px] md:text-xs font-black">${formatPrice(p.price)}</span>
                     </div>
+                    <p class="md:hidden text-[9px] font-bold text-gray-400 leading-snug line-clamp-2">${(currentLang === 'ar' && p.description_ar) ? p.description_ar : (p.description || (currentLang === 'ar' ? 'لا يوجد وصف لهذه القطعة.' : 'No description available'))}</p>
                     <div class="flex items-center justify-between">
                         <div class="flex items-center gap-2">
                             <div class="w-4 h-4 rounded-full bg-white/5 flex items-center justify-center">

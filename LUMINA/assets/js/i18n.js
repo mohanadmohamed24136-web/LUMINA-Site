@@ -1586,6 +1586,8 @@
 "No number recorded for this measurement, so nothing is cut from it.": "لا يوجد رقم مسجّل لهذا المقاس، فلا يُقص منه شيء.",
 "T-SHIRT": "تي شيرت",
 "T-Shirt": "تي شيرت",
+"T-Shirt (Emoji)": "تي شيرت (إيموجي)",
+"T-SHIRT (EMOJI)": "تي شيرت (إيموجي)",
 "T-shirt": "تي شيرت",
 "tshirt": "تي شيرت",
 "Dress": "فستان",
