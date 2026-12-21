@@ -1901,7 +1901,24 @@ Object.assign(DICT, {
     "Saving…": "جارٍ الحفظ…",
     "Loading…": "جارٍ التحميل…",
     "None": "لا شيء",
-    "All": "الكل"
+    "All": "الكل",
+    "Delete this listing?": "حذف هذه القطعة؟",
+    "Delete this account?": "حذف هذا الحساب؟",
+    "Delete this material?": "حذف هذه الخامة؟",
+    "Delete this review?": "حذف هذا التقييم؟",
+    "Delete this conversation?": "حذف هذه المحادثة؟",
+    "Cancel this order?": "إلغاء هذا الطلب؟",
+    "Cancel this group": "إلغاء هذه المجموعة",
+    "Mark this account verified?": "تعليم هذا الحساب موثّقًا؟",
+    "This workshop is not verified": "هذه الورشة غير موثّقة",
+    "Set the verification state": "تحديد حالة التوثيق",
+    "Record the sample as sent": "تسجيل إرسال العيّنة",
+    "Tech pack version not approved": "إصدار ملف التصنيع غير معتمد",
+    "Workshop over its open-piece limit": "الورشة تجاوزت حد القطع المفتوحة",
+    "Past the promised date": "تجاوز الموعد الموعود",
+    "Due soon": "يستحق قريبًا",
+    "No material recorded": "لا خامة مسجّلة",
+    "Conversation": "المحادثة"
 });
 
 // The admin console renders most of its frame after load, so its dialogs, buttons,
@@ -2855,25 +2872,7 @@ function fillMessage(text, params) {
     return String(text).replace(/\{(\w+)\}/g, function (whole, key) {
         const value = params ? params[key] : undefined;
         return value === undefined || value === null ? '' : String(value);
-    ,
-    "Delete this listing?": "حذف هذه القطعة؟",
-    "Delete this account?": "حذف هذا الحساب؟",
-    "Delete this material?": "حذف هذه الخامة؟",
-    "Delete this review?": "حذف هذا التقييم؟",
-    "Delete this conversation?": "حذف هذه المحادثة؟",
-    "Cancel this order?": "إلغاء هذا الطلب؟",
-    "Cancel this group": "إلغاء هذه المجموعة",
-    "Mark this account verified?": "تعليم هذا الحساب موثّقًا؟",
-    "This workshop is not verified": "هذه الورشة غير موثّقة",
-    "Set the verification state": "تحديد حالة التوثيق",
-    "Record the sample as sent": "تسجيل إرسال العيّنة",
-    "Tech pack version not approved": "إصدار ملف التصنيع غير معتمد",
-    "Workshop over its open-piece limit": "الورشة تجاوزت حد القطع المفتوحة",
-    "Past the promised date": "تجاوز الموعد الموعود",
-    "Due soon": "يستحق قريبًا",
-    "No material recorded": "لا خامة مسجّلة",
-    "Conversation": "المحادثة"
-});
+    });
 }
 
 // The sentence for a failed response, in the language the page is being read in. It
