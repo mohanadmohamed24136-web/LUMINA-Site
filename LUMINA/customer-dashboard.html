@@ -330,7 +330,7 @@
                         <h1 class="text-5xl font-black tracking-tighter uppercase text-white"><span data-i18n-phrase="Share a piece"><span>Share a</span> <span class="text-primary-magenta">piece</span></span></h1>
                         <p class="text-gray-500 text-[10px] font-black uppercase tracking-[0.3em]">Only if you want to</p>
                     </header>
-                    <p class="text-sm text-gray-400 leading-relaxed max-w-2xl">Once an order is delivered you can let LUMINA show the piece on the finished pieces page, with its designer credited. Your name is never shown. Nothing is shown unless you say yes, and you can change your mind here at any time.</p>
+                    <p class="text-sm text-gray-400 leading-relaxed max-w-2xl">Once an order is delivered you can let LUMINA show the piece on the studio pieces page, with its designer credited. Your name is never shown. Nothing is shown unless you say yes, and you can change your mind here at any time.</p>
                     <div id="share-list" class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div class="py-10 text-gray-500 font-black uppercase text-[10px] tracking-widest">Loading your delivered pieces...</div>
                     </div>
@@ -381,7 +381,7 @@
                     <ul class="space-y-4">
                         <li><a href="ai-studio.html" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">Design your own piece</a></li>
                         <li><a href="how-it-works.html" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">How it works</a></li>
-                        <li><a href="gallery.html" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">Finished pieces</a></li>
+                        <li><a href="gallery.html" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">Studio pieces</a></li>
                         <li><a href="index.html#designer-products-grid" class="text-sm font-bold text-gray-500 hover:text-primary-cyan transition-colors">Designers</a></li>
                         <li><a href="designer-portal.html" class="text-sm font-bold text-gray-500 hover:text-primary-magenta transition-colors">Designer Portal</a></li>
                     </ul>
@@ -476,7 +476,7 @@
                 }
                 host.innerHTML = pieces.map(function (p) {
                     var img = designerMediaUrl(p.img);
-                    var state = p.shown ? L('Shown on the finished pieces page', 'معروضة على صفحة القطع المنتهية')
+                    var state = p.shown ? L('Shown on the studio pieces page', 'معروضة على صفحة قطع الاستوديو')
                         : (p.waiting_review ? L('You said yes. Waiting for LUMINA to check it', 'وافقت. بانتظار مراجعة LUMINA') : (p.consent === 'unasked' ? L('Not shown until you answer', 'لا تُعرض قبل أن تجيب') : L('Not shown', 'غير معروضة')));
                     return '<div class="glass rounded-[2rem] overflow-hidden border border-white/5">' +
                         '<div class="aspect-[4/3] bg-white/5 overflow-hidden">' + (img ? '<img src="' + escapeHtml(img) + '" alt="' + escapeHtml(p.name || '') + '" onerror="this.onerror=null;this.src=\'assets/img/product-placeholder.svg\'" class="w-full h-full object-cover">' : '') + '</div>' +
@@ -484,7 +484,7 @@
                         '<div><h3 class="text-sm font-black uppercase tracking-widest text-white">' + escapeHtml(p.name || '') + '</h3>' +
                         '<p class="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 mt-2">' + (L('By ', 'بواسطة ')) + escapeHtml(p.designer_name || L('the designer', 'المصمم')) + '</p></div>' +
                         '<p class="text-xs text-gray-400" data-share-state="' + p.id + '">' + state + '</p>' +
-                        (p.consent === 'unasked' ? '<p class="text-sm font-bold text-white">' + L('Show this piece on the finished pieces page?', 'أتعرض هذه القطعة على صفحة القطع المنتهية؟') + '</p>' : '') +
+                        (p.consent === 'unasked' ? '<p class="text-sm font-bold text-white">' + L('Show this piece on the studio pieces page?', 'أتعرض هذه القطعة على صفحة قطع الاستوديو؟') + '</p>' : '') +
                         '<div class="flex flex-wrap gap-3">' +
                         (p.consent !== 'yes' ? '<button type="button" data-share="' + p.id + '" data-answer="yes" class="btn-premium glass border border-white/10 px-5 py-3 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em]">' + L('Yes, show it', 'نعم، اعرضها') + '</button>' : '') +
                         (p.consent !== 'no' ? '<button type="button" data-share="' + p.id + '" data-answer="no" class="btn-premium glass border border-white/10 px-5 py-3 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em]">' + (p.consent === 'yes' ? L('Stop showing it', 'أوقف عرضها') : L('No, keep it private', 'لا، أبقِها خاصة')) + '</button>' : '') +
