@@ -2262,7 +2262,13 @@ Object.assign(DICT, {
             // At 8-10px in the ExtraBold weight, the teeth of ت and ب disappear and a correct
             // word reads as a misspelling: "فستان" looked like "فسان". The name of a piece is
             // the one line in the cart that has to be legible at a glance.
-            'html[dir="rtl"] #cart-items-list h4{font-size:14px !important;line-height:1.5 !important;font-weight:700 !important;}'
+            'html[dir="rtl"] #cart-items-list h4{font-size:14px !important;line-height:1.5 !important;font-weight:700 !important;}',
+            // The site's Latin face carries no Arabic glyphs, so Arabic in it falls back to
+            // a system face while keeping the Latin tracking and weight. At 10px with a
+            // negative letter-spacing the dots collapse into the letters and "هذه" reads as
+            // "هذء". A consent sentence has to be legible, so it gets its own face, no
+            // tracking, and a size that survives a phone screen.
+            'html[dir="rtl"] .rights-note{font-family:"Segoe UI",Tahoma,"Geeza Pro","Noto Naskh Arabic",sans-serif !important;font-size:12px !important;font-weight:600 !important;letter-spacing:0 !important;line-height:1.8 !important;}'
         ].join('\n');
         document.head.appendChild(style);
     }
