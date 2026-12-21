@@ -1370,43 +1370,36 @@ function verificationMail(username, email, verificationLink, lang) {
             `
         };
     }
+    // The English branch reads like the Arabic one: one sender name, one plain
+    // request to confirm an address. Nothing here should look like a different
+    // company or like an attempt to get a password.
     return {
-            from: `"LUMINA Protocol" <${process.env.EMAIL_USER}>`,
+            from: `"LUMINA" <${process.env.EMAIL_USER}>`,
             to: email,
-            subject: 'Activate Your LUMINA Neural Signature',
-            text: `Welcome to LUMINA. Please verify your account using this link: ${verificationLink}`, // Plain text fallback
+            subject: 'Verify your LUMINA account',
+            text: `Hello ${username}. Confirm your email address to finish setting up your LUMINA account: ${verificationLink}`,
             html: `
                 <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; background-color: #050505; color: #ffffff; border-radius: 30px; max-width: 600px; margin: auto; border: 1px solid #1a1a1a;">
                     <div style="text-align: center; margin-bottom: 30px;">
-                        <h1 style="color: #00F0FF; text-transform: uppercase; letter-spacing: 5px; margin: 0; font-size: 32px;">LUMINA</h1>
-                        <p style="color: #666; font-size: 10px; text-transform: uppercase; letter-spacing: 2px;">Future of Fashion Architecture</p>
+                        <h1 style="color: #00F0FF; letter-spacing: 5px; margin: 0; font-size: 32px;">LUMINA</h1>
                     </div>
-                    
                     <div style="background: rgba(255,255,255,0.03); padding: 30px; border-radius: 20px; border: 1px solid rgba(0,240,255,0.1);">
-                        <p style="font-size: 18px; line-height: 1.6; margin-bottom: 25px;">Welcome, <span style="color: #00F0FF; font-weight: bold;">${username}</span>.</p>
-                        <p style="font-size: 14px; color: #ccc; line-height: 1.6; margin-bottom: 30px;">Your neural profile has been initialized. To activate your access to the LUMINA grid and start your journey into visionary fashion, please verify your signature below.</p>
-                        
+                        <p style="font-size: 18px; line-height: 1.6; margin: 0 0 18px;">Hello <span style="color: #00F0FF; font-weight: bold;">${username}</span>.</p>
+                        <p style="font-size: 15px; color: #ccc; line-height: 1.7; margin: 0 0 28px;">Your LUMINA account is ready. One step left: confirm your email address to finish setting it up.</p>
                         <div style="text-align: center;">
-                            <a href="${verificationLink}" style="display: inline-block; padding: 18px 40px; background-color: #00F0FF; color: #000000; text-decoration: none; font-weight: 900; border-radius: 15px; text-transform: uppercase; letter-spacing: 2px; font-size: 14px; box-shadow: 0 10px 20px rgba(0,240,255,0.2);">Verify Signature</a>
+                            <a href="${verificationLink}" style="display: inline-block; padding: 16px 38px; background-color: #00F0FF; color: #000000; text-decoration: none; font-weight: 900; border-radius: 15px; font-size: 15px;">Confirm my email</a>
                         </div>
                     </div>
-                    
-                    <div style="margin-top: 40px; text-align: center; border-top: 1px solid #1a1a1a; pt-30px;">
-                        <p style="color: #444; font-size: 11px; line-height: 1.8; margin-top: 20px;">
-                            This is an automated neural transmission from LUMINA Systems.<br>
-                            If you did not initiate this protocol, please ignore this message.
-                        </p>
-                        <p style="color: #00F0FF; font-size: 10px; font-weight: bold; margin-top: 15px;">
-                            Master Protocol: lumina.future.ai@gmail.com
+                    <div style="margin-top: 36px; text-align: center; border-top: 1px solid #1a1a1a;">
+                        <p style="color: #666; font-size: 12px; line-height: 1.9; margin-top: 18px;">
+                            This message was sent by LUMINA because this address was used to create an account.<br>
+                            If that was not you, ignore this email and nothing will happen.
                         </p>
                     </div>
                 </div>
             `,
             headers: {
-                'X-Priority': '1 (Highest)',
-                'X-MSMail-Priority': 'High',
-                'Importance': 'High',
-                'List-Unsubscribe': `<mailto:lumina.future.ai@gmail.com?subject=unsubscribe>`,
+                'List-Unsubscribe': `<mailto:${process.env.EMAIL_USER}?subject=unsubscribe>`,
                 'X-Entity-Ref-ID': uuidv4()
             }
         };
@@ -1514,7 +1507,7 @@ const RESET_TTL_MINUTES = 60;
 
 function resetMail(username, resetLink) {
     return {
-        from: `"LUMINA Protocol" <${process.env.EMAIL_USER}>`,
+        from: `"LUMINA" <${process.env.EMAIL_USER}>`,
         to: undefined,
         subject: 'Reset your LUMINA password',
         text: `Set a new LUMINA password using this link, valid for ${RESET_TTL_MINUTES} minutes: ${resetLink}`,
@@ -3116,13 +3109,13 @@ async function processOrder(orderData, stripeSessionId = null, { paid = false, s
             : {
             from: `"LUMINA PROTOCOL" <${process.env.EMAIL_USER}>`,
             to: user_email,
-            subject: `${simulated ? '[TEST PAYMENT] ' : ''}Neural Manifest: Order ${generatedOrderId} Confirmed`,
+            subject: `${simulated ? '[TEST PAYMENT] ' : ''}Your LUMINA order ${generatedOrderId}`,
             html: `
                 <div style="background: #050505; color: white; padding: 40px; font-family: 'Inter', sans-serif; text-align: center; border: 1px solid #1a1a1a;">
                     ${simulated ? '<div style="background: #FFD700; color: #000; padding: 16px; font-weight: 900; letter-spacing: 2px; font-size: 13px; margin-bottom: 24px; text-transform: uppercase;">Test payment - no money was taken</div>' : ''}
                     <div style="margin-bottom: 30px;">
                         <h1 style="color: #00F0FF; font-size: 42px; font-weight: 900; letter-spacing: -2px; margin: 0; text-transform: uppercase;">LUMINA</h1>
-                        <p style="text-transform: uppercase; letter-spacing: 5px; font-size: 10px; color: #444; margin-top: 5px;">Future of Fashion Architecture</p>
+                        <p style="text-transform: uppercase; letter-spacing: 5px; font-size: 10px; color: #444; margin-top: 5px;">Order confirmation</p>
                     </div>
                     
                     <div style="background: #0a0a0a; border: 1px solid #1a1a1a; padding: 40px; border-radius: 30px; margin: 30px auto; text-align: left; max-width: 600px; box-shadow: 0 20px 50px rgba(0,0,0,0.5);">
