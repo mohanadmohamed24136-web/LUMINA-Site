@@ -1907,7 +1907,7 @@
         var user = customerStats().filter(function (u) { return String(u.id) === String(userId); })[0];
         confirmDialog({
             title: 'Delete this account?',
-            body: '<p><strong>' + esc(user ? user.name : '#' + userId) + '</strong> (' + esc(user ? user.email : '') + ') is removed from the users table.</p>' +
+            body: '<p><strong>' + esc(user ? user.name : '#' + userId) + '</strong> (' + esc(user ? user.email : '') + ') will be removed from the users table. This cannot be undone from this screen.</p>' +
                 '<p style="margin-top:8px">Their past orders stay in the record. Administrator accounts cannot be deleted here.</p>',
             confirmLabel: 'Delete account',
             busyLabel: 'Deleting…',
