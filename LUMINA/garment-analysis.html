@@ -125,6 +125,20 @@
             unread: 'لم تُقرأ هذه القطعة.',
             read_failed: 'لم نتمكن من قراءة المستند.'
         };
+        // A status line set once would keep its first language, so each one remembers
+        // both languages and is written again when the page language changes.
+        var STATUS_LINES = {};
+        function setStatusLine(id, en, ar) {
+            STATUS_LINES[id] = { en: en, ar: ar };
+            const el = document.getElementById(id);
+            if (el) el.textContent = t(en, ar);
+        }
+        function redrawStatusLines() {
+            Object.keys(STATUS_LINES).forEach(function (id) {
+                const el = document.getElementById(id);
+                if (el) el.textContent = t(STATUS_LINES[id].en, STATUS_LINES[id].ar);
+            });
+        }
         function problemText(problem) {
             if (!problem) return '';
             if (typeof problem === 'string') return problem;
@@ -201,15 +215,15 @@
         // the document.
         var lastRendered = null;
         document.addEventListener('lumina:lang', function () {
+            redrawStatusLines();
             if (lastRendered) render(lastRendered.reading, lastRendered.problem);
         });
 
         async function readGarment() {
-            const status = document.getElementById('read-status');
             const input = document.getElementById('doc-image');
             const file = input && input.files && input.files[0];
-            if (!file) { status.textContent = t('Choose an image first.', 'اختر صورة أولاً.'); return; }
-            status.textContent = t('Reading...', 'جارٍ القراءة...');
+            if (!file) { setStatusLine('read-status', 'Choose an image first.', 'اختر صورة أولاً.'); return; }
+            setStatusLine('read-status', 'Reading...', 'جارٍ القراءة...');
             document.getElementById('read-btn').disabled = true;
             try {
                 const image = await fileToDataUri(file);
@@ -222,33 +236,35 @@
                 const data = await res.json().catch(function () { return {}; });
                 if (res.status === 201 && data.reading) {
                     render(data.reading, null);
-                    status.textContent = t('Read. Check the values below before anything is cut.', 'قُرئت. راجع القيم أدناه قبل قص أي شيء.');
+                    setStatusLine('read-status', 'Read. Check the values below before anything is cut.', 'قُرئت. راجع القيم أدناه قبل قص أي شيء.');
                 } else {
                     const reading = { refused: data.refused || [], mode: mode };
                     render(reading, data.code || data.error ? data : { error: t('This document was not read.', 'لم تُقرأ هذه القطعة.') });
-                    status.textContent = t('Not read. The reason is above.', 'لم يُقرأ. السبب أعلاه.');
+                    setStatusLine('read-status', 'Not read. The reason is above.', 'لم يُقرأ. السبب أعلاه.');
                 }
             } catch (err) {
-                status.textContent = t('The document could not be sent.', 'لم نتمكن من إرسال المستند.');
+                setStatusLine('read-status', 'The document could not be sent.', 'لم نتمكن من إرسال المستند.');
             } finally {
                 document.getElementById('read-btn').disabled = false;
             }
         }
         async function saveCorrections() {
-            const status = document.getElementById('correction-status');
-            if (!current || !current.id) { status.textContent = t('There is no stored reading to correct.', 'لا توجد قراءة محفوظة لتصحيحها.'); return; }
+            if (!current || !current.id) { setStatusLine('correction-status', 'There is no stored reading to correct.', 'لا توجد قراءة محفوظة لتصحيحها.'); return; }
             const corrections = Array.prototype.slice.call(document.querySelectorAll('#result input[data-label]'))
                 .filter(function (el) { return el.value.trim() !== ''; })
                 .map(function (el) { return { label: el.getAttribute('data-label'), value: el.value.trim() }; });
-            if (!corrections.length) { status.textContent = t('Nothing typed to save.', 'لم تكتب شيئاً لحفظه.'); return; }
+            if (!corrections.length) { setStatusLine('correction-status', 'Nothing typed to save.', 'لم تكتب شيئاً لحفظه.'); return; }
             const res = await fetch(API_BASE + '/tech-pack/read/' + current.id + '/correct', {
                 method: 'POST', credentials: 'include',
                 headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ corrections: corrections })
             });
             const data = await res.json().catch(function () { return {}; });
-            status.textContent = res.ok
-                ? t('Saved as yours: ', 'حُفظت باسمك: ') + (data.reading.corrected || []).length + t(' value(s).', ' قيمة.')
-                : (data.error || t('The correction was not saved.', 'لم يُحفظ التصحيح.'));
+            if (res.ok) {
+                const saved = (data.reading.corrected || []).length;
+                setStatusLine('correction-status', 'Saved as yours: ' + saved + ' value(s).', 'حُفظت باسمك: ' + saved + ' قيمة.');
+            } else {
+                setStatusLine('correction-status', data.error || 'The correction was not saved.', data.error || 'لم يُحفظ التصحيح.');
+            }
         }
         if (window.__PREVIEW_DATA__) {
             setMode(window.__PREVIEW_DATA__.mode || 'document');
