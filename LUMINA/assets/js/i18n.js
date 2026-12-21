@@ -2244,6 +2244,12 @@ Object.assign(DICT, {
         style.textContent = [
             'html[dir="rtl"] body{direction:rtl;}',
             'html[dir="rtl"] body,html[dir="rtl"] body *:not(code):not(pre):not(kbd):not(samp){font-family:"IBM Plex Sans Arabic","Plus Jakarta Sans",sans-serif !important;}',
+            // Arabic joins its letters, so any tracking at all pulls a word apart and, at
+            // small sizes, drops the dots that tell ه from ء and ب from ت. The Latin
+            // tracking utilities are everywhere in this markup, so the rule is global
+            // rather than per element: in Arabic nothing is tracked. Sizes and weights
+            // are untouched, because they carry layout.
+            'html[dir="rtl"] body *:not(code):not(pre):not(kbd):not(samp){letter-spacing:normal !important;}',
             // Arabic letters join; any letter-spacing tears them apart.
             'html[dir="rtl"] [class*="tracking-"]{letter-spacing:0 !important;}',
             'html[dir="rtl"] .text-left{text-align:right !important;}',
@@ -2268,7 +2274,7 @@ Object.assign(DICT, {
             // negative letter-spacing the dots collapse into the letters and "هذه" reads as
             // "هذء". A consent sentence has to be legible, so it gets its own face, no
             // tracking, and a size that survives a phone screen.
-            'html[dir="rtl"] .rights-note{font-family:"Segoe UI",Tahoma,"Geeza Pro","Noto Naskh Arabic",sans-serif !important;font-size:12px !important;font-weight:600 !important;letter-spacing:0 !important;line-height:1.8 !important;}'
+            'html[dir="rtl"] .rights-note{font-size:12px !important;font-weight:600 !important;letter-spacing:0 !important;line-height:1.8 !important;}'
         ].join('\n');
         document.head.appendChild(style);
     }
