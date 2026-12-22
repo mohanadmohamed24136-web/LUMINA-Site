@@ -6,9 +6,9 @@
     <script src="assets/js/auth-return.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Luxury AI Fashion Design | LUMINA Product Detail</title>
+    <title>LUMINA | Piece</title>
     <!-- Primary Meta Tags -->
-    <meta name="title" content="Luxury AI Fashion Design | LUMINA Product Detail">
+    <meta name="title" content="LUMINA | Piece">
     <meta name="description" content="Explore exclusive AI-designed luxury fashion from LUMINA's global network of designers. Discover unique, made-to-measure clothing and one-off pieces.">
     <meta name="keywords" content="luxury fashion, AI design, digital clothing, fashion product, LUMINA design, premium fashion, designer clothing">
     <meta name="author" content="LUMINA">
@@ -17,14 +17,14 @@
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://lumina-site-chi.vercel.app/product-detail.html">
-    <meta property="og:title" content="Luxury AI Fashion Design | LUMINA Product Detail">
+    <meta property="og:title" content="LUMINA | Piece">
     <meta property="og:description" content="Explore exclusive AI-designed luxury fashion from LUMINA's global network of designers. Discover unique, made-to-measure clothing and one-off pieces.">
     <meta property="og:image" content="https://lumina-site-chi.vercel.app/assets/images/og-image.png">
     
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:url" content="https://lumina-site-chi.vercel.app/product-detail.html">
-    <meta name="twitter:title" content="Luxury AI Fashion Design | LUMINA Product Detail">
+    <meta name="twitter:title" content="LUMINA | Piece">
     <meta name="twitter:description" content="Explore exclusive AI-designed luxury fashion from LUMINA's global network of designers. Discover unique, made-to-measure clothing and one-off pieces.">
     <meta name="twitter:image" content="https://lumina-site-chi.vercel.app/assets/images/og-image.png">
     
@@ -104,7 +104,7 @@
                 <div class="aspect-[4/5] rounded-3xl md:rounded-[4rem] overflow-hidden glass border border-white/5 group relative shadow-2xl">
                     <img id="product-image" src="https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&q=80&w=1200" 
                          class="w-full h-full object-cover transition-transform duration-1000 group-hover:scale-110" 
-                         alt="Luxury fashion design from LUMINA - High-quality designer clothing" 
+                         alt="A piece made in a workshop LUMINA has approved" 
                          loading="eager" 
                          fetchpriority="high" 
                          decoding="async">
@@ -773,6 +773,12 @@
                     } else {
                         productImages = [product.img.startsWith('http') ? product.img : baseUrl + product.img];
                     }
+
+                    // An empty entry in the images list rendered as an img with no src,
+                    // which is a blank block on the page. Keep only real URLs, and fall
+                    // back to the placeholder rather than to nothing.
+                    productImages = productImages.filter(function (src) { return src && String(src).trim(); });
+                    if (!productImages.length) productImages = ['assets/img/product-placeholder.svg'];
 
                     // Show Nav if multiple images
                     if (productImages.length > 1) {

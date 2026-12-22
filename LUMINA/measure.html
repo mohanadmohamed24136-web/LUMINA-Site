@@ -974,7 +974,24 @@
                         'التحقق بالصورة فقط. لا يتغيّر أي رقم كتبته إلا إذا لمست الرقم الذي تقترحه الصورة.'));
                 } else {
                     if (state.index === 0 && Object.keys(state.values).length === 0) show('method');
-                    note(t('Signed in. We keep these numbers for your next order.', 'أنت مسجّل الدخول. نحفظ هذه الأرقام لطلبك القادم.'));
+                    // The sentence has to match who is reading it. A visitor with no
+                    // account was being told they were signed in and that we were keeping
+                    // their numbers for a next order they do not have.
+                    fetch(window.location.origin + '/api/auth/profile', { credentials: 'include' })
+                        .then(function (r) { return r.ok ? r.json() : null; })
+                        .then(function (profile) {
+                            if (profile && (profile.email || profile.user)) {
+                                note(t('Signed in. We keep these numbers for your next order.',
+                                    'أنت مسجّل الدخول. نحفظ هذه الأرقام لطلبك القادم.'));
+                            } else {
+                                note(t('Your answers stay on this device until you sign in to place an order.',
+                                    'تبقى إجاباتك على هذا الجهاز حتى تسجّل الدخول لإتمام الطلب.'));
+                            }
+                        })
+                        .catch(function () {
+                            note(t('Your answers stay on this device until you sign in to place an order.',
+                                'تبقى إجاباتك على هذا الجهاز حتى تسجّل الدخول لإتمام الطلب.'));
+                        });
                 }
             })
             .catch(function (err) { note(err.message, true); });

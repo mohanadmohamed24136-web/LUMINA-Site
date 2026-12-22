@@ -107,7 +107,7 @@
             <p id="designer-empty" class="text-sm text-gray-400 leading-relaxed" hidden></p>
         </div>
         <div class="mt-16 md:mt-24" id="designer-delivered" hidden>
-            <h2 class="text-[10px] font-black uppercase tracking-[0.4em] text-primary-gold mb-8">Delivered pieces</h2>
+            <h2 class="text-[10px] font-black uppercase tracking-[0.4em] text-primary-gold mb-8">Studio pieces</h2>
             <div id="designer-delivered-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6"></div>
             <a href="gallery.html" class="inline-block mt-6 text-[10px] font-black uppercase tracking-[0.3em] text-gray-500 hover:text-primary-gold transition-colors">See all finished pieces</a>
         </div>
@@ -250,15 +250,16 @@
                     });
                 }
 
-                // Pieces this designer made that customers chose to share, the same
-                // ones the finished-pieces page shows for them.
+                // Pieces this designer designed, shown as a preview. Nothing here says a
+                // piece was sold or delivered: no order has been paid yet.
                 fetch(API_BASE + '/gallery?designer=' + encodeURIComponent(designerId)).then(function (r) { return r.ok ? r.json() : []; }).then(function (shared) {
                     if (!Array.isArray(shared) || !shared.length) return;
                     document.getElementById('designer-delivered-grid').innerHTML = shared.map(function (g) {
                         const gi = designerMediaUrl(g.img);
                         return '<a href="gallery.html" class="block glass rounded-2xl overflow-hidden border border-white/5">' +
                             '<div class="aspect-[4/5] bg-white/5 overflow-hidden">' + (gi ? '<img src="' + escapeHtml(gi) + '" alt="' + escapeHtml(g.name || '') + '" loading="lazy" onerror="this.onerror=null;this.src=\'assets/img/product-placeholder.svg\'" class="w-full h-full object-cover">' : '') + '</div>' +
-                            '<p class="p-3 text-[10px] font-black uppercase tracking-widest text-white">' + escapeHtml(g.name || '') + '</p></a>';
+                            '<p class="p-3 text-[10px] font-black uppercase tracking-widest text-white">' + escapeHtml(g.name || '') + '</p>' +
+                            '<p class="px-3 pb-3 text-[9px] font-black uppercase tracking-[0.25em] text-primary-gold">' + t('Preview', 'معاينة') + '</p></a>';
                     }).join('');
                     document.getElementById('designer-delivered').hidden = false;
                 }).catch(function () {});
