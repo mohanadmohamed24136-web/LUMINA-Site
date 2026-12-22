@@ -34,13 +34,31 @@ function realOrderSql(alias) {
         + " AND LOWER(COALESCE(" + a + "payment_method, '')) NOT LIKE '%simulated%')";
 }
 
-// The Cairo day a moment falls on. Egypt is UTC+2 in winter and UTC+3 under the summer
-// daylight rule, so the offset is asked for rather than assumed: MySQL's CONVERT_TZ
-// with a named zone needs the time-zone tables loaded, so the caller passes the offset
-// it has confirmed. Keeping this in one place means a surface cannot quietly use UTC.
-function cairoDaySql(column, offsetHours) {
-    const hours = Number.isFinite(Number(offsetHours)) ? Number(offsetHours) : 2;
-    return 'DATE(DATE_ADD(' + column + ', INTERVAL ' + hours + ' HOUR))';
+// The Cairo day, as a half-open window in UTC.
+//
+// DATE(created_at) on a UTC timestamp is the UTC day, so an order placed between
+// midnight and 2am Cairo lands in the previous day's figures. Egypt is UTC+2 in winter
+// and UTC+3 under the summer daylight rule, so the offset is asked for at that date
+// rather than hard-coded, and MySQL's time-zone tables are never needed.
+function cairoOffsetMinutes(date) {
+    const fmt = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Africa/Cairo', hour12: false,
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+    const parts = fmt.formatToParts(date).reduce(function (acc, p) { acc[p.type] = p.value; return acc; }, {});
+    const asUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+        Number(parts.hour) % 24, Number(parts.minute), Number(parts.second));
+    return Math.round((asUtc - date.getTime()) / 60000);
 }
 
-module.exports = { isRealOrder, realOrderSql, cairoDaySql };
+// A day key ('2026-12-20') becomes [start, end) in UTC, covering exactly that Cairo day.
+function cairoDayRange(dayKey) {
+    const parts = String(dayKey).split('-').map(Number);
+    const midnightUtcGuess = Date.UTC(parts[0], parts[1] - 1, parts[2], 0, 0, 0);
+    const offset = cairoOffsetMinutes(new Date(midnightUtcGuess + 12 * 3600000));
+    const start = new Date(midnightUtcGuess - offset * 60000);
+    return { start: start, end: new Date(start.getTime() + 24 * 3600000) };
+}
+
+module.exports = { isRealOrder, realOrderSql, cairoOffsetMinutes, cairoDayRange };

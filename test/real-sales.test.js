@@ -27,8 +27,13 @@ test('the SQL form says the same thing, with and without an alias', () => {
     assert.doesNotMatch(realSales.realOrderSql(), /\.is_test_order/);
 });
 
-test('the Cairo day is an offset from UTC, not the UTC day', () => {
-    assert.equal(realSales.cairoDaySql('o.created_at', 2), 'DATE(DATE_ADD(o.created_at, INTERVAL 2 HOUR))');
+test('the Cairo day is a UTC window that follows the daylight rule', () => {
+    const summer = realSales.cairoDayRange("2026-07-01");
+    const winter = realSales.cairoDayRange("2026-12-20");
+    // Egypt is UTC+3 under the summer daylight rule and UTC+2 in winter.
+    assert.equal(summer.start.toISOString(), "2026-06-30T21:00:00.000Z");
+    assert.equal(winter.start.toISOString(), "2026-12-19T22:00:00.000Z");
+    assert.equal(winter.end.getTime() - winter.start.getTime(), 24 * 3600000);
 });
 
 test('a designer workspace leaves test and simulated orders out of the money', () => {

@@ -20,8 +20,17 @@ test('every metric is computed, and only from queries that exclude test orders',
     assert.deepEqual(Object.keys(result.metrics).sort(), rollup.METRICS.slice().sort());
     const orderQueries = queries.filter((q) => /FROM orders/.test(q.sql));
     assert.equal(orderQueries.length, 2);
-    for (const q of orderQueries) assert.match(q.sql, /is_test_order/);
-    assert.deepEqual(queries[0].params, ['2026-12-18']);
+    for (const q of orderQueries) {
+        assert.match(q.sql, /is_test_order/);
+        assert.match(q.sql, /payment_simulated/);
+        assert.match(q.sql, /simulated/);
+    }
+    // The day is the Cairo day as a UTC window: 2026-12-18 in Cairo is
+    // 2026-12-17T22:00Z to 2026-12-18T22:00Z, not the UTC day.
+    assert.equal(queries[0].params[0].toISOString(), '2026-12-17T22:00:00.000Z');
+    assert.equal(queries[0].params[1].toISOString(), '2026-12-18T22:00:00.000Z');
+    const transactionQuery = queries.find((q) => /FROM transactions/.test(q.sql));
+    assert.match(transactionQuery.sql, /simulated/);
 });
 
 test('a stored day replaces that day, it does not add a second row', async () => {

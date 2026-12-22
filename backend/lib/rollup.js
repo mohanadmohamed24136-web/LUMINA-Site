@@ -10,6 +10,7 @@
 // a lie.
 
 const defaultPool = require('../config/db');
+const realSales = require('./real-sales');
 
 const METRICS = ['orders_created', 'orders_value_egp', 'transactions_recorded', 'users_created', 'notifications_created'];
 
@@ -29,16 +30,24 @@ function yesterdayKey(now) {
 async function countsFor(day, options) {
     const db = (options && options.pool) || defaultPool;
     const key = typeof day === 'string' ? day : dayKey(day);
+    // The day is the Cairo day, as a half-open UTC window, so an order placed at 1am
+    // Cairo is counted on the day the customer placed it rather than the day before.
+    const window = realSales.cairoDayRange(key);
+    const real = realSales.realOrderSql();
     const queries = {
-        orders_created: 'SELECT COUNT(*) AS n FROM orders WHERE DATE(created_at) = ? AND (is_test_order IS NULL OR is_test_order = 0)',
-        orders_value_egp: 'SELECT COALESCE(SUM(total_amount), 0) AS n FROM orders WHERE DATE(created_at) = ? AND (is_test_order IS NULL OR is_test_order = 0)',
-        transactions_recorded: 'SELECT COUNT(*) AS n FROM transactions WHERE DATE(created_at) = ?',
-        users_created: 'SELECT COUNT(*) AS n FROM users WHERE DATE(created_at) = ?',
-        notifications_created: 'SELECT COUNT(*) AS n FROM notifications WHERE DATE(created_at) = ?'
+        orders_created: 'SELECT COUNT(*) AS n FROM orders WHERE created_at >= ? AND created_at < ? AND ' + real,
+        orders_value_egp: 'SELECT COALESCE(SUM(total_amount), 0) AS n FROM orders WHERE created_at >= ? AND created_at < ? AND ' + real,
+        // A transaction carries no link to its order, so the same rule cannot be applied
+        // to it in full. The one piece of evidence it does carry is its own payment
+        // method: the simulated checkout names itself, and that is excluded here. A
+        // transaction from a test account is still counted until the table gains a link.
+        transactions_recorded: "SELECT COUNT(*) AS n FROM transactions WHERE created_at >= ? AND created_at < ? AND LOWER(COALESCE(payment_method, '')) NOT LIKE '%simulated%'",
+        users_created: 'SELECT COUNT(*) AS n FROM users WHERE created_at >= ? AND created_at < ?',
+        notifications_created: 'SELECT COUNT(*) AS n FROM notifications WHERE created_at >= ? AND created_at < ?'
     };
     const out = {};
     for (const metric of METRICS) {
-        const [rows] = await db.query(queries[metric], [key]);
+        const [rows] = await db.query(queries[metric], [window.start, window.end]);
         out[metric] = Math.round(Number(rows[0].n) || 0);
     }
     return { day: key, metrics: out };
