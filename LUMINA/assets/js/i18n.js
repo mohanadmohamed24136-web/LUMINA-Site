@@ -192,6 +192,8 @@
 "Deep Onyx": "أونيكس غامق",
 "Delivered pieces": "القطع المسلَّمة",
 "Studio pieces": "قطع الاستوديو",
+"Rania Mohamed designs printed T-shirts. Her T-shirt is listed here with its measurements, and LUMINA sets its price.": "رانيا محمد تصمم تي شيرتات مطبوعة. التي شيرت الخاص بها معروض هنا بمقاساته، والسعر تحدده LUMINA.",
+"Huda Mohammed designs dresses. Her dress is listed here as a stock piece, with its measurements and the price LUMINA set.": "هدى محمد تصمم الفساتين. فستانها معروض هنا كقطعة من المخزون، بمقاساته والسعر الذي حددته LUMINA.",
 "Preview": "معاينة",
 "These are the cases we put right:": "هذه هي الحالات التي نصلحها:",
 "It arrived damaged.": "وصلت القطعة تالفة.",

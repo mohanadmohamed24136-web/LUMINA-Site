@@ -1195,6 +1195,35 @@ router.get('/admin/users', async (req, res) => {
     }
 });
 
+// A designer's public bio, written by an administrator. The designer page prints it as
+// it is, so it is the one sentence a visitor reads about the person behind a piece. There
+// is no admin route for it before this one, and a bio cannot be invented from their work
+// by the page itself, so the sentence has to be stored.
+router.put('/admin/designers/:id/bio', async (req, res) => {
+    let connection;
+    try {
+        const raw = typeof req.body.bio === 'string' ? req.body.bio : '';
+        // Folded, not rejected: a pasted sentence with a newline still saves.
+        const bio = raw.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!bio) return res.status(400).json({ error: 'A bio is required', code: 'bio_required' });
+        if (bio.length > 300) return res.status(400).json({ error: 'A bio cannot be longer than 300 characters', code: 'bio_too_long' });
+
+        connection = await pool.getConnection();
+        const [users] = await connection.execute('SELECT id, role, username FROM users WHERE id = ?', [req.params.id]);
+        if (users.length === 0) return res.status(404).json({ error: 'Designer not found' });
+        if (users[0].role !== 'designer') {
+            return res.status(400).json({ error: 'Only a designer account has a public bio' });
+        }
+        await connection.execute('UPDATE users SET bio = ? WHERE id = ?', [bio, users[0].id]);
+        res.json({ success: true, id: users[0].id, username: users[0].username, bio: bio });
+    } catch (err) {
+        console.error('Designer bio error:', err.message);
+        res.status(500).json({ error: 'Could not save the bio' });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 // Mark an account verified. This is the support action for a signup whose
 // verification mail never arrived: it flips isVerified and clears the unused
 // token, and nothing else. No password reset, no session, no impersonation, and
