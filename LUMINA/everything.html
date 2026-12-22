@@ -68,12 +68,18 @@
                 '<span class="text-[9px] font-black uppercase tracking-widest text-primary-cyan">Open</span></div>' +
                 '<p class="text-[11px] md:text-xs text-gray-400 mt-2 leading-relaxed">' + escapeHtml(item.detail) + '</p></a>';
         }
-        function render(role) {
+        function render(role, signedIn) {
             const host = document.getElementById('everything-body');
             const key = role === 'designer' ? 'designer' : (role === 'admin' ? 'admin' : 'customer');
             const items = CATALOGUE[key];
             const closed = NOT_OPEN[key] || [];
-            host.innerHTML = '<p class="text-[10px] font-black uppercase tracking-[0.3em] text-gray-500">' + (document.documentElement.lang === 'ar' ? 'مسجّل الدخول كـ' : 'Signed in as ') + ' + escapeHtml(key) + '</p>' +
+            const arabic = document.documentElement.lang === 'ar';
+            // A visitor with no account is not "signed in as customer". The page says
+            // what an account opens, which is what this page is for.
+            const lead = signedIn === false
+                ? (arabic ? 'ما هو متاح لحساب عميل. كل مدخل هنا يفتح بعد تسجيل الدخول.' : 'What a customer account can use. Every entry here opens after you sign in.')
+                : (arabic ? 'مسجّل الدخول كـ ' : 'Signed in as ') + escapeHtml(key);
+            host.innerHTML = '<p class="text-[10px] font-black uppercase tracking-[0.3em] text-gray-500">' + lead + '</p>' +
                 items.map(card).join('') +
                 (closed.length ? '<div class="glass p-5 md:p-6 rounded-[1.5rem] border border-white/5"><p class="text-[9px] font-black uppercase tracking-[0.3em] text-amber-300">Not open yet</p>' +
                     closed.map(function (line) { return '<p class="text-[11px] text-gray-400 mt-2">' + escapeHtml(line) + '</p>'; }).join('') + '</div>' : '');
@@ -82,10 +88,10 @@
             if (window.__PREVIEW_ROLE__) { render(window.__PREVIEW_ROLE__); return; }
             try {
                 const res = await fetch(window.location.origin + '/api/auth/profile', { credentials: 'include' });
-                if (!res.ok) { render('customer'); return; }
+                if (!res.ok) { render('customer', false); return; }
                 const profile = await res.json();
-                render(profile && profile.role ? profile.role : 'customer');
-            } catch (err) { render('customer'); }
+                render(profile && profile.role ? profile.role : 'customer', true);
+            } catch (err) { render('customer', false); }
         }
         load();
     </script>
