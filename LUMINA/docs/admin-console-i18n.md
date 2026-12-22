@@ -57,16 +57,25 @@ Two rules for the next person:
   an untranslated storefront. That happened once on 21 Dec and was fixed in the next
   commit.
 
-## Follow-up: deep-form labels (not done)
+## Deep-form labels: done, verified 22 Dec 2026
 
-The form labels inside the long editing panels are still English. They are not part of
-the frame surface, because they sit below the fold of screens an operator opens rarely.
-They are counted in the numbers above (they are part of the 295 rendered template
-strings) and they are the next pass:
+This section said "not done" and was wrong by the time it was written. The form labels
+inside the long editing panels — the product, material, supplier, workshop and payment
+forms, their help text, their placeholders and their validation sentences — are
+translated and live. They were verified on the deployed console on 22 Dec by opening the
+edit-listing drawer in Arabic and reading it: every field label on that drawer is Arabic.
 
-- field labels in the product, material, supplier, workshop and payment forms
-- help text under those fields
-- validation sentences attached to individual inputs
+What is still English is a narrower thing, and it is not a missing dictionary entry: the
+titles the console composes at runtime, such as "Edit listing #60001", "Record payment ·
+<name>" and "Verify <name>". The words around the value are Arabic; the assembled title
+is not, because a dictionary key has to match a whole text node and these are built by
+concatenation. Fixing them means changing the code that composes the title to use the
+translation function, not adding lines to the dictionary. That is a code change for a
+later pass, and it is the one gap a reader will still see on an otherwise Arabic screen.
+
+The distinction matters to the owner: an untranslated label he can live with, a wrong
+Arabic word he cannot. So when a string is added here, it must be checked as a word, not
+merely as a translated one.
 
 ## Known limitation of the dictionary approach
 
