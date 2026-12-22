@@ -12,6 +12,7 @@ const router = express.Router();
 const pool = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const rules = require('../lib/designer-workspace');
+const realSales = require('../lib/real-sales');
 const { pieceName } = require('../lib/piece-name');
 const { codeOf } = require('../lib/http-errors');
 
@@ -93,11 +94,12 @@ async function piecesFor(connection, designerEmail) {
     const [rows] = await connection.execute(
         `SELECT i.id AS order_item_id, i.order_id, i.product_name, i.price, i.quantity, i.making_cost,
                 i.production_stage, o.order_id AS order_code, o.status AS order_status,
-                o.created_at AS order_created_at, p.lead_time_days
+                o.created_at AS order_created_at, p.lead_time_days,
+                o.is_test_order, o.payment_simulated, o.payment_method
          FROM order_items i
          JOIN orders o ON o.id = i.order_id
          LEFT JOIN products p ON p.id = i.product_id
-         WHERE i.designerEmail = ?
+         WHERE i.designerEmail = ? AND ${realSales.realOrderSql('o')}
          ORDER BY o.created_at DESC, i.id DESC
          LIMIT 500`,
         [designerEmail]

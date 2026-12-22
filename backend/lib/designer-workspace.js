@@ -11,6 +11,7 @@
 //      its own rather than assumed to be free.
 
 const commission = require('./commission');
+const realSales = require('./real-sales');
 
 const MAKING_STAGES = ['in_production', 'quality_check'];
 const DONE_STAGES = ['delivery'];
@@ -62,6 +63,10 @@ function summarise(input) {
     const deadlines = [];
 
     for (const item of items) {
+        // One rule for a real sale, the same one the rollup and the dashboards use. A
+        // test or simulated order is not money a designer earned, so it never reaches
+        // the panel even if the query above let it through.
+        if (!realSales.isRealOrder(item)) continue;
         const state = pieceState(item);
         const quantity = Number(item.quantity) || 1;
         const value = round2((Number(item.price) || 0) * quantity);
