@@ -870,7 +870,7 @@
             var target = document.getElementById('order-money');
             if (!target) return;
             var split = data.split;
-            var ratePct = Math.round(split.rate * 100);
+            var feePerPiece = Math.round(split.fee_per_piece || 0);
             var rows = split.lines.map(function (line) {
                 var makingCell = line.making === null
                     ? '<input class="adm-input" style="width:110px;display:inline-block" type="number" step="0.01" min="0" placeholder="' +
@@ -886,16 +886,16 @@
             }).join('');
             var totals = split.totals;
             var note = t(
-                'The designer fee is ' + ratePct + '% of what is left after the making cost, not of the sale.',
-                'حصة المصمم هي ' + ratePct + '% مما يتبقى بعد خصم تكلفة التنفيذ، لا من سعر البيع.'
+                'The designer fee is ' + feePerPiece + ' EGP per piece, a flat royalty and not a share of the sale.',
+                'حصة المصمم هي ' + feePerPiece + ' جنيهًا عن كل قطعة، مقابل تصميم ثابت وليست نسبة من سعر البيع.'
             );
-            if (split.rate_is_default) {
-                note += ' ' + t('This rate is a default and has not been confirmed.', 'هذه النسبة افتراضية ولم تُعتمد بعد.');
+            if (split.fee_is_launch_rate) {
+                note += ' ' + t('This is a launch rate, reviewed after the first ten orders.', 'هذا سعر إطلاق، ويُراجع بعد أول عشرة طلبات.');
             }
             var pending = totals.lines_without_making_cost
                 ? '<div class="adm-hint" style="margin-top:6px">' + esc(t(
-                    totals.lines_without_making_cost + ' piece(s) have no making cost recorded, so they are left out of the totals.',
-                    totals.lines_without_making_cost + ' قطعة بلا تكلفة تنفيذ مسجّلة، فهي خارج الإجمالي.'
+                    totals.lines_without_making_cost + ' piece(s) have no making cost recorded, so LUMINA\'s margin on them is not known. The designer fee is still counted.',
+                    totals.lines_without_making_cost + ' قطعة بلا تكلفة تنفيذ مسجّلة، فهامش LUMINA عليها غير معروف. حصة المصمم محتسبة.'
                 )) + '</div>'
                 : '';
             target.innerHTML = '<div class="adm-card" style="margin-top:12px"><div class="adm-section-title">' + esc(t('The money on this order', 'المال في هذا الطلب')) + '</div>' +

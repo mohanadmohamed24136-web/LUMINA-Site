@@ -5,50 +5,62 @@
 //
 //   sale            what the customer paid for the piece
 //   making cost     what the workshop charges to make it, recorded on the order
+//   designer fee    a flat royalty per piece: 150 EGP
 //   remainder       sale - making cost
-//   designer fee    the rate below, of the remainder (not of the sale)
-//   LUMINA margin   what is left of the remainder after the designer's share
+//   LUMINA margin   the remainder after the designer's fee
 //
-// The fee is computed from the remainder on purpose: paying a percentage of the whole
-// sale while also paying the workshop is how a marketplace ends up underwater on its
-// cheapest pieces.
+// The fee is flat, not a percentage of anything. The owner's decision, 22 Dec: 150 EGP
+// per piece on a 1,500 sale, 10% of retail, as a LAUNCH rate to be re-cut on the first
+// ten real orders. It reads as a royalty for a design that is then reused, it is above
+// a day rate for the hours one design takes, and it leaves the designer a storefront
+// and no production risk. The earlier shape, 20% of the remainder, paid about 240 on
+// the same sale and reads as a wage.
 //
-// The rate is one number, set in DESIGNER_FEE_RATE. Twenty percent is a placeholder
-// the owner has not confirmed, so every surface that shows it says so.
+// The fee does not depend on the workshop's cost, so it is owed whether or not that
+// cost has been recorded yet. Only LUMINA's own margin needs the cost, and the margin
+// stays unknown until the cost is there.
+//
+// The fee is one number, set in DESIGNER_FEE_EGP.
 
-const DEFAULT_RATE = 0.2;
+const LAUNCH_FEE_EGP = 150;
 
 function round2(value) {
     return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
-function configuredRate(env) {
+function configuredFee(env) {
     const source = env || process.env || {};
-    const raw = Number(source.DESIGNER_FEE_RATE);
-    if (!Number.isFinite(raw)) return DEFAULT_RATE;
-    // A rate outside 0..1 is a typo, not a decision. Fall back rather than pay 200%.
-    if (raw < 0 || raw > 1) return DEFAULT_RATE;
+    const raw = Number(source.DESIGNER_FEE_EGP);
+    if (!Number.isFinite(raw)) return LAUNCH_FEE_EGP;
+    // A negative fee would charge the designer for working. Fall back rather than do that.
+    if (raw < 0) return LAUNCH_FEE_EGP;
     return raw;
 }
 
-function rateIsDefault(env) {
+// True while the fee is still the launch figure and no other one has been set.
+function feeIsLaunchRate(env) {
     const source = env || process.env || {};
-    const raw = Number(source.DESIGNER_FEE_RATE);
-    return !Number.isFinite(raw) || raw < 0 || raw > 1;
+    const raw = Number(source.DESIGNER_FEE_EGP);
+    return !Number.isFinite(raw) || raw < 0;
 }
 
 // One line of the split. A missing making cost is not zero: it is unknown, and the
 // split says so instead of paying the designer out of money that has not been spent yet.
 function splitLine(input) {
     const sale = round2(input && input.sale);
-    const rate = configuredRate(input && input.env);
+    const feePerPiece = configuredFee(input && input.env);
+    const pieces = Number(input && input.pieces) > 0 ? Number(input.pieces) : 1;
     const hasMaking = input && input.making !== null && input.making !== undefined && input.making !== '';
     const making = hasMaking ? round2(input.making) : null;
+    // Never owe more than the piece actually sold for.
+    const fee = round2(Math.min(feePerPiece * pieces, Math.max(sale, 0)));
     const base = {
         sale: sale,
         making: making,
-        rate: rate,
-        rate_is_default: rateIsDefault(input && input.env),
+        pieces: pieces,
+        fee_per_piece: feePerPiece,
+        fee_is_launch_rate: feeIsLaunchRate(input && input.env),
+        designer_fee: fee,
         currency: (input && input.currency) || 'EGP'
     };
     if (making === null) {
@@ -56,29 +68,25 @@ function splitLine(input) {
             known: false,
             basis: 'making-cost-not-recorded',
             remainder: null,
-            designer_fee: null,
             lumina_margin: null
         });
     }
     const remainder = round2(sale - making);
     if (remainder <= 0) {
-        // The workshop costs as much as the piece sold for. The designer gets nothing
-        // and LUMINA carries the loss; that is the honest reading, not a hidden zero.
+        // The workshop costs as much as the piece sold for. The designer is still owed
+        // the royalty, and LUMINA carries the loss rather than hiding it.
         return Object.assign(base, {
             known: true,
             basis: 'no-remainder',
             remainder: remainder,
-            designer_fee: 0,
-            lumina_margin: remainder
+            lumina_margin: round2(remainder - fee)
         });
     }
-    const designerFee = round2(remainder * rate);
     return Object.assign(base, {
         known: true,
         basis: 'sale-minus-making',
         remainder: remainder,
-        designer_fee: designerFee,
-        lumina_margin: round2(remainder - designerFee)
+        lumina_margin: round2(remainder - fee)
     });
 }
 
@@ -92,6 +100,7 @@ function splitOrder(items, env, currency) {
             making: (item.making_cost === null || item.making_cost === undefined)
                 ? null
                 : (Number(item.making_cost) || 0) * quantity,
+            pieces: quantity,
             env: env,
             currency: currency
         });
@@ -104,15 +113,17 @@ function splitOrder(items, env, currency) {
     const known = lines.filter(function (line) { return line.known; });
     const missing = lines.filter(function (line) { return !line.known; });
     return {
-        rate: configuredRate(env),
-        rate_is_default: rateIsDefault(env),
+        fee_per_piece: configuredFee(env),
+        fee_is_launch_rate: feeIsLaunchRate(env),
         currency: currency || 'EGP',
         lines: lines,
         totals: {
             sale: round2(known.reduce(function (sum, l) { return sum + l.sale; }, 0)),
             making: round2(known.reduce(function (sum, l) { return sum + l.making; }, 0)),
             remainder: round2(known.reduce(function (sum, l) { return sum + l.remainder; }, 0)),
-            designer_fee: round2(known.reduce(function (sum, l) { return sum + l.designer_fee; }, 0)),
+            // The fee is owed on every piece, including one whose making cost is not
+            // recorded, because it does not depend on that cost.
+            designer_fee: round2(lines.reduce(function (sum, l) { return sum + (l.designer_fee || 0); }, 0)),
             lumina_margin: round2(known.reduce(function (sum, l) { return sum + l.lumina_margin; }, 0)),
             lines_without_making_cost: missing.length,
             sale_without_making_cost: round2(missing.reduce(function (sum, l) { return sum + l.sale; }, 0))
@@ -120,4 +131,4 @@ function splitOrder(items, env, currency) {
     };
 }
 
-module.exports = { DEFAULT_RATE, round2, configuredRate, rateIsDefault, splitLine, splitOrder };
+module.exports = { LAUNCH_FEE_EGP, round2, configuredFee, feeIsLaunchRate, splitLine, splitOrder };

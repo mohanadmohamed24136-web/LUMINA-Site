@@ -4,11 +4,11 @@
 // Two rules hold this file together.
 //   1. Every number comes from real order rows. Nothing is padded, and an empty
 //      studio reads as zero rather than as a broken panel.
-//   2. Earnings are the designer's share of each piece, not the piece's price. The
-//      share comes from the commission module: the rate applied to what is left
-//      after the workshop's making cost, so a sale cannot credit the designer money
-//      that has already been spent. A piece whose making cost is not recorded yet is
-//      counted on its own rather than assumed to be free.
+//   2. Earnings are the designer's fee on each piece, not the piece's price. The fee is
+//      a flat royalty per piece from the commission module, so it does not depend on
+//      the workshop's making cost and is counted whether or not that cost is recorded.
+//      LUMINA's own margin does need the cost, and a piece without one is counted on
+//      its own rather than assumed to be free.
 
 const commission = require('./commission');
 
@@ -67,6 +67,7 @@ function summarise(input) {
         const value = round2((Number(item.price) || 0) * quantity);
         const line = commission.splitLine({
             sale: value,
+            pieces: quantity,
             making: (item.making_cost === null || item.making_cost === undefined)
                 ? null
                 : round2((Number(item.making_cost) || 0) * quantity)
@@ -76,13 +77,13 @@ function summarise(input) {
         if (state === 'delivered') {
             counts.delivered += 1;
             money.delivered = round2(money.delivered + value);
-            if (line.known) share.delivered = round2(share.delivered + line.designer_fee);
-            else share.pending += 1;
+            share.delivered = round2(share.delivered + line.designer_fee);
+            if (!line.known) share.pending += 1;
             continue;
         }
         money.live = round2(money.live + value);
-        if (line.known) share.live = round2(share.live + line.designer_fee);
-        else share.pending += 1;
+        share.live = round2(share.live + line.designer_fee);
+        if (!line.known) share.pending += 1;
         if (state === 'making') counts.making += 1;
         else counts.new_orders += 1;
 
@@ -118,7 +119,7 @@ function summarise(input) {
             overdue: overdue
         },
         earnings: {
-            // What the designer is owed: the commission on each piece, not its price.
+            // What the designer is owed: the fee on each piece, not its price.
             live: share.live,
             delivered: share.delivered,
             total: round2(share.live + share.delivered),
@@ -126,10 +127,11 @@ function summarise(input) {
             gross_live: money.live,
             gross_delivered: money.delivered,
             gross_total: round2(money.live + money.delivered),
-            // Pieces whose workshop cost is not recorded have no share yet.
+            // Pieces whose workshop cost is not recorded: their fee still counts, but
+            // LUMINA's margin on them is not known yet.
             pieces_without_making_cost: share.pending,
-            rate: commission.configuredRate(),
-            rate_is_default: commission.rateIsDefault(),
+            fee_per_piece: commission.configuredFee(),
+            fee_is_launch_rate: commission.feeIsLaunchRate(),
             currency: (input && input.currency) || 'EGP'
         },
         deadlines: deadlines.slice(0, 8),

@@ -4404,27 +4404,27 @@ async function loadDesignerWorkspace() {
         const lateEl = document.getElementById('ws-late');
         if (lateEl) lateEl.className = 'text-[8px] font-bold uppercase tracking-widest mt-1 ' + (data.counts.overdue > 0 ? 'text-red-400' : 'text-gray-600');
 
-        // The designer's share, not the piece's price: the fee is the rate on what is
-        // left after the workshop's making cost. A piece with no recorded cost has no
-        // share yet, and the line below says how many are waiting on one.
+        // The designer's fee, not the piece's price: a flat royalty on every piece that
+        // sells. A piece with no recorded making cost still earns the fee; the line
+        // below says how many are waiting on a cost only LUMINA's margin needs.
         wsText('ws-earned', formatPrice(data.earnings.live));
         wsText('ws-earned-delivered', data.earnings.delivered > 0
             ? formatPrice(data.earnings.delivered) + ' already delivered'
             : 'nothing delivered yet');
         var basis = document.getElementById('ws-earned-basis');
         if (basis) {
-            var pct = Math.round((data.earnings.rate || 0.2) * 100);
+            var fee = Math.round(data.earnings.fee_per_piece || 150);
             var bits = [LuminaI18n.text(
-                'Your share is ' + pct + '% of what is left after the making cost.',
-                'حصتك هي ' + pct + '% مما يتبقى بعد خصم تكلفة التنفيذ.'
+                'You are paid ' + fee + ' EGP for every piece that sells.',
+                'تتقاضى ' + fee + ' جنيهًا عن كل قطعة تُباع.'
             )];
-            if (data.earnings.rate_is_default) {
-                bits.push(LuminaI18n.text('This rate is a default and has not been confirmed yet.', 'هذه النسبة افتراضية ولم تُعتمد بعد.'));
+            if (data.earnings.fee_is_launch_rate) {
+                bits.push(LuminaI18n.text('This is a launch rate, reviewed after the first ten orders.', 'هذا سعر إطلاق، ويُراجع بعد أول عشرة طلبات.'));
             }
             if (data.earnings.pieces_without_making_cost > 0) {
                 bits.push(LuminaI18n.text(
-                    data.earnings.pieces_without_making_cost + ' piece(s) have no making cost recorded yet, so no share is counted for them.',
-                    data.earnings.pieces_without_making_cost + ' قطعة بلا تكلفة تنفيذ مسجّلة بعد، فلا تُحتسب لها حصة.'
+                    data.earnings.pieces_without_making_cost + ' piece(s) have no making cost recorded yet. Your fee is counted; LUMINA\'s margin on them is not known.',
+                    data.earnings.pieces_without_making_cost + ' قطعة بلا تكلفة تنفيذ مسجّلة بعد. حصتك محتسبة، وهامش LUMINA عليها غير معروف.'
                 ));
             }
             basis.textContent = bits.join(' ');
