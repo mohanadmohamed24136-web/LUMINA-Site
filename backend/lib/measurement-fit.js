@@ -48,7 +48,7 @@ const GARMENTS = {
         fields: [
             field('chest', 'circumference', 'Chest', 'الصدر', 'Around the fullest part of the chest, tape level under the arms.', 'حول أوسع جزء من الصدر، والشريط مستوي تحت الإبطين.', 60, 180),
             field('shoulder', 'length', 'Shoulder', 'الكتف', 'Seam to seam across the back, shoulder point to shoulder point.', 'من خط الكتف لخط الكتف من ناحية الظهر.', 30, 65),
-            field('length', 'length', 'Length', 'الطول', 'From the high point of the shoulder straight down to the hem.', 'من أعلى نقطة في الكتف لأسفل حتى طرف التي شيرت.', 45, 95),
+            field('length', 'length', 'Length', 'الطول', 'From the high point of the shoulder straight down to the hem.', 'من أعلى نقطة في الكتف لأسفل حتى طرف التيشيرت.', 45, 95),
             field('sleeve', 'length', 'Sleeve', 'الكم', 'From the shoulder point to the sleeve hem, short sleeve.', 'من نقطة الكتف حتى طرف الكم القصير.', 12, 40),
             field('bicep', 'circumference', 'Upper arm', 'محيط الذراع', 'Around the upper arm at its widest point, arm relaxed.', 'حول أعلى الذراع عند أوسع نقطة والذراع مرتاح.', 20, 60),
             field('neck', 'circumference', 'Neck', 'الرقبة', 'Around the base of the neck, one finger of room.', 'حول قاعدة الرقبة مع ترك مسافة إصبع.', 30, 55)

@@ -1415,7 +1415,7 @@
 "Neck": "الرقبة",
 "Not reviewed yet": "لم تُراجع بعد",
 "Measured and entered by the customer. Not reviewed yet.": "قيس وأُدخل من العميل، ولم تُراجع بعد.",
-"Sleeve is not on this sheet. It is required for a t-shirt.": "الكم غير مسجّل في هذه الورقة، وهو مطلوب للتي شيرت.",
+"Sleeve is not on this sheet. It is required for a t-shirt.": "الكم غير مسجّل في هذه الورقة، وهو مطلوب للتيشيرت.",
 "Some numbers here need another look. The studio decides whether to ask you for a re-measure.": "بعض الأرقام هنا تحتاج مراجعة. يقرر الاستوديو ما إذا كان سيطلب منك إعادة القياس.",
 "Account": "الحساب",
 "Actions": "إجراءات",
