@@ -63,7 +63,7 @@ const PUBLIC_SQL = `
     FROM gallery_pieces g
     JOIN products p ON p.id = g.product_id
     JOIN users u ON u.email = p.designerEmail AND u.role = 'designer'
-    WHERE g.consent = 'yes' AND g.review = 'approved'`;
+    WHERE g.consent = 'yes' AND g.review = 'approved' AND p.status = 'approved'`;
 
 function shapePublic(row) {
     // A piece can be requested again only while its listing is still on sale.

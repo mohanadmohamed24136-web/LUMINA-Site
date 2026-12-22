@@ -2536,10 +2536,12 @@ router.get('/ai/products', async (req, res) => {
     let connection;
     try {
         connection = await pool.getConnection();
-        const [products] = await connection.execute('SELECT * FROM products WHERE isAI = 1');
-        // Same rule as the main product list.
-        stripPrivateProductFields(products);
-        res.json(products);
+        const [products] = await connection.execute("SELECT * FROM products WHERE isAI = 1 AND status = 'approved'");
+        // Same rule as the main product list: an unpublished listing is not public, and a
+        // piece from a test account is not for sale whatever its status.
+        const sellable = products.filter((row) => !isTestEmail(row.designerEmail));
+        stripPrivateProductFields(sellable);
+        res.json(sellable);
     } catch (err) {
         console.error('Get AI Products Error:', err);
         fail(res, req, err);
