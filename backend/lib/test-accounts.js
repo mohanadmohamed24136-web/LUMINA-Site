@@ -28,7 +28,9 @@ function isTestEmail(email) {
     if (TEST_DOMAINS.includes(domain)) return true;
     if (domain.endsWith('.example') || domain.endsWith('.invalid') || domain.endsWith('.test')) return true;
     const local = value.split('@')[0];
-    return /^(qa|test)[._-]?/.test(local) || local === 'studio.test';
+    // The separator matters: "qatar.styles" starts with qa and "testimony" with test,
+    // and neither is an account we made for a run.
+    return /^(qa|test)([._-]|\d|$)/.test(local);
 }
 
 module.exports = { isTestEmail, TEST_DOMAINS };
