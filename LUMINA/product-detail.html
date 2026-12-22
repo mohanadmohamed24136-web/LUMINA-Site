@@ -1113,8 +1113,8 @@
                 var bands = { simple: 'بسيط', moderate: 'متوسط', complex: 'معقد' };
                 value = bands[String(value).trim().toLowerCase()] || value;
             }
-            return '<div style="margin-bottom:10px"><div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#8a8a8a">' + specLabel(pair[0]) + '</div>'
-                + '<div style="font-size:13px;color:#e8e8e8;line-height:1.5">' + value + '</div></div>';
+            return '<div style="margin-bottom:10px"><div style="font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--spec-label)">' + specLabel(pair[0]) + '</div>'
+                + '<div style="font-size:13px;color:var(--spec-value);line-height:1.5">' + value + '</div></div>';
         }).join('');
         var head = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">'
             + '<div style="font-size:13px;font-weight:900;color:#fff;letter-spacing:.04em">' + (specArabic ? 'مواصفات التنفيذ' : 'Production specification') + '</div>'
@@ -1126,10 +1126,10 @@
                     : (specArabic ? 'المصمم يكتب النسخة ' + spec.current_version + ' حتى الآن' : 'Designer is still writing version ' + spec.current_version)))
             + '</div></div>';
         var body = spec.status === 'draft'
-            ? '<p style="font-size:12px;color:#9a9a9a">' + (specArabic
+            ? '<p style="font-size:12px;color:var(--spec-muted)">' + (specArabic
                 ? 'المصمم ما زال يكتب هذه المواصفات. ستتمكن من مراجعتها قبل أن تذهب إلى التنفيذ.'
                 : 'The designer is still writing this specification. You will be able to review it before it goes to production.') + '</p>'
-            : '<p style="font-size:12px;color:#9a9a9a;margin-bottom:12px">' + (specArabic
+            : '<p style="font-size:12px;color:var(--spec-muted);margin-bottom:12px">' + (specArabic
                 ? 'هذا ما سيُقال للورشة لتنفيذه. وافق عليه قبل أن تطلب، وسنسألك مرة أخرى إذا غيّره المصمم.'
                 : 'This is what the workshop will be told to make. Approve it before you order, and you will be asked again if the designer changes it.') + '</p>' + rows;
         var button = (spec.status === 'published' && !approved)

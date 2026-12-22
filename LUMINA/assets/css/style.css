@@ -423,6 +423,19 @@ body.rtl #mobile-menu.hidden {
 }
 
 /* Light Mode Support - Redefined for maximum impact */
+/* The production specification card is drawn by script with inline colours, so it does
+   not follow the page theme. These two tokens are the one place its colours are set: a
+   value light enough for the dark page and dark enough for the cream one. */
+:root {
+    --spec-value: #e8e8e8;
+    --spec-label: #8a8a8a;
+    --spec-muted: #9a9a9a;
+}
+body.light {
+    --spec-value: #2a2622;
+    --spec-label: #6b6259;
+    --spec-muted: #5a5348;
+}
 body.light {
     --dark-bg: #F5F0E8;
     --glass-bg: rgba(255, 255, 255, 0.72);
