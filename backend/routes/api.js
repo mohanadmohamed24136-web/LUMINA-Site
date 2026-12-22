@@ -4348,14 +4348,17 @@ router.get('/designers', async (req, res) => {
         // never be reached from the studio at all. No phone number is returned
         // here; the contact route below uses it server-side.
         const [designers] = await connection.execute(`
-            SELECT u.id, u.username, u.bio, u.photo,
+            SELECT u.id, u.username, u.bio, u.photo, u.email AS designer_email,
             (SELECT COUNT(*) FROM products p WHERE p.designerEmail = u.email AND p.status = 'approved') as asset_count
             FROM users u 
             WHERE u.role = 'designer' 
             ORDER BY asset_count DESC
         `);
         // An account made to run a check is not a designer a customer can buy from.
-        res.json(designers.filter((row) => !isTestEmail(row.email)));
+        // The address is read to make that decision and never leaves the server.
+        const real = designers.filter((row) => !isTestEmail(row.designer_email));
+        real.forEach((row) => { delete row.designer_email; });
+        res.json(real);
     } catch (err) {
         console.error('Get Designers Error:', err);
         fail(res, req, err);
