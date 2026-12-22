@@ -21,6 +21,7 @@ const nodemailer = require('nodemailer');
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = (stripeKey && stripeKey.trim() !== '') ? require('stripe')(stripeKey) : null;
 const { requireAuth, requireAdmin, requireDesigner, setSessionCookie, clearSessionCookie, isSecretConfigured } = require('../middleware/auth');
+const { isTestEmail } = require('../lib/test-accounts');
 // Measurement sheets: the schema, the field list and the rule that a
 // made-to-measure piece needs a sheet before it can be ordered.
 const { ensureSchemaOnce, measurementReady, noteSchemaFailure } = require('./measurements');
@@ -2179,8 +2180,10 @@ router.get('/products', async (req, res) => {
             WHERE p.status = 'approved'
             ORDER BY p.id DESC
         `);
-        stripPrivateProductFields(products);
-        res.json(products);
+        // A piece uploaded by a test account is not for sale, whatever its status.
+        const sellable = products.filter((row) => !isTestEmail(row.designerEmail));
+        stripPrivateProductFields(sellable);
+        res.json(sellable);
     } catch (err) {
         console.error('Get Products Error:', err);
         fail(res, req, err);
@@ -4351,7 +4354,8 @@ router.get('/designers', async (req, res) => {
             WHERE u.role = 'designer' 
             ORDER BY asset_count DESC
         `);
-        res.json(designers);
+        // An account made to run a check is not a designer a customer can buy from.
+        res.json(designers.filter((row) => !isTestEmail(row.email)));
     } catch (err) {
         console.error('Get Designers Error:', err);
         fail(res, req, err);
