@@ -765,7 +765,7 @@
 "nothing late": "لا شيء متأخر",
 "on WhatsApp for anything urgent.": "على واتساب لكل ما هو عاجل.",
 "original": "أصلي",
-"page describes. The site is under active development, parts of it are incomplete, and it is offered as it is.": ". الموقع قيد التطوير النشط، وبعض أجزائه غير مكتملة، ويُقدَّم كما هو.",
+"page describes. The site is under active development, parts of it are incomplete, and it is offered as it is.": "، والموقع قيد التطوير النشط، وبعض أجزائه غير مكتملة، ويُقدَّم كما هو.",
 "page. For anything else about an order, write to the email address in the footer with the order id.": "الصفحة. ولأي شيء آخر يخص الطلب، راسل عنوان البريد في التذييل مع رقم الطلب.",
 "passport": "جواز المقاس",
 "piece": "قطعة",
