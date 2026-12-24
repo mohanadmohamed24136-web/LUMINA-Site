@@ -173,7 +173,11 @@
                     .then(function (r) { if (!r.ok) throw new Error('Designer list unavailable'); return r.json(); })
                     .then(function (rows) {
                         const list = (Array.isArray(rows) ? rows : []).filter(function (d) { return Number(d.asset_count) > 0; });
-                        countEl.textContent = list.length + (list.length === 1 ? t(' designer', ' مصمم') : t(' designers', ' مصممين'));
+                        const designerWord = list.length === 1 ? t(' designer', ' مصمم')
+                            : list.length === 2 ? t(' designers', ' مصممان')
+                            : (list.length >= 3 && list.length <= 10) ? t(' designers', ' مصممين')
+                            : t(' designers', ' مصممًا');
+                        countEl.textContent = list.length + designerWord;
                         if (!list.length) {
                             emptyEl.hidden = false;
                             emptyEl.textContent = t('No designer has published a piece yet.', 'لم ينشر أي مصمم قطعة بعد.');
@@ -188,7 +192,11 @@
                                 '</div>' +
                                 '<div class="p-6">' +
                                     '<h3 class="text-sm font-black uppercase tracking-widest text-white">' + escapeHtml(d.username || '') + '</h3>' +
-                                    '<p class="text-[9px] font-black uppercase tracking-[0.3em] text-gray-500 mt-3">' + pieces + (pieces === 1 ? ' piece' : ' pieces') + '</p>' +
+                                    '<p class="text-[9px] font-black uppercase tracking-[0.3em] text-gray-500 mt-3">' + pieces +
+                                    (pieces === 1 ? t(' piece', ' قطعة')
+                                        : pieces === 2 ? t(' pieces', ' قطعتان')
+                                        : (pieces >= 3 && pieces <= 10) ? t(' pieces', ' قطع')
+                                        : t(' pieces', ' قطعة')) + '</p>' +
                                 '</div>' +
                             '</a>';
                         }).join('');
