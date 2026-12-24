@@ -218,12 +218,15 @@
                 if (!line) return;
                 var spans = [].slice.call(line.querySelectorAll('span'));
                 if (spans.length < 4) return;
+                var head = '';
+                var before = line.firstChild;
+                while (before && before !== spans[0]) { head += before.textContent; before = before.nextSibling; }
                 var tail = '';
                 var node = spans[3].nextSibling;
                 while (node) { tail += node.textContent; node = node.nextSibling; }
                 var ar = document.documentElement.lang === 'ar';
                 var seps = ar ? ['، ', '، ', ' و'] : [', ', ', ', ' and '];
-                line.innerHTML = spans[0].outerHTML + seps[0] + spans[1].outerHTML + seps[1] +
+                line.innerHTML = head + spans[0].outerHTML + seps[0] + spans[1].outerHTML + seps[1] +
                     spans[2].outerHTML + seps[2] + spans[3].outerHTML + tail;
             }
             document.addEventListener('lumina:lang', joinStages);
