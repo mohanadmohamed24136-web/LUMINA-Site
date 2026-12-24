@@ -223,7 +223,6 @@
 "Designer | LUMINA": "مصمم | LUMINA",
 "Designers": "المصممون",
 "Designers and their pieces": "المصممون وقطعهم",
-"Designers are independent. They set their own prices, sizes, colours and measurements.": "المصممون مستقلون. يحددون أسعارهم ومقاساتهم وألوانهم وقياساتهم بأنفسهم.",
 "Designers create an account and publish from the designer portal. Every listing is reviewed before it appears in the catalogue. LUMINA sets the price of the piece and runs the measurements, and the designer is credited by name. Write to us if you want to know what the review looks at.": "المصممون ينشئون حساباً وينشرون من بوابة المصمم. كل إعلان يُراجَع قبل ظهوره في الكتالوج. وLUMINA هي التي تحدد سعر القطعة وتدير المقاسات، ويُذكر اسم المصمم على القطعة. راسلنا إن أردت معرفة ما تنظره المراجعة.",
 "Designs you made in the studio": "تصاميم أنشأتها في الاستوديو",
 "Details": "التفاصيل",

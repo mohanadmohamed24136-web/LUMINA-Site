@@ -229,9 +229,20 @@
                 line.innerHTML = head + spans[0].outerHTML + seps[0] + spans[1].outerHTML + seps[1] +
                     spans[2].outerHTML + seps[2] + spans[3].outerHTML + tail;
             }
-            document.addEventListener('lumina:lang', joinStages);
-            document.addEventListener('DOMContentLoaded', joinStages);
-            joinStages();
+            // The sentence about returns is built around a link, and the space that belongs
+            // between the link and the word "page" in English has no place before an Arabic
+            // full stop.
+            function tidyReturnsLine() {
+                var link = document.querySelector('a[href="returns.html"]');
+                if (!link || !link.nextSibling) return;
+                var node = link.nextSibling;
+                if (document.documentElement.lang !== 'ar') return;
+                if (node.nodeType === 3) node.textContent = node.textContent.replace(/^\s+/, '');
+            }
+            function applyArabicJoins() { joinStages(); tidyReturnsLine(); }
+            document.addEventListener('lumina:lang', applyArabicJoins);
+            document.addEventListener('DOMContentLoaded', applyArabicJoins);
+            applyArabicJoins();
         })();
     </script>
 </body>
