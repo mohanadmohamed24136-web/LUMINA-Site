@@ -2931,7 +2931,7 @@ function renderCheckoutItems() {
             </div>
             <div class="flex-1 min-w-0">
                 <h4 class="text-sm ${currentLang === 'ar' ? 'font-black text-white truncate tracking-tighter' : 'font-black text-white truncate uppercase tracking-tighter'}">${item.name}</h4>
-                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">${uiText('Qty', 'الكمية')}: ${item.quantity || 1} ${item.selected_size ? `• ${uiText('Size', 'المقاس')}: ${item.selected_size}` : ''}</p>
+                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">${uiText('Qty', 'الكمية')}: ${item.quantity || 1} ${item.selected_size ? `• ${uiText('Size', 'المقاس')}: ${item.selected_size}` : ''}${item.selected_color ? ` • ${uiText('Color', 'اللون')}: ${colourName(item.selected_color)}` : ''}</p>
             </div>
             <span class="text-sm font-black text-primary-cyan">${formatPrice((parseFloat(item.price) * (item.quantity || 1)).toFixed(2))}</span>
         </div>

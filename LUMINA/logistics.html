@@ -101,7 +101,7 @@
             </section>
             <section class="mb-10">
                 <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Production</h2>
-                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p>Each piece on an order moves through four stages: <span class="text-white">accepted</span>, <span class="text-white">in production</span>, <span class="text-white">ready</span> and <span class="text-white">shipped</span>. The designer moves their own piece along and you can follow it in your dashboard. How long a piece takes depends on the piece and on the designer, and it is measured in days rather than hours.</p></div>
+                <div class="space-y-4 text-sm text-gray-400 leading-relaxed"><p id="stage-line">Each piece on an order moves through four stages: <span class="text-white">accepted</span>, <span class="text-white">in production</span>, <span class="text-white">ready</span> and <span class="text-white">shipped</span>. The designer moves their own piece along and you can follow it in your dashboard. How long a piece takes depends on the piece and on the designer, and it is measured in days rather than hours.</p></div>
             </section>
             <section class="mb-10">
                 <h2 class="text-[11px] font-black uppercase tracking-[0.3em] text-primary-cyan mb-4">Delivery</h2>
@@ -208,6 +208,28 @@
     <script src="assets/js/script.js?v=20261222e"></script>
     <script>
         if (window.lucide) { lucide.createIcons(); }
+    </script>
+    <script>
+        // Arabic joins the four stage names with the Arabic comma, and و attaches to the word
+        // after it. The separators in the markup are English, so they are rebuilt here.
+        (function () {
+            function joinStages() {
+                var line = document.getElementById('stage-line');
+                if (!line) return;
+                var spans = [].slice.call(line.querySelectorAll('span'));
+                if (spans.length < 4) return;
+                var tail = '';
+                var node = spans[3].nextSibling;
+                while (node) { tail += node.textContent; node = node.nextSibling; }
+                var ar = document.documentElement.lang === 'ar';
+                var seps = ar ? ['، ', '، ', ' و'] : [', ', ', ', ' and '];
+                line.innerHTML = spans[0].outerHTML + seps[0] + spans[1].outerHTML + seps[1] +
+                    spans[2].outerHTML + seps[2] + spans[3].outerHTML + tail;
+            }
+            document.addEventListener('lumina:lang', joinStages);
+            document.addEventListener('DOMContentLoaded', joinStages);
+            joinStages();
+        })();
     </script>
 </body>
 </html>
