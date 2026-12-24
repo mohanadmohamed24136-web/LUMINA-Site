@@ -41,6 +41,19 @@ async function syncRegistry(pool) {
     }
 }
 
+// A tick that lands a few seconds early is the same tick.
+//
+// The scheduler is a host's clock, not ours: Vercel calls this route at the same minute
+// every day and drifts by seconds either way. On 22 December the daily tick arrived five
+// seconds early and on 24 December two seconds early, both were read as "not due", and
+// the daily rollup skipped a whole day each time.
+//
+// Five minutes, chosen rather than picked: it is sixty times the largest drift observed
+// (five seconds), and a twelfth of the shortest interval any job uses (an hour), so the
+// tightest gap two runs can have is fifty minutes and no job can run twice inside its own
+// interval. A late tick needs no help: lateness already satisfies the condition.
+const EARLY_GRACE_MS = 5 * 60 * 1000;
+
 // Due means: enabled, and either it has never run or its interval has passed since it
 // last started. A job that started and never finished is not started again.
 function isDue(row, now) {
@@ -50,7 +63,7 @@ function isDue(row, now) {
     if (row.last_finished_at && new Date(row.last_started_at) > new Date(row.last_finished_at)) return false;
     const started = new Date(row.last_started_at).getTime();
     const due = started + Number(row.interval_minutes) * 60 * 1000;
-    return (now ? new Date(now).getTime() : Date.now()) >= due;
+    return (now ? new Date(now).getTime() : Date.now()) >= due - EARLY_GRACE_MS;
 }
 
 async function dueJobs(options) {
@@ -124,4 +137,4 @@ function reset() {
     registry.clear();
 }
 
-module.exports = { register, registered, get, syncRegistry, isDue, dueJobs, runJob, runDue, status, reset };
+module.exports = { EARLY_GRACE_MS, register, registered, get, syncRegistry, isDue, dueJobs, runJob, runDue, status, reset };

@@ -24,9 +24,11 @@ if (!jobs.get('retention')) {
     });
 }
 
+// Writes yesterday, and the day before it if that day has no rows. The scheduler fires
+// once a day, so a single skipped tick would otherwise leave a permanent hole.
 if (!jobs.get('daily-rollup')) {
     jobs.register('daily-rollup', DAY_MINUTES, async (options) => {
-        return rollup.computeYesterday(options);
+        return rollup.computeYesterdayWithCatchUp(options);
     });
 }
 

@@ -72,10 +72,28 @@ async function computeYesterday(options) {
     return computeDay(yesterdayKey(options && options.now), options);
 }
 
+// Yesterday, and the day before it when that day has no rows at all.
+//
+// A tick the scheduler skipped leaves a hole in the trend. Looking back exactly one extra
+// day closes that hole on the next run, and only that hole: a day that already has rows is
+// left alone, so this is a catch-up and not a backfill. Two days is the whole lookback,
+// deliberately: a gap older than that is a decision, not an accident.
+async function computeYesterdayWithCatchUp(options) {
+    const now = options && options.now ? new Date(options.now) : new Date();
+    const result = await computeDay(yesterdayKey(now), options);
+    const before = new Date(now.getTime());
+    before.setDate(before.getDate() - 2);
+    const key = dayKey(before);
+    const existing = await read(key, options);
+    if (existing.length > 0) return result;
+    const filled = await computeDay(key, options);
+    return Object.assign({}, result, { filled_day: filled.day, filled_metrics: filled.metrics });
+}
+
 async function read(day, options) {
     const db = (options && options.pool) || defaultPool;
     const [rows] = await db.query('SELECT day, metric, value, computed_at FROM daily_rollup WHERE day = ? ORDER BY metric', [day]);
     return rows.map((row) => ({ day: row.day, metric: row.metric, value: Number(row.value), computed_at: row.computed_at }));
 }
 
-module.exports = { METRICS, dayKey, yesterdayKey, countsFor, computeDay, computeYesterday, read };
+module.exports = { METRICS, dayKey, yesterdayKey, countsFor, computeDay, computeYesterday, computeYesterdayWithCatchUp, read };

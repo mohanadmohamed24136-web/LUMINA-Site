@@ -33,6 +33,30 @@ test('a job is due only after its interval', () => {
     assert.equal(jobs.isDue(row, '2026-12-19T11:00:01Z'), true);
 });
 
+// Vercel calls the cron route at the same minute every day and drifts by seconds. A tick
+// that arrives a few seconds early is the same tick: on 22 and 24 December a five- and a
+// two-second-early tick was read as "not due" and the daily rollup skipped a whole day.
+test('a tick that arrives seconds early still counts as the same tick', () => {
+    const started = new Date('2026-12-19T10:00:00Z');
+    const row = { enabled: 1, interval_minutes: 60, last_started_at: started, last_finished_at: new Date('2026-12-19T10:00:05Z') };
+    assert.equal(jobs.isDue(row, '2026-12-19T10:59:55Z'), true, 'five seconds early is due');
+    assert.equal(jobs.isDue(row, '2026-12-19T10:59:59Z'), true, 'one second early is due');
+    // The grace is a grace, not a shorter interval: five minutes before is the edge, and
+    // anything earlier than that is still not due.
+    assert.equal(jobs.isDue(row, '2026-12-19T10:55:00Z'), true, 'exactly at the edge');
+    assert.equal(jobs.isDue(row, '2026-12-19T10:54:59Z'), false, 'before the edge');
+});
+
+test('the grace cannot make a job run twice inside its own interval', () => {
+    // The tightest case: an hourly job that ran five minutes early. The next tick, an
+    // hour of clock later, is a minute after that run and must not be due.
+    const early = { enabled: 1, interval_minutes: 60, last_started_at: new Date('2026-12-19T10:55:00Z'), last_finished_at: new Date('2026-12-19T10:55:02Z') };
+    assert.equal(jobs.isDue(early, '2026-12-19T11:00:00Z'), false, 'five minutes after an early run is too soon');
+    assert.equal(jobs.isDue(early, '2026-12-19T11:49:59Z'), false, 'still inside the interval');
+    assert.equal(jobs.isDue(early, '2026-12-19T11:50:00Z'), true, 'an hour minus the grace after the early run');
+    assert.ok(jobs.EARLY_GRACE_MS < 60 * 60 * 1000 / 4, 'the grace stays well inside the shortest interval');
+});
+
 test('a job that started and never finished is not started again', () => {
     const row = {
         enabled: 1,
