@@ -237,7 +237,7 @@
 "Each garment needs its own numbers. We keep one sheet per garment.": "كل قطعة تحتاج أرقامها الخاصة. نحتفظ بورقة مقاسات لكل قطعة.",
 "Each piece on an order moves through four stages:": "كل قطعة في الطلب تمر بأربع مراحل:",
 "Each piece shows its own price. The cart adds a flat shipping charge of EGP 50 and shows the total before you submit. No tax is added to an order. The server recalculates the same numbers from the same constants when the order is recorded, so the amount on screen and the amount stored agree.": "كل قطعة تُظهر سعرها. تضيف السلة رسم شحن ثابتًا قدره 50 جنيهًا وتعرض الإجمالي قبل الإرسال. لا تُضاف ضريبة على الطلب. والسيرفر يعيد حساب نفس الأرقام من نفس الثوابت عند تسجيل الطلب، فيتطابق المعروض مع المحفوظ.",
-"Each product page names the designer who made the piece. The contact button there opens their channel for customers who already have an order with that designer. Before an order it stays closed on purpose, because the number is personal.": "كل صفحة قطعة تذكر المصمم الذي صنعها. زر التواصل هناك يفتح قناته للعملاء الذين لديهم طلب معه. قبل الطلب يبقى مغلقًا عن قصد، لأن الرقم شخصي.",
+"Each product page names the designer who designed the piece. The contact button there opens their channel for customers who already have an order with that designer. Before an order it stays closed on purpose, because the number is personal.": "كل صفحة قطعة تذكر المصمم الذي صمّمها. زر التواصل هناك يفتح قناته للعملاء الذين لديهم طلب معه. قبل الطلب يبقى مغلقًا عن قصد، لأن الرقم شخصي.",
 "Earnings": "الأرباح",
 "Edit Profile": "تعديل الملف",
 "Electric Blue": "أزرق كهربائي",
