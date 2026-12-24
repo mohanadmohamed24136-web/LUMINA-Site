@@ -271,6 +271,17 @@
     // here, at the one place both of them are built, from the same phrase dictionary the
     // rest of the page uses. A sentence with no entry stays as written rather than
     // turning into half-Arabic.
+    // A title with a value inside it.
+    //
+    // The dictionary matches whole strings, so a title built as a fragment plus an order
+    // number, a designer's name or an address can never be a dictionary row: it would need
+    // a row per value. The fragment is written in both languages here instead, and the
+    // value is the same in both, so the title reads Arabic in Arabic and English in English
+    // with the value untouched.
+    function titled(english, arabic) {
+        return window.LuminaI18n ? window.LuminaI18n.text(english, arabic) : english;
+    }
+
     function arPhrase(text) {
         if (!isAr() || !text) return text;
         var dict = window.LUMINA_PHRASES || {};
@@ -835,7 +846,7 @@
         }
 
         drawer.show({
-            title: 'Order ' + (order.order_id || '#' + order.id),
+            title: titled('Order ' + (order.order_id || '#' + order.id), 'الطلب ' + (order.order_id || '#' + order.id)),
             sub: esc(order.shipping_name || order.user_email || ''),
             body: body,
             actions: [
@@ -1208,7 +1219,7 @@
             '<textarea class="adm-input" id="manual-note" rows="3" placeholder="Anything worth remembering about this payment">' + esc(order.payment_note || '') + '</textarea></div>' +
             '<p class="adm-hint">This records money taken outside a gateway. The order is marked paid, counts as revenue, and stays separate from test payments.</p>';
         modal.show({
-            title: 'Record payment · ' + (order.order_id || '#' + order.id),
+            title: titled('Record payment · ' + (order.order_id || '#' + order.id), 'سجّل دفعة · ' + (order.order_id || '#' + order.id)),
             body: body,
             actions: [
                 { label: 'Cancel', onClick: function () { modal.close(); } },
@@ -1243,7 +1254,7 @@
             '<div class="adm-field"><label class="adm-label" for="workshop-note">Note</label>' +
             '<textarea class="adm-input" id="workshop-note" rows="3" placeholder="Anything the customer and the designer should know">' + esc(order.workshop_note || '') + '</textarea></div>';
         modal.show({
-            title: 'Workshop · ' + (order.order_id || '#' + order.id),
+            title: titled('Workshop · ' + (order.order_id || '#' + order.id), 'الورشة · ' + (order.order_id || '#' + order.id)),
             body: body,
             actions: [
                 { label: 'Cancel', onClick: function () { modal.close(); } },
@@ -1275,7 +1286,7 @@
             }).join('') + '</select>' +
             '<p class="adm-hint" style="margin-top:8px">Only a paid order counts as revenue. Moving an order to Cancelled puts its pieces back on sale.</p></div>';
         modal.show({
-            title: 'Order ' + (order.order_id || '#' + order.id),
+            title: titled('Order ' + (order.order_id || '#' + order.id), 'الطلب ' + (order.order_id || '#' + order.id)),
             body: body,
             actions: [
                 { label: 'Cancel', onClick: function () { modal.close(); } },
@@ -1424,7 +1435,7 @@
             '<p class="adm-hint">What the piece is, in the words a customer uses. At least 20 characters, up to 2000.</p>' +
             '<p class="adm-hint" id="rename-error" style="color:var(--red);display:none"></p></div>';
         modal.show({
-            title: 'Edit listing #' + product.id,
+            title: titled('Edit listing #' + product.id, 'تعديل الإعلان #' + product.id),
             body: body,
             actions: [
                 { label: 'Cancel', onClick: function () { modal.close(); } },
@@ -1474,8 +1485,11 @@
         var label = status === 'approved'
             ? (current === 'rejected' ? 'Publish' : 'Approve')
             : (current === 'approved' ? 'Unpublish' : 'Reject');
+        // The verb and the question are two translated fragments; the listing itself is
+        // named in the body, so there is no value in this title.
+        var labelAr = { 'Approve': 'اعتمد', 'Publish': 'انشر', 'Unpublish': 'أخفِ', 'Reject': 'ارفض' }[label] || label;
         confirmDialog({
-            title: label + ' this listing?',
+            title: titled(label + ' this listing?', labelAr + ' هذا الإعلان؟'),
             body: '<p><strong>' + esc(product ? product.name : '#' + productId) + '</strong> will be marked <strong>' + status + '</strong>.</p>' +
                 (status === 'rejected' ? '<p style="margin-top:8px">The listing disappears from the storefront. The designer keeps it in their portal, and you can publish it again from here.</p>' : ''),
             confirmLabel: label,
@@ -2070,7 +2084,7 @@
             '<p class="adm-hint">A material is either priced with the day it was seen, or marked quote only. It is never both.</p>';
 
         modal.show({
-            title: isNew ? 'Add a material' : 'Edit ' + (m.name || 'material'),
+            title: isNew ? 'Add a material' : titled('Edit ' + (m.name || 'material'), 'تعديل ' + (m.name || 'مادة')),
             body: body,
             actions: [
                 { label: 'Cancel', onClick: function () { modal.close(); } },
@@ -2330,7 +2344,7 @@
     function openBusinessQuotation(id, code, quantity) {
         modal.show({
             dir: 'ltr',
-            title: 'Issue a quotation · ' + (code || ('#' + id)),
+            title: titled('Issue a quotation · ' + (code || ('#' + id)), 'إصدار عرض سعر · ' + (code || ('#' + id))),
             body: '<div class="adm-field"><label class="adm-label" for="bq-total">Total for the request, in EGP</label>' +
                 '<input class="adm-input" id="bq-total" inputmode="decimal" placeholder="' + (quantity ? String(quantity * 200) : '0') + '"></div>' +
                 '<div class="adm-field"><label class="adm-label" for="bq-unit">Unit price, in EGP</label>' +
@@ -2574,7 +2588,7 @@
         if (kind === 'verified') {
             modal.show({
                 dir: 'ltr',
-                title: 'Verify ' + email + "'s numbers",
+                title: titled('Verify ' + email + "'s numbers", 'توثيق أرقام ' + email),
                 body: '<div class="adm-cell-sub" style="white-space:normal">' + OCCASION_FIELDS.filter(function (k) { return numbers[k]; }).map(function (k) { return esc(k) + ' ' + esc(numbers[k]); }).join(' · ') + '</div>' +
                     '<div class="adm-field" style="margin-top:10px"><label class="adm-label" for="occ-check-note">Note <span class="adm-hint">optional</span></label>' +
                     '<input class="adm-input" id="occ-check-note" placeholder="how you checked them"></div>' +
@@ -2597,7 +2611,7 @@
         }).join('');
         modal.show({
             dir: 'ltr',
-            title: 'Correct ' + email + "'s numbers",
+            title: titled('Correct ' + email + "'s numbers", 'تصحيح أرقام ' + email),
             body: fields +
                 '<div class="adm-field"><label class="adm-label" for="occ-correct-note">Why the numbers change <span class="adm-hint">required</span></label>' +
                 '<input class="adm-input" id="occ-correct-note" placeholder="what was wrong and how it was settled"></div>' +
@@ -2666,7 +2680,7 @@
                     return '<option value="' + s.value + '"' + (s.value === mine.state ? ' selected' : '') + '>' + esc(s.label) + '</option>';
                 }).join('');
                 modal.show({
-                    title: 'Verification: ' + (mine.name || email),
+                    title: titled('Verification: ' + (mine.name || email), 'التحقق: ' + (mine.name || email)),
                     body: '<div class="adm-cell-sub">Submitted ' + esc(mine.submitted_at ? dateTimeLabel(mine.submitted_at) : 'never') +
                         ' · ' + esc(mine.label) + (mine.rereview_due_at ? ' · re-review ' + esc(dateTimeLabel(mine.rereview_due_at)) : '') + '</div>' +
                         '<div class="adm-section-title" style="margin-top:10px">Their statement</div>' +
@@ -3138,7 +3152,7 @@
         var current = partner.capacity_pieces_month === null || partner.capacity_pieces_month === undefined ? '' : partner.capacity_pieces_month;
         var days = partner.turnaround_days === null || partner.turnaround_days === undefined ? '' : partner.turnaround_days;
         modal.show({
-            title: 'Capacity: ' + partner.business_name,
+            title: titled('Capacity: ' + partner.business_name, 'السعة: ' + partner.business_name),
             body: '<div class="adm-field"><label class="adm-label" for="cap-pieces">Pieces a month</label>' +
                 '<input class="adm-input" id="cap-pieces" inputmode="numeric" value="' + esc(String(current)) + '" placeholder="Leave empty if nobody has said"></div>' +
                 '<div class="adm-field"><label class="adm-label" for="cap-days">Turnaround in days</label>' +
@@ -3315,7 +3329,8 @@
             btn.classList.toggle('is-active', btn.getAttribute('data-view') === view);
         });
         $('#adm-crumb').textContent = TITLES[view] || view;
-        document.title = 'LUMINA | ' + (TITLES[view] || 'Console');
+        var viewName = TITLES[view] || 'Console';
+        document.title = titled('LUMINA | ' + viewName, 'LUMINA | ' + arPhrase(viewName));
         var hash = hashFor(view);
         if (window.location.hash !== hash) {
             try { history.replaceState(null, '', hash); } catch (e) { /* file:// */ }
