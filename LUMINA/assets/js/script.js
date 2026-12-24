@@ -193,7 +193,7 @@ let currentLang = getCookie('lang') || 'en';
 // What a garment is called, for display only. The row keeps whatever the designer
 // typed; the page shows the Arabic word for it when the visitor reads Arabic.
 const GARMENT_WORDS = {
-    dress: 'فستان', dresses: 'فساتين', tshirt: 'تي شيرت', tee: 'تي شيرت', shirt: 'قميص',
+    dress: 'فستان', dresses: 'فساتين', tshirt: 'تيشيرت', tee: 'تيشيرت', shirt: 'قميص',
     blouse: 'بلوزة', skirt: 'جيبة', pants: 'بنطلون', trousers: 'بنطلون', shorts: 'شورت',
     jacket: 'جاكيت', coat: 'معطف', blazer: 'بليزر', hoodie: 'هودي', sweater: 'بلوفر',
     suit: 'بدلة', abaya: 'عباية', kaftan: 'قفطان', galabeya: 'جلابية', jumpsuit: 'جمبسوت'

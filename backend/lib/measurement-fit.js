@@ -44,7 +44,7 @@ const GARMENTS = {
     tshirt: {
         key: 'tshirt',
         label_en: 'T-shirt',
-        label_ar: 'تي شيرت',
+        label_ar: 'تيشيرت',
         fields: [
             field('chest', 'circumference', 'Chest', 'الصدر', 'Around the fullest part of the chest, tape level under the arms.', 'حول أوسع جزء من الصدر، والشريط مستوي تحت الإبطين.', 60, 180),
             field('shoulder', 'length', 'Shoulder', 'الكتف', 'Seam to seam across the back, shoulder point to shoulder point.', 'من خط الكتف لخط الكتف من ناحية الظهر.', 30, 65),
