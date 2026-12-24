@@ -1937,7 +1937,7 @@
         var user = customerStats().filter(function (u) { return String(u.id) === String(userId); })[0];
         confirmDialog({
             title: 'Mark this account verified?',
-            body: '<p><strong>' + esc(user ? user.name : '#' + userId) + '</strong> (' + esc(user ? user.email : '') + ') will be able to sign in with its own password.</p>' +
+            body: '<p>' + titled('<strong>' + esc(user ? user.name : '#' + userId) + '</strong> (' + esc(user ? user.email : '') + ') will be able to sign in with its own password.', '<strong>' + esc(user ? user.name : '#' + userId) + '</strong> (' + esc(user ? user.email : '') + ') سيتمكن من تسجيل الدخول بكلمة المرور الخاصة به.') + '</p>' +
                 '<p style="margin-top:8px">This only flips the verified flag. It does not reset the password and does not sign anyone in. Use it when the verification email never arrived.</p>',
             confirmLabel: 'Mark verified',
             busyLabel: 'Marking…',

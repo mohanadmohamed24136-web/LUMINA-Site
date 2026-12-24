@@ -189,7 +189,7 @@
 "DEADLINE": "الموعد النهائي",
 "DESIGNERS": "المصممين",
 "Damaged, faulty or not what you ordered is covered on the": "التلف أو العيب أو اختلاف الطلب مشمول في",
-"Deep Onyx": "أونيكس غامق",
+"Deep Onyx": "جزع غامق",
 "Delivered pieces": "القطع المسلَّمة",
 "Studio pieces": "قطع الاستوديو",
 "Rania Mohamed designs printed T-shirts. Her T-shirt is listed here with its measurements, and LUMINA sets its price.": "رانيا محمد تصمم تيشيرتات مطبوعة. التيشيرت الخاص بها معروض هنا بمقاساته، والسعر تحدده LUMINA.",
