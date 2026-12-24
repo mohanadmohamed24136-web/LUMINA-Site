@@ -329,7 +329,7 @@
 "Invalid email format": "صيغة البريد الإلكتروني غير صحيحة",
 "It arrived damaged.": "وصلت تالفة.",
 "It arrives": "يصل",
-"It is not the piece you ordered, or not the size or colour the order records.": "ليست القطعة التي طلبتها، أو ليست المقاس أو اللون المسجَّل في الطلب.",
+"It is not the piece you ordered, or not the size or colour the order records.": "ليست القطعة التي طلبتها، أو ليس المقاس أو اللون المسجَّل في الطلب.",
 "JOIN THE": "انضم إلى",
 "JOIN THE GROUP": "انضم إلى المجموعة",
 "JOIN WITH AN INVITE CODE": "انضم برمز دعوة",
