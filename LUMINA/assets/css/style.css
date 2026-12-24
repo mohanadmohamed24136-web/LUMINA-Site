@@ -1538,3 +1538,22 @@ section > h2,
     -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
     mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
 }
+
+/* The upload form at 200% zoom.
+   A browser at 200% halves the CSS width it reports: a phone at 390 becomes 195, and a
+   laptop at 1280 becomes 640. The affirmation is a checkbox beside its sentence, and in
+   a strip that narrow the checkbox, the modal's own padding and the label's padding
+   leave the sentence about fifty pixels wide, twenty lines tall, running off both ends of
+   the screen. Below 360px the box sits above the sentence instead of beside it and the
+   padding comes in, so the sentence gets the width. Nothing at 360px and above changes,
+   so the form at 100% on a phone or a laptop looks exactly as it did. */
+@media (max-width: 360px) {
+    #upload-modal { padding: 0.5rem; }
+    #upload-modal .upload-modal-inner { padding: 0.75rem; }
+    #upload-modal label[for="prod-image-rights"] {
+        flex-direction: column;
+        gap: 0.5rem;
+        padding: 0.75rem;
+    }
+    #upload-modal label[for="prod-image-rights"] .rights-note { width: 100%; }
+}
